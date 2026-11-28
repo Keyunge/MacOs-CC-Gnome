@@ -6,12 +6,13 @@
 // outlives the extension.
 //
 // Besides the control centre button this file places the Wi-Fi, Bluetooth and
-// battery glyphs, adds a direct Spotlight launcher, and moves the clock to the
-// far right. The status glyphs carry dropdowns; their panel-level order lives
-// here rather than inside the control centre.
+// battery glyphs, active Quick Settings indicators, a direct Spotlight
+// launcher, and the clock fixed at the far right. Dropdown glyphs and state
+// indicators are ordered here rather than inside the control centre.
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
+import {QuickMenuToggle, QuickToggle} from 'resource:///org/gnome/shell/ui/quickSettings.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
@@ -100,6 +101,128 @@ class SpotlightPanelButton extends PanelMenu.Button {
     }
 });
 
+const QuickTogglePanelIndicator = GObject.registerClass(
+class QuickTogglePanelIndicator extends PanelMenu.Button {
+    _init({gettext, item, onDestroyed}) {
+        super._init(0.0, item.title ?? gettext('Quick Setting'));
+        this._item = item;
+        const itemTitle = String(item.title ?? '').toLocaleLowerCase();
+        const itemIcon = String(item.icon_name ?? '').toLocaleLowerCase();
+        const itemGicon = item.gicon?.to_string?.().toLocaleLowerCase() ?? '';
+        this._isAirplaneMode = /airplane|flight mode|modo avión|modo avion/.test(itemTitle) ||
+            /airplane-mode|airplane-symbolic/.test(itemIcon);
+        this._isCaffeine = itemTitle.includes('caffeine') ||
+            itemIcon.includes('caffeine') || itemGicon.includes('caffeine');
+        this._onDestroyed = onDestroyed;
+        this._active = false;
+        this._panelEnabled = true;
+        this._clickGesture?.set_enabled(false);
+        this.add_style_class_name('cc-panel-button');
+        this.add_style_class_name('cc-quick-toggle-panel-button');
+        this._panelIcon = new St.Icon({
+            icon_name: item.icon_name || 'application-x-addon-symbolic',
+            gicon: item.gicon ?? null,
+            style_class: 'system-status-icon cc-panel-icon',
+            x_align: Clutter.ActorAlign.CENTER,
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        this.add_child(this._panelIcon);
+        this.setPanelActive(Boolean(item.checked && item.visible));
+        this._syncPanelIcon();
+        item.connectObject(
+            'notify::checked', () => this.setPanelActive(Boolean(item.checked && item.visible)),
+            'notify::visible', () => this.setPanelActive(Boolean(item.checked && item.visible)),
+            'notify::gicon', () => this._syncPanelIcon(),
+            'notify::icon-name', () => this._syncPanelIcon(),
+            'destroy', () => this._onDestroyed?.(),
+            this);
+        this._panelStyleSignal = Main.panel.connect('style-changed',
+            () => this._syncPanelIcon());
+    }
+
+    _syncPanelIcon() {
+        if (!this._panelIcon || !this._item)
+            return;
+        if (this._isAirplaneMode) {
+            // Use a theme symbolic glyph so the panel's light/dark foreground
+            // supplies the black/white airplane variant consistently.
+            this._panelIcon.gicon = null;
+            this._panelIcon.icon_name = 'airplane-mode-symbolic';
+            return;
+        }
+        if (this._isCaffeine) {
+            // Caffeine exposes file-backed icons with fixed gray/white fills;
+            // use our monochrome pair so the cup stays visible on either panel.
+            setPanelIcon(this._panelIcon, 'ext:caffeine',
+                Main.panel.has_style_class_name('kiwi-panel-dark-text'));
+            return;
+        }
+        const gicon = this._item.gicon ?? null;
+        if (gicon) {
+            this._panelIcon.gicon = gicon;
+            this._panelIcon.icon_name = null;
+        } else {
+            this._panelIcon.gicon = null;
+            this._panelIcon.icon_name = this._item.icon_name || 'application-x-addon-symbolic';
+        }
+        this._panelIcon.opacity = Main.panel.has_style_class_name('kiwi-panel-dark-text') ? 230 : 255;
+    }
+
+    setPanelActive(active) {
+        this._active = active;
+        this._syncVisibility();
+    }
+
+    setPanelEnabled(enabled) {
+        this._panelEnabled = enabled;
+        this._syncVisibility();
+    }
+
+    _syncVisibility() {
+        if (this.container)
+            this.container.visible = this._panelEnabled && this._active;
+        else
+            this.visible = this._panelEnabled && this._active;
+    }
+
+    _toggleSource() {
+        if (this._item)
+            this._item.emit('clicked', Clutter.BUTTON_PRIMARY);
+    }
+
+    destroy() {
+        if (this._panelStyleSignal) {
+            Main.panel.disconnect(this._panelStyleSignal);
+            this._panelStyleSignal = 0;
+        }
+        this._item?.disconnectObject(this);
+        this._item = null;
+        this._panelIcon = null;
+        super.destroy();
+    }
+
+    vfunc_event(event) {
+        const type = event.type();
+        if ((type === Clutter.EventType.BUTTON_PRESS &&
+             event.get_button() === Clutter.BUTTON_PRIMARY) ||
+            type === Clutter.EventType.TOUCH_BEGIN) {
+            this._toggleSource();
+            return Clutter.EVENT_STOP;
+        }
+        return Clutter.EVENT_PROPAGATE;
+    }
+
+    vfunc_key_press_event(event) {
+        const key = event.get_key_symbol();
+        if (key === Clutter.KEY_Return || key === Clutter.KEY_KP_Enter ||
+            key === Clutter.KEY_space) {
+            this._toggleSource();
+            return Clutter.EVENT_STOP;
+        }
+        return Clutter.EVENT_PROPAGATE;
+    }
+});
+
 export default class ControlCenterExtension extends Extension {
     #panel = null;
     #indicators = [];
@@ -117,6 +240,10 @@ export default class ControlCenterExtension extends Extension {
     #spotlightShortcut = null;
     #controlCenterShortcut = null;
     #panelItems = new Map();
+    #quickSettingsGrid = null;
+    #quickToggleGridSignalIds = [];
+    #quickToggleIndicators = new Map();
+    #quickToggleSequence = 0;
     #panelSizingIdle = 0;
     #panelSettings = null;
     #docks = null;
@@ -181,6 +308,7 @@ export default class ControlCenterExtension extends Extension {
                 icon: glyphs.find(([name]) => name === 'battery')?.[1]?._icon,
                 settingKey: 'show-panel-battery'}],
         ]);
+        this.#setupQuickToggleIndicators(gettext);
         this.#setupAdaptivePanelSizing();
 
         this.#excludeBlurOnlyMenusFromLiquidGlass();
@@ -226,6 +354,7 @@ export default class ControlCenterExtension extends Extension {
         this.#spotlight = null;
 
         this.#clearShortcuts();
+        this.#clearQuickToggleIndicators();
         this.#clearAdaptivePanelSizing();
 
         this.#removeClockFormat();
@@ -234,7 +363,6 @@ export default class ControlCenterExtension extends Extension {
         for (const indicator of this.#indicators)
             indicator.destroy();
         this.#indicators = [];
-
         // PanelMenu.Button.destroy() destroys the button and its container,
         // which is what removes it from the status area.
         this.#panel?.destroy();
@@ -354,7 +482,8 @@ export default class ControlCenterExtension extends Extension {
             if (!button || !icon)
                 continue;
 
-            const enabled = this.#panelSettings.get_boolean(settingKey);
+            const enabled = settingKey
+                ? this.#panelSettings.get_boolean(settingKey) : true;
             if (typeof button.setPanelEnabled === 'function')
                 button.setPanelEnabled(enabled);
             else
@@ -386,6 +515,93 @@ export default class ControlCenterExtension extends Extension {
             this.#panelSizingIdle = 0;
         }
         this.#panelItems.clear();
+    }
+
+    #setupQuickToggleIndicators(gettext) {
+        const grid = Main.panel.statusArea?.quickSettings?.menu?._grid ?? null;
+        if (!grid)
+            return;
+
+        this.#quickSettingsGrid = grid;
+        for (const item of grid.get_children())
+            this.#addQuickToggleIndicator(item, gettext);
+
+        this.#quickToggleGridSignalIds = [
+            grid.connect('child-added', (_grid, item) =>
+                this.#addQuickToggleIndicator(item, gettext)),
+            grid.connect('child-removed', () =>
+                this.#scheduleAdaptivePanelSizing()),
+        ];
+    }
+
+    #addQuickToggleIndicator(item, gettext) {
+        if (!(item instanceof QuickToggle) && !(item instanceof QuickMenuToggle))
+            return;
+        if (this.#quickToggleIndicators.has(item))
+            return;
+
+        const title = (item.title ?? '').trim().toLocaleLowerCase();
+        const iconName = String(item.icon_name ?? '').toLocaleLowerCase();
+        // These have dedicated locations or should stay in their own menus.
+        const builtInTitles = new Set([
+            'wi-fi', 'wifi', 'bluetooth', 'airdrop',
+            'dark mode', 'screenshot', 'screen recording', 'screen mirroring',
+            'iphone mirroring', 'power mode', 'power profile', 'performance',
+            'focus', 'night light', 'nightlight', 'luz nocturna', 'modo nocturno',
+            'rendimiento', 'perfil de energía', 'perfil de energia',
+            ...['Wi-Fi', 'Bluetooth', 'AirDrop', 'Dark Mode',
+                'Screenshot', 'Screen Recording', 'Screen Mirroring',
+                'iPhone Mirroring', 'Power Mode', 'Power Profile', 'Performance',
+                'Focus', 'Night Light']
+                .map(label => this.#panel._gettext(label).toLocaleLowerCase()),
+        ]);
+        if (!title || builtInTitles.has(title) || /power-profile|iphone-mirroring/.test(iconName))
+            return;
+
+        const sequence = ++this.#quickToggleSequence;
+        const role = `${this.uuid}-quick-toggle-${sequence}`;
+        const indicator = new QuickTogglePanelIndicator({
+            gettext,
+            item,
+            onDestroyed: () => this.#removeQuickToggleIndicator(item),
+        });
+        Main.panel.statusArea[role]?.destroy();
+        Main.panel.addToStatusArea(role, indicator, 0, 'right');
+        const id = `quick-toggle-${sequence}`;
+        this.#quickToggleIndicators.set(item, {indicator, role, id});
+        this.#panelItems.set(id, {button: indicator, icon: indicator._panelIcon,
+            settingKey: null});
+        this.#arrangeStatusArea();
+        this.#scheduleAdaptivePanelSizing();
+    }
+
+    #removeQuickToggleIndicator(item) {
+        const record = this.#quickToggleIndicators.get(item);
+        if (!record)
+            return;
+
+        this.#quickToggleIndicators.delete(item);
+        this.#panelItems.delete(record.id);
+        record.indicator.destroy();
+        this.#arrangeStatusArea();
+        this.#scheduleAdaptivePanelSizing();
+    }
+
+    #clearQuickToggleIndicators() {
+        for (const [grid, id] of this.#quickToggleGridSignalIds) {
+            try {
+                grid.disconnect(id);
+            } catch {
+                // Quick Settings may already be rebuilding during disable.
+            }
+        }
+        this.#quickToggleGridSignalIds = [];
+        this.#quickSettingsGrid = null;
+
+        for (const {indicator} of this.#quickToggleIndicators.values())
+            indicator.destroy();
+        this.#quickToggleIndicators.clear();
+        this.#quickToggleSequence = 0;
     }
 
     /**
@@ -433,9 +649,9 @@ export default class ControlCenterExtension extends Extension {
     }
 
     /**
-     * The status area lays its items out in insertion order, so the arrangement
-     * of the reference is a matter of appending: battery, Bluetooth, Wi-Fi,
-     * Spotlight, control centre, then the clock at the far right.
+     * The status area lays its items out in insertion order: core connectivity,
+     * active Quick Settings, Spotlight, Control Center, then the clock at the
+     * far right so it stays beside the system indicators.
      *
      * Only the normal session is arranged. The lock screen and the login screen
      * have their own panel layout (and no glyphs of ours), and the Shell
@@ -459,8 +675,14 @@ export default class ControlCenterExtension extends Extension {
                 this.#clockHome = [home, home.get_children().indexOf(clock)];
         }
 
+        const [battery, bluetooth, wifi, spotlight] = this.#indicators;
         const group = [
-            ...this.#indicators.map(indicator => indicator.container),
+            battery?.container,
+            bluetooth?.container,
+            wifi?.container,
+            ...[...this.#quickToggleIndicators.values()]
+                .map(({indicator}) => indicator.container),
+            spotlight?.container,
             this.#panel?.container,
             clock,
         ];

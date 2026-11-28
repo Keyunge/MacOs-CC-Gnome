@@ -725,6 +725,33 @@ export function offerToBlurMyShell(actors) {
 }
 
 /**
+ * Ask Blur my Shell to rescan an opted-in surface after Follow BMS changes
+ * while its containing overlay is already mapped. BMS watches child insertion
+ * and the containing overlay's allocation; changing only the target's style
+ * class does not make an existing full-screen overlay get scanned again.
+ * Reinsert its root at the same child index so the compositor sees the same
+ * stacking order, while BMS receives the child-added signal it uses to scan.
+ *
+ * @param {Clutter.Actor} actor any descendant of the offered surface
+ */
+export function refreshBlurMyShell(actor) {
+    let root = actor;
+    while (root?.get_parent() && root.get_parent() !== Main.uiGroup)
+        root = root.get_parent();
+
+    if (!root || root.get_parent() !== Main.uiGroup)
+        return;
+
+    const parent = root.get_parent();
+    const index = parent.get_children().indexOf(root);
+    if (index < 0)
+        return;
+
+    parent.remove_child(root);
+    parent.insert_child_at_index(root, index);
+}
+
+/**
  * @param {St.Widget} actor
  * @returns {boolean} whether Blur my Shell blurs the actor, so it needs no glass
  */

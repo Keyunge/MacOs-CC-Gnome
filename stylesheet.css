@@ -901,6 +901,10 @@
     icon-size: 13px;
 }
 
+.cc-media-card.cc-size-small .cc-media-button-primary .cc-icon-button-icon {
+    icon-size: 15px;
+}
+
 .cc-media-art {
     width: 44px;
     height: 44px;
@@ -993,7 +997,7 @@
 /* The primary action keeps its stronger fill through the tint layer, and its
  * glyph stays larger than its neighbours'. */
 .cc-media-button-primary .cc-icon-button-icon {
-    icon-size: 26px;
+    icon-size: 28px;
 }
 
 /* Nothing to control: dim the glyphs rather than the fill, so the state still
