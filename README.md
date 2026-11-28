@@ -1,4 +1,4 @@
-# macOS Control Center for GNOME
+<img width="313" height="506" alt="imagen" src="https://github.com/user-attachments/assets/38cadf49-5153-4b89-aa8a-59aeff46d9dc" /># macOS Control Center for GNOME
 
 A GNOME Shell extension inspired by macOS Control Center. It brings compact controls, rounded cards, translucent surfaces, and a customizable top panel to the GNOME desktop.
 
@@ -58,11 +58,14 @@ You can arrange supported controls from Control Center's **Edit Controls** view.
 - Expanded Blur my Shell integration and improved native Liquid Glass behavior across Control Center, Spotlight, status menus, and compatible docks.
 - Improved light and dark appearance handling for clearer text, icons, and glass surfaces.
 
+
 ## Screenshots
 
 ### Control Center
+- Dark: <img width="313" height="506" alt="imagen" src="https://github.com/user-attachments/assets/cf29016e-9a31-47f9-ae59-758f54e159f4" />
+- light: <img width="338" height="516" alt="imagen" src="https://github.com/user-attachments/assets/b21206c0-fecc-47a5-8030-8d802f327170" />
 
-![Control Center with compact macOS-inspired controls](https://github.com/user-attachments/assets/2af6826c-5242-43b3-9b22-7c23476f9155)
+
 
 ### Spotlight
 
