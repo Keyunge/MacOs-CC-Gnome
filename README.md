@@ -66,7 +66,8 @@ You can arrange supported controls from Control Center's **Edit Controls** view.
 
 ### Control Center
 - Dark: <img width="313" height="506" alt="imagen" src="https://github.com/user-attachments/assets/cf29016e-9a31-47f9-ae59-758f54e159f4" />
-- light: <img width="338" height="516" alt="imagen" src="https://github.com/user-attachments/assets/b21206c0-fecc-47a5-8030-8d802f327170" />
+- light: <img width="1366" height="768" alt="imagen" src="https://github.com/user-attachments/assets/7b72c312-5775-4cd3-a5ed-901ecd7c6e26" />
+
 
 
 
