@@ -165,6 +165,12 @@
       </description>
     </key>
 
+    <key name="builtin-control-sizes" type="as">
+      <default>[]</default>
+      <summary>Sizes of built-in Control Center controls</summary>
+      <description>JSON entries mapping built-in control ids to Small, Medium, or Large sizes.</description>
+    </key>
+
   </schema>
 
 </schemalist>

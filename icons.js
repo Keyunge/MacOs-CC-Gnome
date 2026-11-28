@@ -57,6 +57,7 @@ const SF_SYMBOL_FILES = {
     'bluetooth-connected': 'icons8-bluetooth-connected-48.png',
     'airdrop': 'airdrop.svg',
     'airdrop-blue': 'airdrop-blue.svg',
+    'airplay-audio': 'airplay-audio.svg',
     'control-center': 'control-center-symbolic.svg',
     'control-center-panel-black': 'control-center-panel-black.svg',
     'control-center-panel-white': 'control-center-panel-white.svg',

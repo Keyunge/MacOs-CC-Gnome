@@ -55,6 +55,7 @@ import {
     blurredByBlurMyShell,
     FrameLoop,
     glassAvailable,
+    glassSetting,
     GlassSurface,
     offerToBlurMyShell,
     screenRect,
@@ -84,7 +85,9 @@ const BUBBLE_BLUR = {sigma: 26, brightness: 1.06, radius: 'full'};
 const PANEL_BLUR = {sigma: 28, brightness: 1.04, radius: 30};
 
 // How often the colour of the text is re-checked against what is behind it, ms.
-const ADAPT_INTERVAL_MS = 1;
+// Sampling the stage requires a GPU readback; checking every millisecond can
+// starve input and does not make the colour switch feel faster.
+const ADAPT_INTERVAL_MS = 80;
 
 const SEARCH_DELAY_MS = 80;
 const PROVIDER_TIMEOUT_MS = 4000;
@@ -215,16 +218,26 @@ function scrollIntoView(scrollView, actor) {
  * @param {number} index position in the sequence, which sets the delay
  */
 function popIn(actor, index) {
-    // Smooth pop-in: opacity and gentle slide, macOS 27 style
+    const delay = spotlightStaggerDelay(index, 18);
     actor.remove_all_transitions();
-    // Start slightly below and transparent
     actor.set({opacity: 0, translation_y: 8});
     actor.ease({
         opacity: 255,
-        translation_y: 0,
-        duration: 250,
+        duration: 190,
+        delay,
         mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
     });
+    actor.ease({
+        translation_y: 0,
+        duration: 300,
+        delay,
+        mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
+    });
+}
+
+/** Keep the cascade outside BMS mode; BMS already has its own surface update. */
+function spotlightStaggerDelay(index, step) {
+    return glassSetting('follow-bms', false) ? 0 : index * step;
 }
 
 /**
@@ -1264,12 +1277,25 @@ export class Spotlight {
             return;
         }
 
+        const followBms = glassSetting('follow-bms', false);
         const rects = [];
         let blurredElsewhere = false;
         const add = (actor, radius) => {
+            if (followBms) {
+                // A surface may have started with the native fallback before
+                // the provider switch changed. Remove it before BMS takes over.
+                detachBlur(actor);
+                offerToBlurMyShell([actor]);
+            } else if (!glassAvailable) {
+                // Restore the plain fallback if the user switches back while
+                // Spotlight is still alive on an older Shell.
+                attachBlur(actor, BUBBLE_BLUR);
+            }
             // Glass on top of Blur my Shell's would blur the backdrop twice.
-            if (blurredByBlurMyShell(actor))
+            if (followBms && blurredByBlurMyShell(actor))
                 blurredElsewhere = true;
+            else if (followBms)
+                return;
             else if (actor.visible && actor.mapped && actor.get_paint_opacity() >= 12)
                 rects.push([...screenRect(actor), radius]);
         };
@@ -1283,7 +1309,7 @@ export class Spotlight {
         this.#glass.sync(rects, this.#monitor, [0, 0]);
         this.#setBlurredElsewhere(blurredElsewhere);
         // Blur my Shell's blur is the bubbles' material just as the glass is.
-        this.#setGlassActive(this.#glass.ready || blurredElsewhere);
+        this.#setGlassActive(blurredElsewhere || (!followBms && this.#glass.ready && rects.length > 0));
     }
 
     /**
@@ -1521,20 +1547,20 @@ export class Spotlight {
         this.#isOpen = true;
 
         this.#column.remove_all_transitions();
-        // Drops in from slightly above and a touch small, overshoots, settles.
+        // A short, restrained ease keeps the panel responsive while it settles.
         this.#column.set({opacity: 0, scale_x: 0.94, scale_y: 0.94, translation_y: -14});
         this.#column.set_pivot_point(0.5, 0.0);
         this.#column.ease({
             opacity: 255,
-            duration: 200,
+            duration: 190,
             mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
         });
         this.#column.ease({
             scale_x: 1,
             scale_y: 1,
             translation_y: 0,
-            duration: 440,
-            mode: Clutter.AnimationMode.EASE_OUT_BACK,
+            duration: 360,
+            mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
         });
 
         this.#glassLoop?.start();
@@ -1560,8 +1586,8 @@ export class Spotlight {
             scale_x: 0.97,
             scale_y: 0.97,
             translation_y: -8,
-            duration: 110,
-            mode: Clutter.AnimationMode.EASE_IN_QUAD,
+            duration: 180,
+            mode: Clutter.AnimationMode.EASE_IN_CUBIC,
             onComplete: () => {
                 if (this.#isOpen)
                     return;
@@ -1904,20 +1930,21 @@ export class Spotlight {
         let index = 0;
         for (const circle of this.#circles.values()) {
             if (show && !circle.visible) {
+                const delay = spotlightStaggerDelay(index, 30);
                 circle.show();
                 circle.set_pivot_point(0.5, 0.5);
                 circle.set({opacity: 0, scale_x: 0.6, scale_y: 0.6});
                 circle.ease({
                     opacity: 255,
                     duration: 160,
-                    delay: index * 30,
+                    delay,
                     mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
                 });
                 circle.ease({
                     scale_x: 1,
                     scale_y: 1,
                     duration: 360,
-                    delay: index * 30,
+                    delay,
                     mode: Clutter.AnimationMode.EASE_OUT_BACK,
                 });
             } else if (!show && circle.visible) {
@@ -2273,11 +2300,12 @@ export class Spotlight {
             this.#chipBox.add_child(chip);
 
             if (animate) {
+                const delay = spotlightStaggerDelay(index, 30);
                 chip.set_pivot_point(0.5, 0.5);
                 chip.set({opacity: 0, scale_x: 0.7, scale_y: 0.7});
-                safeEase(chip, {opacity: 255, duration: 160, delay: index * 30,
+                safeEase(chip, {opacity: 255, duration: 160, delay,
                     mode: Clutter.AnimationMode.EASE_OUT_CUBIC});
-                safeEase(chip, {scale_x: 1, scale_y: 1, duration: 360, delay: index * 30,
+                safeEase(chip, {scale_x: 1, scale_y: 1, duration: 360, delay,
                     mode: Clutter.AnimationMode.EASE_OUT_BACK});
             }
             index++;
@@ -2467,11 +2495,12 @@ export class Spotlight {
             this.#chipBox.add_child(chip);
 
             if (animate) {
+                const delay = spotlightStaggerDelay(chipIndex, 40);
                 chip.set_pivot_point(0.5, 0.5);
                 chip.set({opacity: 0, scale_x: 0.7, scale_y: 0.7});
-                safeEase(chip, {opacity: 255, duration: 160, delay: chipIndex * 40,
+                safeEase(chip, {opacity: 255, duration: 160, delay,
                     mode: Clutter.AnimationMode.EASE_OUT_CUBIC});
-                safeEase(chip, {scale_x: 1, scale_y: 1, duration: 360, delay: chipIndex * 40,
+                safeEase(chip, {scale_x: 1, scale_y: 1, duration: 360, delay,
                     mode: Clutter.AnimationMode.EASE_OUT_BACK});
             }
             chipIndex++;
@@ -2537,8 +2566,8 @@ export class Spotlight {
         if (wanted) {
             this.#body.remove_all_transitions();
             this.#body.set({opacity: 0, translation_y: -8});
-            this.#body.ease({opacity: 255, duration: 180, mode: Clutter.AnimationMode.EASE_OUT_CUBIC});
-            this.#body.ease({translation_y: 0, duration: 360, mode: Clutter.AnimationMode.EASE_OUT_BACK});
+            this.#body.ease({opacity: 255, duration: 190, mode: Clutter.AnimationMode.EASE_OUT_CUBIC});
+            this.#body.ease({translation_y: 0, duration: 300, mode: Clutter.AnimationMode.EASE_OUT_CUBIC});
         }
 
         this.#updateCircles();

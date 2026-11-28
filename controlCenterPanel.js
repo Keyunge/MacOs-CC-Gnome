@@ -6,25 +6,13 @@
 //
 //   .cc-menu                              (PopupMenu content box)
 //   └── .macos-control-center             (St.BoxLayout, vertical)
-//       ├── .cc-toggle-grid               Clutter.GridLayout, 4 cols, one tile per
-//       │   │                             built-in module. The cells are packed
-//       │   │                             from the module order, so the default
-//       │   │                             arrangement of the reference comes out
-//       │   │                             as the cells below and removing one
-//       │   │                             module makes the rest close the gap.
-//       │   ├── .cc-pill.cc-wifi-pill              (0,0) span 2x1
-//       │   ├── .cc-card.cc-media-card             (2,0) span 2x2
-//       │   ├── .cc-pill.cc-bluetooth-pill         (0,1) span 2x1
-//       │   ├── .cc-pill.cc-airdrop-pill           (0,2) span 2x1
-//       │   ├── .cc-icon-button.cc-display-button  (2,2) span 1x1
-//       │   ├── .cc-icon-button.cc-screenshot-button (3,2) span 1x1
-//       │   ├── .cc-icon-button.cc-darkmode-button   (0,3) span 1x1
-//       │   ├── .cc-icon-button.cc-record-button   (1,3) span 1x1
-//       │   ├── .cc-pill.cc-focus-pill             (2,3) span 2x1
+//       ├── .cc-toggle-grid               vertical stack of measured rows
+//       │   ├── .cc-hero-row               Wi-Fi + Bluetooth (2 slots each), media
+//       │   ├── .cc-airdrop-row            AirDrop + Screenshot + Screen Mirroring
+//       │   └── .cc-action-row             Dark Mode + Record + Focus
 //       │   └── .cc-edit-overlay           (arrange mode only, one per module:
 //       │                                   remove badge, no drag frame)
 //       ├── .cc-custom-grid               Clutter.GridLayout, 4 cols, free rows
-//       │   ├── .cc-tile-tint             (one per adopted control, beneath it)
 //       │   ├── adopted QuickToggle / QuickMenuToggle actors
 //       │   └── .cc-edit-overlay          (arrange mode only, one per item:
 //       │                                   remove badge + resize grip)
@@ -32,8 +20,8 @@
 //       ├── .cc-card.cc-slider-card       "Sound" label + volume slider
 //       └── .cc-bottom-bar                centered: Edit / + Add / Done
 //
-//   Every button of this panel additionally holds a hidden-until-glass
-//   `.cc-tile-tint` layer as its first child; see createTileTint().
+//   Extension-built buttons can hold a `.cc-tile-tint` layer as their first
+//   child; adopted Quick Settings keep their own control styling without one.
 //
 //   .cc-gallery                           (second view, swapped in place)
 //   ├── .cc-gallery-header                back button + title
@@ -128,7 +116,10 @@ import {attachBlur, backend as blurBackend, detachBlur} from './blur.js';
 import {AppearanceController} from './appearance.js';
 import {GlassRim} from './glass.js';
 import {
+    blurredByBlurMyShell,
+    blurMyShellIsDark,
     glassAvailable,
+    glassSetting,
     MenuGlass,
     offerToBlurMyShell,
     screenRect,
@@ -138,6 +129,16 @@ import {iconProps as namedIconProps, setIcon, setPanelIcon} from './icons.js';
 const LOG_PREFIX = '[macos-control-center]';
 const INTERFACE_SCHEMA = 'org.gnome.desktop.interface';
 const USER_THEME_SCHEMA = 'org.gnome.shell.extensions.user-theme';
+const _desktopInterfaceSettings = new Gio.Settings({schema_id: INTERFACE_SCHEMA});
+
+/** Follow GNOME's accessibility preference for animation. */
+function animationsEnabled() {
+    try {
+        return _desktopInterfaceSettings.get_boolean('enable-animations');
+    } catch {
+        return true;
+    }
+}
 
 // Gio.DBusConnection.call() is callback based; promisify it once so every
 // helper below can be written as plain async/await.
@@ -392,12 +393,15 @@ const NOTIFICATIONS_SCHEMA = 'org.gnome.desktop.notifications';
 const ADOPTED_TOGGLES_KEY = 'adopted-toggles';
 const CUSTOM_LAYOUT_KEY = 'custom-layout';
 const HIDDEN_BUILTINS_KEY = 'hidden-builtins';
+const BUILTIN_SIZES_KEY = 'builtin-control-sizes';
 const CUSTOM_LAYOUT_SIZE_VERSION = 2;
+const BUILTIN_SIZES = new Set(['small', 'medium', 'large']);
+const BUILTIN_SIZE_LABELS = ['small', 'medium', 'large'];
 
 // The custom grid. Items are placed in cells of a four-column grid, two columns
 // wide and one row tall by default.
 const CUSTOM_COLUMNS = 4;
-const CUSTOM_SPACING = 10;
+const CUSTOM_SPACING = 9;
 const DEFAULT_SPAN_W = 2;
 const DEFAULT_SPAN_H = 1;
 
@@ -499,14 +503,18 @@ async function setDBusProperty(proxy, interfaceName, propertyName, value) {
 
 function callDBusMethod(proxy, methodName, parameters = null) {
     if (!proxy)
-        return;
+        return Promise.resolve(false);
 
     const connection = proxy.get_connection() ?? Gio.DBus.session;
 
-    connection.call(
+    return connection.call(
         proxy.get_name(), proxy.get_object_path(), proxy.get_interface_name(),
         methodName, parameters, null, Gio.DBusCallFlags.NONE, -1, null)
-        .catch(e => console.warn(`${LOG_PREFIX} ${methodName}() failed: ${e.message}`));
+        .then(() => true)
+        .catch(e => {
+            console.warn(`${LOG_PREFIX} ${methodName}() failed: ${e.message}`);
+            return false;
+        });
 }
 
 /** @returns {boolean} whether two grid rectangles overlap */
@@ -693,7 +701,9 @@ function bubbleMaterialHandlers(box) {
  */
 function glassRadiusOf(actor) {
     if (actor.has_style_class_name('cc-media-card'))
-        return 30;
+        return 28;
+    if (actor.has_style_class_name('cc-size-large'))
+        return 26;
     if (actor.has_style_class_name('cc-card') || actor.has_style_class_name('cc-battery-hero'))
         return 26;
     return 999;
@@ -729,19 +739,53 @@ const BUBBLE_BLUR = {sigma: 22, brightness: 1.0, radius: 'full'};
  *
  * @param {St.Button} button
  */
-function addPressFeedback(button) {
+function addPressFeedback(button, connectionOwner = null) {
     button.set_pivot_point(0.5, 0.5);
-    button.connect('notify::pressed', () => {
-        const down = button.pressed;
+
+    const syncScale = (pressed = false) => {
+        const target = pressed ? 0.96 : button.hover ? 1.018 : 1;
+        if (!animationsEnabled()) {
+            button.remove_all_transitions();
+            button.set({scale_x: target, scale_y: target});
+            return;
+        }
+
         button.ease({
-            scale_x: down ? 0.94 : 1,
-            scale_y: down ? 0.94 : 1,
-            duration: down ? 80 : 300,
-            mode: down
+            scale_x: target,
+            scale_y: target,
+            duration: pressed ? 75 : button.hover ? 140 : 190,
+            mode: pressed
                 ? Clutter.AnimationMode.EASE_OUT_QUAD
-                : Clutter.AnimationMode.EASE_OUT_BACK,
+                : Clutter.AnimationMode.EASE_OUT_CUBIC,
         });
+    };
+
+    const connect = (signal, callback) => connectionOwner
+        ? button.connectObject(signal, callback, connectionOwner)
+        : button.connect(signal, callback);
+
+    connect('notify::pressed', () => {
+        syncScale(button.pressed);
     });
+    connect('notify::hover', () => {
+        if (!button.pressed)
+            syncScale();
+    });
+}
+
+/** Find a styled child inside a Shell control without depending on its layout. */
+function findChildWithStyle(actor, styleClass) {
+    if (actor.has_style_class_name?.(styleClass))
+        return actor;
+    if (!actor.get_children)
+        return null;
+
+    for (const child of actor.get_children()) {
+        const match = findChildWithStyle(child, styleClass);
+        if (match)
+            return match;
+    }
+    return null;
 }
 
 /** Circular, icon-only button used for every small square in the grid. */
@@ -751,8 +795,8 @@ class CCIconButton extends St.Button {
      * @param {object} params
      * @param {string} params.iconName
      * @param {string} [params.styleClass]
-     * @param {boolean} [params.toggleMode]
      * @param {string} [params.accessibleName]
+     * @param {boolean} [params.toggleMode]
      */
     _init({iconName, styleClass = '', toggleMode = false, accessibleName = '', fill = false}) {
         super._init({
@@ -804,13 +848,14 @@ class CCPillButton extends St.Button {
      * @param {string} params.title
      * @param {string|null} [params.subtitle]
      * @param {string} [params.styleClass]
+     * @param {string} [params.accessibleName]
      * @param {boolean} [params.toggleMode]
      * @param {boolean} [params.hasChip] render a small network chip under the title
      * @param {boolean} [params.rim] draw the decorative tile rim (default true)
      * @param {boolean} [params.pressFeedback] animate the tile on press (default true)
      */
     _init({iconName, title, subtitle = null, styleClass = '', toggleMode = false,
-        hasChip = false, withSwitch = false, blur = true, rim = true,
+        accessibleName = null, hasChip = false, withSwitch = false, blur = true, rim = true,
         pressFeedback = true}) {
         super._init({
             style_class: `cc-pill ${styleClass}`.trim(),
@@ -818,6 +863,7 @@ class CCPillButton extends St.Button {
             reactive: true,
             track_hover: true,
             toggle_mode: toggleMode,
+            accessible_name: accessibleName ?? title,
             x_expand: true,
         });
 
@@ -913,12 +959,16 @@ class CCPillButton extends St.Button {
         const disc = this._iconCircle;
         disc.remove_all_transitions();
         disc.set_pivot_point(0.5, 0.5);
-        disc.set({scale_x: 0.68, scale_y: 0.68});
+        if (!animationsEnabled()) {
+            disc.set({scale_x: 1, scale_y: 1});
+            return;
+        }
+        disc.set({scale_x: 0.86, scale_y: 0.86});
         disc.ease({
             scale_x: 1,
             scale_y: 1,
-            duration: 420,
-            mode: Clutter.AnimationMode.EASE_OUT_BACK,
+            duration: 260,
+            mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
         });
     }
 
@@ -949,7 +999,7 @@ class CCPillButton extends St.Button {
     }
 });
 
-/** One "icon + St.Slider + icon" row, wrapped by a .cc-slider-card. */
+/** Slider row with endpoint icons and an optional trailing action button. */
 const CCSliderRow = GObject.registerClass(
 class CCSliderRow extends St.BoxLayout {
     /**
@@ -957,8 +1007,12 @@ class CCSliderRow extends St.BoxLayout {
      * @param {string} params.startIcon
      * @param {string} params.endIcon
      * @param {string} params.accessibleName
+     * @param {string|null} [params.actionIcon]
+     * @param {string} [params.actionAccessibleName]
+     * @param {() => void|null} [params.onAction]
      */
-    _init({startIcon, endIcon, accessibleName}) {
+    _init({startIcon, endIcon, accessibleName, actionIcon = null,
+        actionAccessibleName = '', onAction = null}) {
         super._init({
             style_class: 'cc-slider-row',
             orientation: Clutter.Orientation.HORIZONTAL,
@@ -974,9 +1028,8 @@ class CCSliderRow extends St.BoxLayout {
         this.slider = new Slider(0);
         this.slider.accessible_name = accessibleName;
 
-        // The track is BarLevel's own bar; the knob is a separate piece of glass
-        // laid over it, because BarLevel can only draw a round handle. The knob
-        // takes no input, so every press and drag still goes to the slider.
+        // Keep BarLevel's native hit area; the visible capsule is a separate
+        // non-reactive overlay that tracks the slider value.
         this._track = new St.Widget({
             layout_manager: new Clutter.BinLayout(),
             x_expand: true,
@@ -994,6 +1047,9 @@ class CCSliderRow extends St.BoxLayout {
         this._thumb.set_pivot_point(0.5, 0.5);
         this._thumb.add_child(new GlassRim({radius: 'full', rim: 1.1}));
         this._track.add_child(this._thumb);
+        this._sliderHovered = false;
+        this._sliderFocused = false;
+        this._sliderHeld = false;
 
         this._sliderBin = new St.Bin({
             style_class: 'cc-slider-bin cc-slider-glass',
@@ -1010,15 +1066,51 @@ class CCSliderRow extends St.BoxLayout {
             y_align: Clutter.ActorAlign.CENTER,
         }));
 
+        if (actionIcon) {
+            const action = new St.Button({
+                style_class: 'cc-slider-action',
+                accessible_name: actionAccessibleName,
+                can_focus: true,
+                reactive: true,
+                track_hover: true,
+                child: new St.Icon({
+                    ...namedIconProps(actionIcon),
+                    style_class: 'cc-slider-action-icon',
+                }),
+                y_align: Clutter.ActorAlign.CENTER,
+            });
+            action.connect('clicked', () => onAction?.());
+            this.add_child(action);
+        }
+
         this.slider.connectObject(
-            'key-focus-in', () => this._sliderBin.add_style_pseudo_class('focus'),
-            'key-focus-out', () => this._sliderBin.remove_style_pseudo_class('focus'),
+            'key-focus-in', () => {
+                this._sliderFocused = true;
+                this._sliderBin.add_style_pseudo_class('focus');
+                this._syncThumbVisibility();
+            },
+            'key-focus-out', () => {
+                this._sliderFocused = false;
+                this._sliderBin.remove_style_pseudo_class('focus');
+                this._syncThumbVisibility();
+            },
+            'enter-event', () => {
+                this._sliderHovered = true;
+                this._syncThumbVisibility();
+                return Clutter.EVENT_PROPAGATE;
+            },
+            'leave-event', () => {
+                this._sliderHovered = false;
+                this._syncThumbVisibility();
+                return Clutter.EVENT_PROPAGATE;
+            },
             'notify::value', () => this._syncThumb(),
             this);
         this._track.connectObject('notify::allocation', () => this._syncThumb(), this);
         this._thumb.connectObject('notify::allocation', () => this._syncThumb(), this);
 
-        // The knob swells while it is held, and springs back.
+        // Keep drag hooks on Shell's slider so the visual capsule follows the
+        // real control while remaining non-reactive itself.
         try {
             this.slider.connectObject(
                 'drag-begin', () => this._holdThumb(true),
@@ -1044,26 +1136,55 @@ class CCSliderRow extends St.BoxLayout {
         const maximum = this.slider.maximum_value > 0 ? this.slider.maximum_value : 1;
         const fraction = Math.max(0, Math.min(1, this.slider.value / maximum));
 
-        const knobWidth = this._thumb.width > 0 ? this._thumb.width : 34;
+        const knobWidth = this._thumb.width > 0 ? this._thumb.width : 36;
         const wanted = Math.max(0, Math.min(trackWidth - knobWidth,
             fraction * trackWidth - knobWidth / 2));
 
         // The layout puts the knob wherever its alignment says (the middle of the
         // track, as it turned out); the translation is what is needed on top of
         // that to get it to `wanted`.
+        // Keep the capsule locked to the live BarLevel fill. Animating its X
+        // position separately makes it trail behind while the slider is dragged.
         this._thumb.translation_x = wanted - this._thumb.x;
     }
 
     /** @param {boolean} held */
     _holdThumb(held) {
-        this._thumb.ease({
-            scale_x: held ? 1.22 : 1,
-            scale_y: held ? 1.22 : 1,
-            duration: held ? 120 : 340,
-            mode: held
-                ? Clutter.AnimationMode.EASE_OUT_QUAD
-                : Clutter.AnimationMode.EASE_OUT_BACK,
-        });
+        this._sliderHeld = held;
+        if (held)
+            this._thumb.add_style_class_name('cc-slider-thumb-active');
+        else
+            this._thumb.remove_style_class_name('cc-slider-thumb-active');
+        this._syncThumbVisibility();
+
+        const scale = held ? 1.1 : 1;
+        if (!animationsEnabled()) {
+            this._thumb.remove_all_transitions();
+            this._thumb.set({scale_x: scale, scale_y: scale});
+        } else {
+            this._thumb.ease({
+                scale_x: scale,
+                scale_y: scale,
+                duration: held ? 90 : 170,
+                mode: held
+                    ? Clutter.AnimationMode.EASE_OUT_QUAD
+                    : Clutter.AnimationMode.EASE_OUT_CUBIC,
+            });
+        }
+    }
+
+    _syncThumbVisibility() {
+        const visible = this._sliderHovered || this._sliderFocused || this._sliderHeld;
+        if (!animationsEnabled()) {
+            this._thumb.remove_all_transitions();
+            this._thumb.opacity = visible ? 255 : 0;
+        } else {
+            this._thumb.ease({
+                opacity: visible ? 255 : 0,
+                duration: 130,
+                mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
+            });
+        }
     }
 });
 
@@ -1322,15 +1443,22 @@ const MprisController = GObject.registerClass({
     }
 
     playPause() {
-        callDBusMethod(this._proxy, 'PlayPause');
+        return this._callTransport('PlayPause');
     }
 
     next() {
-        callDBusMethod(this._proxy, 'Next');
+        return this._callTransport('Next');
     }
 
     previous() {
-        callDBusMethod(this._proxy, 'Previous');
+        return this._callTransport('Previous');
+    }
+
+    async _callTransport(methodName) {
+        if (!this._proxy)
+            await this._selectPlayer();
+
+        return callDBusMethod(this._proxy, methodName);
     }
 
     /** Pick the most suitable MPRIS player and attach to it. */
@@ -1348,9 +1476,35 @@ const MprisController = GObject.registerClass({
             console.warn(`${LOG_PREFIX} MPRIS lookup failed: ${e.message}`);
         }
 
-        const busName = players.includes(this._busName)
+        let busName = players.includes(this._busName)
             ? this._busName
             : players[0] ?? null;
+
+        // Several apps may export MPRIS at once. Route transport controls to
+        // the player that is actually playing instead of whichever name the
+        // session bus happened to return first.
+        if (this._proxy?.get_cached_property('PlaybackStatus')?.unpack() !== 'Playing') {
+            for (const candidate of players) {
+                if (candidate === this._busName)
+                    continue;
+
+                const candidateProxy = createProxy({
+                    busName: candidate,
+                    objectPath: MPRIS_PATH,
+                    interfaceName: MPRIS_PLAYER_IFACE,
+                });
+                if (await initProxy(candidateProxy)) {
+                    const status = candidateProxy.get_cached_property('PlaybackStatus')?.unpack();
+                    disposeProxy(candidateProxy);
+                    if (status === 'Playing') {
+                        busName = candidate;
+                        break;
+                    }
+                } else {
+                    disposeProxy(candidateProxy);
+                }
+            }
+        }
 
         if (busName === this._busName && this._proxy)
             return;
@@ -1514,6 +1668,12 @@ export class ControlCenterPanel extends PanelMenu.Button {
         // The panel's own modules in slot order, and the ones kept out of the
         // panel. Filled in by `_buildToggleGrid()`.
         this._builtInModules = [];
+        this._builtInSizes = new Map();
+        this._builtInSizeMenus = new Map();
+        this._sizePickerActor = null;
+        this._sizePickerItems = new Map();
+        this._sizePickerModuleId = null;
+        this._sizePickerCaptureId = 0;
         this._hiddenBuiltIns = new Set();
         this._drag = null;
         this._stageMotionId = 0;
@@ -1606,8 +1766,9 @@ export class ControlCenterPanel extends PanelMenu.Button {
         this.menu.connectObject('open-state-changed', (_menu, isOpen) => {
             // The stage-level drag listeners must not outlive the popup.
             if (!isOpen) {
+                this._closeBuiltInSizePicker();
                 this._endDrag();
-                this._resetBubbles();
+                this._freezeBubbles();
                 return;
             }
 
@@ -1617,6 +1778,15 @@ export class ControlCenterPanel extends PanelMenu.Button {
             // eagerly in _init() and stays hidden until the popup is mapped; this
             // call makes sure it is active and refreshed before the animation.
             this._ensureGlassReady();
+            const followBms = glassSetting('follow-bms', false);
+            for (const actor of this._bubbleTargets()) {
+                if (followBms) {
+                    detachBlur(actor);
+                    offerToBlurMyShell([actor]);
+                } else if (!glassAvailable) {
+                    attachBlur(actor, BUBBLE_BLUR);
+                }
+            }
             this._playOpenAnimation();
             this._mpris?._selectPlayer();
 
@@ -1630,6 +1800,10 @@ export class ControlCenterPanel extends PanelMenu.Button {
             if (this._gallery.visible)
                 this._refreshGallery();
         }, this);
+        // PopupMenu emits open-state-changed(false) before BoxPointer finishes
+        // its close animation. Restore the child transforms only once it is
+        // hidden, or they jump while the parent is still fading out.
+        this.menu.connectObject('menu-closed', () => this._resetBubbles(), this);
     }
 
     /* ------------------------------------------------------------- animation */
@@ -1660,20 +1834,22 @@ export class ControlCenterPanel extends PanelMenu.Button {
      */
     _playOpenAnimation() {
         this._resetBubbles();
+        if (!animationsEnabled())
+            return;
 
         const targets = this._bubbleTargets();
         this._animatedBubbles = targets;
 
         targets.forEach((actor, index) => {
-            const delay = 30 + index * 26;
+            const delay = 14 + index * 16;
 
             actor.remove_all_transitions();
             actor.set_pivot_point(0.5, 0.5);
-            actor.set({opacity: 0, scale_x: 0.86, scale_y: 0.86, translation_y: 14});
+            actor.set({opacity: 0, scale_x: 0.95, scale_y: 0.95, translation_y: 9});
 
             actor.ease({
                 opacity: 255,
-                duration: 220,
+                duration: 170,
                 delay,
                 mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
             });
@@ -1681,7 +1857,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
                 scale_x: 1,
                 scale_y: 1,
                 translation_y: 0,
-                duration: 420,
+                duration: 340,
                 delay,
                 mode: Clutter.AnimationMode.EASE_OUT_BACK,
             });
@@ -1699,6 +1875,17 @@ export class ControlCenterPanel extends PanelMenu.Button {
             }
         }
         this._animatedBubbles = [];
+    }
+
+    /** Stop a staggered reveal in place while the parent popup closes. */
+    _freezeBubbles() {
+        for (const actor of this._animatedBubbles ?? []) {
+            try {
+                actor.remove_all_transitions();
+            } catch {
+                // The actor was destroyed while the menu was closing.
+            }
+        }
     }
 
     /* ---------------------------------------------------------------- layout */
@@ -1731,6 +1918,9 @@ export class ControlCenterPanel extends PanelMenu.Button {
             startIcon: 'ext:speaker-low',
             endIcon: 'ext:speaker-high',
             accessibleName: this._gettext('Sound Volume'),
+            actionIcon: 'ext:airplay-audio',
+            actionAccessibleName: this._gettext('Audio Output'),
+            onAction: () => this._openSettingsPanel('sound'),
         });
         this._volumeRow = sound.row;
         this._volumeRow.slider.connect('notify::value',
@@ -1739,25 +1929,47 @@ export class ControlCenterPanel extends PanelMenu.Button {
 
         this._content.add_child(this._buildBottomBar());
 
+        // BMS otherwise falls back to blurring the entire popup when the last
+        // opted-in tile is removed (for example, when Follow BMS is switched
+        // off while this menu is open). Keep an invisible opt-in target in the
+        // menu so BMS leaves the popup sheet clear for our own Liquid Glass.
+        this._bmsPopupGuard = new St.Widget({
+            style_class: 'cc-bms-popup-guard bms-popup-blur-target',
+            width: 0,
+            height: 0,
+            visible: false,
+            reactive: false,
+        });
+        this._content.add_child(this._bmsPopupGuard);
+
         return this._content;
     }
 
     _buildToggleGrid() {
-        this._toggleGrid = new St.Widget({
+        this._toggleGrid = new St.BoxLayout({
             style_class: 'cc-grid cc-toggle-grid',
-            layout_manager: new Clutter.GridLayout({
-                orientation: Clutter.Orientation.HORIZONTAL,
-                // Homogeneous cells keep the round buttons perfectly circular,
-                // split the panel into two equal halves and let the media card
-                // spanning two rows stay square with the tiles beside it.
-                column_homogeneous: true,
-                row_homogeneous: true,
-                column_spacing: CUSTOM_SPACING,
-                row_spacing: CUSTOM_SPACING,
-            }),
+            orientation: Clutter.Orientation.VERTICAL,
             x_expand: true,
         });
-        this._toggleLayout = this._toggleGrid.layout_manager;
+        this._heroRow = new St.BoxLayout({
+            style_class: 'cc-built-in-row cc-hero-row',
+            orientation: Clutter.Orientation.HORIZONTAL,
+            x_expand: true,
+        });
+        this._connectivityStack = new St.BoxLayout({
+            style_class: 'cc-connectivity-stack',
+            orientation: Clutter.Orientation.VERTICAL,
+        });
+        this._actionRow = new St.BoxLayout({
+            style_class: 'cc-built-in-row cc-action-row',
+            orientation: Clutter.Orientation.HORIZONTAL,
+            x_expand: true,
+        });
+        this._airdropRow = new St.BoxLayout({
+            style_class: 'cc-built-in-row cc-airdrop-row',
+            orientation: Clutter.Orientation.HORIZONTAL,
+            x_expand: true,
+        });
 
         // --- the modules ----------------------------------------------------
         this._wifiPill = new CCPillButton({
@@ -1830,36 +2042,65 @@ export class ControlCenterPanel extends PanelMenu.Button {
             toggleMode: true,
         });
 
-        /**
-         * The panel's own controls, in slot order, with the cell span each one
-         * needs. `_relayoutBuiltInGrid()` packs them, which is what produces
-         * the arrangement of the reference — Wi-Fi beside the media card that
-         * spans two rows, Bluetooth, AirDrop, the four round shortcuts, Focus —
-         * and what makes the rest close the gap once one is removed.
-         */
+        /** Built-in controls grouped into the compact reference rows. */
         this._builtInModules = [
-            {id: 'wifi', widget: this._wifiPill, w: 2, h: 1,
+            {id: 'wifi', widget: this._wifiPill, size: 'medium',
              title: this._gettext('Wi-Fi'), icon: 'ext:wifi-3'},
-            {id: 'media', widget: this._mediaCard, w: 2, h: 2,
+            {id: 'media', widget: this._mediaCard, size: 'large',
              title: this._gettext('Now Playing'), icon: 'audio-x-generic-symbolic'},
-            {id: 'bluetooth', widget: this._bluetoothPill, w: 2, h: 1,
+            {id: 'bluetooth', widget: this._bluetoothPill, size: 'medium',
              title: this._gettext('Bluetooth'), icon: 'ext:bluetooth'},
-            {id: 'airdrop', widget: this._airdropPill, w: 2, h: 1,
+            {id: 'airdrop', widget: this._airdropPill, size: 'medium',
              title: this._gettext('AirDrop'), icon: 'ext:airdrop'},
-            {id: 'display', widget: this._displayButton, w: 1, h: 1,
-             title: this._gettext('Screen Mirroring'), icon: 'ext:mirror'},
-            {id: 'screenshot', widget: this._screenshotButton, w: 1, h: 1,
+            {id: 'screenshot', widget: this._screenshotButton, size: 'small',
              title: this._gettext('Screenshot'), icon: 'ext:screenshot'},
-            {id: 'darkmode', widget: this._darkModeButton, w: 1, h: 1,
+            {id: 'display', widget: this._displayButton, size: 'small',
+             title: this._gettext('Screen Mirroring'), icon: 'ext:mirror'},
+            {id: 'darkmode', widget: this._darkModeButton, size: 'small',
              title: this._gettext('Dark Mode'), icon: 'ext:dark-mode'},
-            {id: 'record', widget: this._recordButton, w: 1, h: 1,
+            {id: 'record', widget: this._recordButton, size: 'small',
              title: this._gettext('Screen Recording'), icon: 'camera-video-symbolic'},
-            {id: 'focus', widget: this._focusPill, w: 2, h: 1,
+            {id: 'focus', widget: this._focusPill, size: 'medium',
              title: this._gettext('Focus'), icon: 'ext:moon'},
         ];
 
-        // The built-in modules cannot be moved, only removed, so they are dimmed
-        // and made inert while arranging.
+        for (const module of this._builtInModules) {
+            module.size = this._builtInSizes.get(module.id) ?? module.size;
+            module.widget.add_style_class_name(`cc-size-${module.size}`);
+            module.frame = new St.Widget({
+                style_class: 'cc-built-in-frame',
+                layout_manager: new Clutter.BinLayout(),
+                x_expand: false,
+                y_expand: false,
+                x_align: Clutter.ActorAlign.CENTER,
+                y_align: module.id === 'media'
+                    ? Clutter.ActorAlign.START : Clutter.ActorAlign.CENTER,
+            });
+            module.frame.add_child(module.widget);
+            this._applyBuiltInSizePresentation(module);
+            this._createBuiltInSizeMenu(module);
+        }
+
+        const frameOf = id => this._builtInModules.find(module => module.id === id).frame;
+        this._connectivityStack.add_child(frameOf('wifi'));
+        this._connectivityStack.add_child(frameOf('bluetooth'));
+        this._heroRow.add_child(this._connectivityStack);
+        this._heroRow.add_child(frameOf('media'));
+
+        this._airdropRow.add_child(frameOf('airdrop'));
+        this._airdropRow.add_child(frameOf('screenshot'));
+        this._airdropRow.add_child(frameOf('display'));
+
+        this._actionRow.add_child(frameOf('darkmode'));
+        this._actionRow.add_child(frameOf('record'));
+        this._actionRow.add_child(frameOf('focus'));
+
+        this._toggleGrid.add_child(this._heroRow);
+        this._toggleGrid.add_child(this._airdropRow);
+        this._toggleGrid.add_child(this._actionRow);
+
+        // Built-in modules keep their fixed order and can still be resized from
+        // their own Control-click menu; arrange mode only dims them for removal.
         this._builtInButtons = [
             this._wifiPill, this._bluetoothPill, this._airdropPill, this._focusPill,
             this._displayButton, this._screenshotButton,
@@ -1872,41 +2113,185 @@ export class ControlCenterPanel extends PanelMenu.Button {
     }
 
     /**
-     * Packs the built-in modules the user kept into the first free cell of the
-     * toggle grid, in the order of `_builtInModules`.
-     *
-     * Slots are searched with the same first-free-cell walk the custom grid
-     * uses, so removing a module closes the gap instead of leaving a hole and
-     * re-adding it puts it back where the reference has it. Homogeneous rows and
-     * columns keep every tile the same size, empty lanes included.
+     * Show or hide the built-in controls while preserving the measured rows.
      */
     _relayoutBuiltInGrid() {
-        const occupied = [];
-
         for (const module of this._builtInModules) {
             const hidden = this._hiddenBuiltIns.has(module.id);
 
             module.widget.visible = !hidden;
+            module.frame.visible = !hidden;
             // Arranging dims the modules themselves rather than the grid, so
             // the edit frames drawn over them stay crisp.
             module.widget.opacity = this._editMode && !hidden ? 110 : 255;
-
-            if (hidden)
-                continue;
-
-            const rect = this._firstFreeSlot(occupied, module.w, module.h);
-            occupied.push(rect);
-            module.rect = rect;
-
-            this._placeChild(module.widget, rect, this._toggleGrid, this._toggleLayout);
-
-            const overlay = this._overlays.get(this._builtInOverlayKey(module));
-            if (overlay)
-                this._placeChild(overlay, rect, this._toggleGrid, this._toggleLayout);
         }
 
-        // Nothing left to show: the grid would only add its spacing.
-        this._toggleGrid.visible = occupied.length > 0;
+        const visible = id => !this._hiddenBuiltIns.has(id);
+        const hasHero = visible('wifi') || visible('bluetooth') || visible('media');
+        const hasAirDropRow = visible('airdrop') || visible('screenshot') || visible('display');
+        const hasActions = visible('darkmode') || visible('record') || visible('focus');
+        this._connectivityStack.visible = visible('wifi') || visible('bluetooth');
+        this._heroRow.visible = hasHero;
+        this._airdropRow.visible = hasAirDropRow;
+        this._actionRow.visible = hasActions;
+        this._toggleGrid.visible = hasHero || hasAirDropRow || hasActions;
+    }
+
+    /** Open the macOS-style size picker with Control-click or right-click. */
+    _createBuiltInSizeMenu(module) {
+        const pressId = module.widget.connect('button-press-event', (_widget, event) => {
+            const button = event.get_button();
+            const state = event.get_state();
+            const controlClick = (state & Clutter.ModifierType.CONTROL_MASK) !== 0 && button === 1;
+            if (button !== 3 && !controlClick)
+                return Clutter.EVENT_PROPAGATE;
+
+            this._openBuiltInSizePicker(module);
+            return Clutter.EVENT_STOP;
+        });
+        this._builtInSizeMenus.set(module.id, {widget: module.widget, pressId});
+    }
+
+    _openBuiltInSizePicker(module) {
+        this._closeBuiltInSizePicker();
+        if (!this._sizePickerActor) {
+            const content = new St.BoxLayout({
+                style_class: 'cc-size-picker-content',
+                orientation: Clutter.Orientation.VERTICAL,
+            });
+            content.add_child(new St.Label({
+                text: this._gettext('Size'),
+                style_class: 'cc-size-picker-title',
+            }));
+
+            for (const size of BUILTIN_SIZE_LABELS) {
+                const button = new St.Button({
+                    style_class: 'cc-size-picker-option',
+                    can_focus: true,
+                    reactive: true,
+                    child: new St.Label({
+                        text: this._gettext(size[0].toUpperCase() + size.slice(1)),
+                    }),
+                });
+                button.connect('clicked', () => {
+                    if (this._sizePickerModuleId)
+                        this._setBuiltInSize(this._sizePickerModuleId, size);
+                    this._closeBuiltInSizePicker();
+                });
+                content.add_child(button);
+                this._sizePickerItems.set(size, button);
+            }
+
+            this._sizePickerActor = new St.Widget({
+                style_class: 'cc-size-picker',
+                layout_manager: new Clutter.BinLayout(),
+                reactive: true,
+            });
+            this._sizePickerActor.add_child(content);
+            Main.uiGroup.add_child(this._sizePickerActor);
+            this._sizePickerActor.hide();
+        }
+
+        this._sizePickerModuleId = module.id;
+        this._syncBuiltInSizePicker(module);
+        const [x, y] = module.widget.get_transformed_position();
+        const [width, height] = module.widget.get_transformed_size();
+        const pickerWidth = 124;
+        const pickerHeight = 142;
+        let left = Math.clamp(x + width / 2 - pickerWidth / 2,
+            8, Math.max(8, global.stage.width - pickerWidth - 8));
+        let top = y + height + 6;
+        if (top + pickerHeight > global.stage.height - 8)
+            top = Math.max(8, y - pickerHeight - 6);
+
+        this._sizePickerActor.set_position(left, top);
+        this._sizePickerActor.show();
+        this._sizePickerActor.raise_top();
+        this._sizePickerCaptureId = global.stage.connect('captured-event', (_stage, event) => {
+            if (event.type() === Clutter.EventType.KEY_PRESS &&
+                event.get_key_symbol() === Clutter.KEY_Escape) {
+                this._closeBuiltInSizePicker();
+                return Clutter.EVENT_STOP;
+            }
+            if (event.type() !== Clutter.EventType.BUTTON_PRESS &&
+                event.type() !== Clutter.EventType.TOUCH_BEGIN)
+                return Clutter.EVENT_PROPAGATE;
+
+            const target = global.stage.get_event_actor(event);
+            if (!target || !this._sizePickerActor.contains(target))
+                this._closeBuiltInSizePicker();
+            return Clutter.EVENT_PROPAGATE;
+        });
+    }
+
+    _syncBuiltInSizePicker(module) {
+        for (const size of BUILTIN_SIZE_LABELS) {
+            const button = this._sizePickerItems.get(size);
+            if (!button)
+                continue;
+
+            if (module.size === size)
+                button.add_style_class_name('selected');
+            else
+                button.remove_style_class_name('selected');
+        }
+    }
+
+    _closeBuiltInSizePicker() {
+        this._sizePickerActor?.hide();
+        this._sizePickerModuleId = null;
+        if (this._sizePickerCaptureId) {
+            global.stage.disconnect(this._sizePickerCaptureId);
+            this._sizePickerCaptureId = 0;
+        }
+    }
+
+    /** Persist a built-in tile size and update its row presentation. */
+    _setBuiltInSize(id, size) {
+        const module = this._builtInModules.find(candidate => candidate.id === id);
+        if (!module || !BUILTIN_SIZES.has(size) || module.size === size)
+            return;
+
+        module.size = size;
+        for (const value of BUILTIN_SIZE_LABELS)
+            module.widget.remove_style_class_name(`cc-size-${value}`);
+        module.widget.add_style_class_name(`cc-size-${size}`);
+        this._applyBuiltInSizePresentation(module);
+        this._builtInSizes.set(id, size);
+        this._saveBuiltInSizes();
+        this._relayoutBuiltInGrid();
+
+        if (this._sizePickerModuleId === id)
+            this._syncBuiltInSizePicker(module);
+    }
+
+    _applyBuiltInSizePresentation(module) {
+        const widget = module.widget;
+        if (!widget.has_style_class_name('cc-pill'))
+            return;
+
+        // Focus and the utility controls keep full pill form in every saved size.
+        const compact = module.size === 'small' &&
+            !['focus', 'darkmode', 'record'].includes(module.id);
+        const content = widget.get_child();
+        if (content)
+            content.orientation = compact
+                ? Clutter.Orientation.VERTICAL : Clutter.Orientation.HORIZONTAL;
+        if (widget._subtitleLabel)
+            widget._subtitleLabel.visible = !compact;
+        if (widget._chip)
+            widget._chip.visible = !compact;
+        if (widget._titleLabel)
+            widget._titleLabel.visible = !(compact &&
+                ['bluetooth', 'airdrop'].includes(module.id));
+
+        const text = content?.get_children().find(child =>
+            child.has_style_class_name('cc-pill-text'));
+        if (text)
+            text.x_align = compact ? Clutter.ActorAlign.CENTER : Clutter.ActorAlign.FILL;
+        if (widget._titleLabel)
+            widget._titleLabel.x_align = compact
+                ? Clutter.ActorAlign.CENTER : Clutter.ActorAlign.START;
     }
 
     /** @param {object} module @returns {string} overlay key, namespaced */
@@ -1933,8 +2318,9 @@ export class ControlCenterPanel extends PanelMenu.Button {
     }
 
     /**
-     * One edit frame per visible built-in module, in arrange mode only. Built-in
-     * modules cannot be moved or resized, so their frame is only the "−" badge.
+     * One edit frame per visible built-in module, in arrange mode only. Built-ins
+     * keep their order and can resize through the contextual picker,
+     * so their arrange frame only needs the "−" badge.
      */
     _syncBuiltInOverlays() {
         for (const module of this._builtInModules) {
@@ -1952,7 +2338,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
             overlay.connect('remove-request', () => this._setBuiltInVisible(module.id, false));
 
             this._overlays.set(key, overlay);
-            this._placeChild(overlay, module.rect, this._toggleGrid, this._toggleLayout);
+            module.frame.add_child(overlay);
         }
     }
 
@@ -1979,7 +2365,8 @@ export class ControlCenterPanel extends PanelMenu.Button {
         const card = new St.BoxLayout({
             style_class: 'cc-card cc-media-card',
             orientation: Clutter.Orientation.VERTICAL,
-            x_expand: true,
+            x_expand: false,
+            y_expand: false,
         });
         attachBlur(card, {sigma: 22, radius: 28});
 
@@ -1991,33 +2378,55 @@ export class ControlCenterPanel extends PanelMenu.Button {
             style_class: 'cc-media-art',
             child: this._mediaArtIcon,
             x_align: Clutter.ActorAlign.START,
+            y_align: Clutter.ActorAlign.CENTER,
         });
-        card.add_child(this._mediaArt);
-
         const meta = new St.BoxLayout({
             style_class: 'cc-media-meta',
             orientation: Clutter.Orientation.VERTICAL,
             x_expand: true,
             x_align: Clutter.ActorAlign.START,
-            y_expand: true,
+            y_align: Clutter.ActorAlign.START,
         });
 
-        this._mediaTitle = new St.Label({
+        this._mediaEmptyLabel = new St.Label({
             text: this._gettext('Not Playing'),
+            style_class: 'cc-media-empty',
+            x_align: Clutter.ActorAlign.START,
+            x_expand: true,
+        });
+        this._mediaEmptyLabel.clutter_text.line_wrap = false;
+        this._mediaEmptyLabel.clutter_text.set_line_alignment(Pango.Alignment.LEFT);
+        meta.add_child(this._mediaEmptyLabel);
+
+        this._mediaTitle = new St.Label({
+            text: '',
             style_class: 'cc-media-title',
             x_align: Clutter.ActorAlign.START,
+            x_expand: true,
+            visible: false,
         });
         this._mediaTitle.clutter_text.ellipsize = Pango.EllipsizeMode.END;
+        this._mediaTitle.clutter_text.line_wrap = false;
+        this._mediaTitle.clutter_text.set_line_alignment(Pango.Alignment.LEFT);
         meta.add_child(this._mediaTitle);
 
         this._mediaArtist = new St.Label({
             text: this._gettext('No media player'),
             style_class: 'cc-media-artist',
             x_align: Clutter.ActorAlign.START,
+            x_expand: true,
+            visible: false,
         });
         this._mediaArtist.clutter_text.ellipsize = Pango.EllipsizeMode.END;
+        this._mediaArtist.clutter_text.line_wrap = false;
+        this._mediaArtist.clutter_text.set_line_alignment(Pango.Alignment.LEFT);
         meta.add_child(this._mediaArtist);
+        this._mediaArt.x_align = Clutter.ActorAlign.START;
+        card.add_child(this._mediaArt);
         card.add_child(meta);
+        // Keep the artwork first, track information directly under it and
+        // transport controls anchored at the bottom of the square tile.
+        card.add_child(new St.Widget({y_expand: true}));
 
         this._mediaControls = new St.BoxLayout({
             style_class: 'cc-media-controls',
@@ -2030,6 +2439,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
             styleClass: 'cc-media-button',
             accessibleName: this._gettext('Previous'),
         });
+        addPressFeedback(previous);
         previous.connect('clicked', () => this._mpris?.previous());
         this._mediaControls.add_child(previous);
 
@@ -2038,6 +2448,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
             styleClass: 'cc-media-button cc-media-button-primary',
             accessibleName: this._gettext('Play / Pause'),
         });
+        addPressFeedback(this._playPauseButton);
         this._playPauseButton.connect('clicked', () => this._mpris?.playPause());
         this._mediaControls.add_child(this._playPauseButton);
 
@@ -2046,6 +2457,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
             styleClass: 'cc-media-button',
             accessibleName: this._gettext('Next'),
         });
+        addPressFeedback(next);
         next.connect('clicked', () => this._mpris?.next());
         this._mediaControls.add_child(next);
 
@@ -2062,7 +2474,8 @@ export class ControlCenterPanel extends PanelMenu.Button {
      * @param {string} params.accessibleName
      * @returns {{card: St.BoxLayout, row: CCSliderRow}}
      */
-    _buildSliderCard({title, startIcon, endIcon, accessibleName}) {
+    _buildSliderCard({title, startIcon, endIcon, accessibleName,
+        actionIcon = null, actionAccessibleName = '', onAction = null}) {
         const card = new St.BoxLayout({
             style_class: 'cc-card cc-slider-card',
             orientation: Clutter.Orientation.VERTICAL,
@@ -2076,7 +2489,10 @@ export class ControlCenterPanel extends PanelMenu.Button {
             x_align: Clutter.ActorAlign.START,
         }));
 
-        const row = new CCSliderRow({startIcon, endIcon, accessibleName});
+        const row = new CCSliderRow({
+            startIcon, endIcon, accessibleName,
+            actionIcon, actionAccessibleName, onAction,
+        });
         card.add_child(row);
 
         return {card, row};
@@ -2299,8 +2715,8 @@ export class ControlCenterPanel extends PanelMenu.Button {
         if (!enabled)
             this._content.remove_style_class_name('cc-editing');
 
-        // Built-in modules cannot be moved: dim them and take them out of the
-        // tab and click order while arranging, so only the custom ones react.
+        // Built-in modules keep their order: dim them and take them out of the
+        // tab and click order while arranging, so only custom tiles react.
         this._applyBuiltInState();
         this._relayoutBuiltInGrid();
 
@@ -2367,13 +2783,50 @@ export class ControlCenterPanel extends PanelMenu.Button {
 
     _showGallery() {
         this._refreshGallery();
-        this._content.hide();
-        this._gallery.show();
+        this._switchGalleryPage(true);
     }
 
     _hideGallery() {
-        this._gallery.hide();
-        this._content.show();
+        this._switchGalleryPage(false);
+    }
+
+    /** Cross-fade the two menu pages without showing both layouts at once. */
+    _switchGalleryPage(showGallery) {
+        const outgoing = showGallery ? this._content : this._gallery;
+        const incoming = showGallery ? this._gallery : this._content;
+        const serial = (this._galleryTransitionSerial ?? 0) + 1;
+        this._galleryTransitionSerial = serial;
+
+        outgoing.remove_all_transitions();
+        incoming.remove_all_transitions();
+        if (!animationsEnabled()) {
+            outgoing.hide();
+            incoming.set({opacity: 255, translation_x: 0});
+            incoming.show();
+            return;
+        }
+
+        outgoing.ease({
+            opacity: 0,
+            translation_x: showGallery ? -8 : 8,
+            duration: 105,
+            mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
+            onComplete: () => {
+                if (serial !== this._galleryTransitionSerial)
+                    return;
+
+                outgoing.hide();
+                outgoing.set({opacity: 255, translation_x: 0});
+                incoming.set({opacity: 0, translation_x: showGallery ? 8 : -8});
+                incoming.show();
+                incoming.ease({
+                    opacity: 255,
+                    translation_x: 0,
+                    duration: 190,
+                    mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
+                });
+            },
+        });
     }
 
     /**
@@ -2533,22 +2986,17 @@ export class ControlCenterPanel extends PanelMenu.Button {
             item.menuEnabled = false;
         }
 
-        // Use the same tint layer as the built-in tiles. The control keeps the
-        // panel's shared material; a separate blur and rim would create a
-        // second, brighter halo around adopted Quick Settings.
-        const tint = createTileTint();
-        tint.set_layout_manager(new Clutter.BinLayout());
-        const syncTint = () => {
-            if (item.checked)
-                tint.add_style_class_name('cc-tile-on');
-            else
-                tint.remove_style_class_name('cc-tile-on');
-        };
-        syncTint();
-        item.connectObject('notify::checked', syncTint, tint);
+        // Adopted Shell and extension toggles get the same small tactile
+        // response as the built-in tiles. Use this panel as the connection
+        // owner so detach/re-adopt cannot stack handlers on the same actor.
+        addPressFeedback(item, this);
+        const submenuButton = findChildWithStyle(item, 'quick-toggle-menu-button');
+        if (submenuButton)
+            addPressFeedback(submenuButton, this);
+        item.connectObject('notify::checked', () => this._pulseAdoptedToggle(item), this);
 
         this._adopted.set(identifier, {
-            item, parent, index, span, menuEnabled, tint,
+            item, parent, index, span, menuEnabled,
         });
 
         if (!this._layout.has(identifier))
@@ -2578,16 +3026,22 @@ export class ControlCenterPanel extends PanelMenu.Button {
         this._adopted.delete(identifier);
         this._removeEditOverlay(identifier);
 
-        const {item, parent, index, span, menuEnabled, tint} = record;
+        const {item, parent, index, span, menuEnabled} = record;
+        const submenuButton = findChildWithStyle(item, 'quick-toggle-menu-button');
+        const icon = findChildWithStyle(item, 'quick-toggle-icon');
         item.disconnectObject(this);
+        submenuButton?.disconnectObject(this);
+
+        for (const actor of [item, submenuButton, icon]) {
+            if (!actor)
+                continue;
+            actor.remove_all_transitions();
+            actor.set({scale_x: 1, scale_y: 1});
+        }
 
         const currentParent = item.get_parent();
         if (currentParent)
             currentParent.remove_child(item);
-
-        // The tint layer is ours, so unlike the control it is thrown away.
-        tint?.get_parent()?.remove_child(tint);
-        tint?.destroy();
 
         if (menuEnabled !== null)
             item.menuEnabled = menuEnabled;
@@ -2626,12 +3080,31 @@ export class ControlCenterPanel extends PanelMenu.Button {
         if (!record)
             return;
 
-        record.tint?.get_parent()?.remove_child(record.tint);
-        record.tint?.destroy();
-
         this._adopted.delete(identifier);
         this._removeEditOverlay(identifier);
         this._relayoutCustomGrid();
+    }
+
+    /** Briefly pulse an adopted Quick Toggle's glyph after a state change. */
+    _pulseAdoptedToggle(item) {
+        const icon = findChildWithStyle(item, 'quick-toggle-icon');
+        if (!icon)
+            return;
+
+        icon.remove_all_transitions();
+        icon.set_pivot_point(0.5, 0.5);
+        if (!animationsEnabled()) {
+            icon.set({scale_x: 1, scale_y: 1});
+            return;
+        }
+
+        icon.set({scale_x: 0.88, scale_y: 0.88});
+        icon.ease({
+            scale_x: 1,
+            scale_y: 1,
+            duration: 250,
+            mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
+        });
     }
 
     /** Re-materialise persisted adoptions (extensions may load after us). */
@@ -2945,6 +3418,16 @@ export class ControlCenterPanel extends PanelMenu.Button {
             // rather than lose the rest of the stored layout as well.
             console.warn(`${LOG_PREFIX} cannot read ${HIDDEN_BUILTINS_KEY}: ${e.message}`);
         }
+
+        try {
+            for (const raw of this._settings.get_strv(BUILTIN_SIZES_KEY)) {
+                const entry = JSON.parse(raw);
+                if (typeof entry?.t === 'string' && BUILTIN_SIZES.has(entry.s))
+                    this._builtInSizes.set(entry.t, entry.s);
+            }
+        } catch (e) {
+            console.warn(`${LOG_PREFIX} cannot read ${BUILTIN_SIZES_KEY}: ${e.message}`);
+        }
     }
 
     /** @returns {Map<string, {x: number, y: number, w: number, h: number}>} */
@@ -3000,6 +3483,15 @@ export class ControlCenterPanel extends PanelMenu.Button {
         this._settings.set_strv(HIDDEN_BUILTINS_KEY, this._builtInModules
             .filter(module => this._hiddenBuiltIns.has(module.id))
             .map(module => module.id));
+    }
+
+    _saveBuiltInSizes() {
+        if (!this._settings)
+            return;
+
+        this._settings.set_strv(BUILTIN_SIZES_KEY, this._builtInModules
+            .filter(module => this._builtInSizes.has(module.id))
+            .map(module => JSON.stringify({t: module.id, s: module.size})));
     }
 
     _saveLayout() {
@@ -3748,9 +4240,18 @@ export class ControlCenterPanel extends PanelMenu.Button {
             return;
 
         const {title, artist, artUrl, playing} = this._mpris;
+        const hasTitle = Boolean(title?.trim());
+        const hasArtist = Boolean(artist?.trim());
 
-        this._mediaTitle.text = title || this._gettext('Not Playing');
-        this._mediaArtist.text = artist || this._gettext('No media player');
+        this._mediaTitle.text = title || '';
+        this._mediaTitle.visible = hasTitle;
+        this._mediaArtist.text = artist || '';
+        this._mediaArtist.visible = hasTitle && hasArtist;
+        this._mediaEmptyLabel.visible = !hasTitle;
+        if (hasTitle)
+            this._mediaCard.add_style_class_name('cc-media-playing');
+        else
+            this._mediaCard.remove_style_class_name('cc-media-playing');
 
         this._loadMediaArtwork(artUrl, ++this._mediaArtGeneration);
 
@@ -3758,7 +4259,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
             playing ? 'ext:media-pause' : 'ext:media-play');
 
         // Dim the transport row while there is nothing to control.
-        if (title || artist)
+        if (hasTitle)
             this._mediaControls.remove_style_class_name('cc-inactive');
         else
             this._mediaControls.add_style_class_name('cc-inactive');
@@ -4130,6 +4631,18 @@ export class ControlCenterPanel extends PanelMenu.Button {
         this._menuGlass?.destroy();
         this._menuGlass = null;
 
+        for (const {widget, pressId} of this._builtInSizeMenus.values()) {
+            try {
+                widget.disconnect(pressId);
+            } catch {
+                // The widget may already have been disposed with the menu.
+            }
+        }
+        this._builtInSizeMenus.clear();
+        this._closeBuiltInSizePicker();
+        this._sizePickerActor?.destroy();
+        this._sizePickerActor = null;
+
         this._screenDialog?.close();
         this._screenDialog = null;
         this._airdropDialog?.close();
@@ -4378,8 +4891,8 @@ function batteryPanelIcon(percentage, state, chargeThresholdEnabled) {
  * One glyph in the top bar, with a sheet of its own behind it.
  *
  * The Wi-Fi, Bluetooth and battery glyphs are real PanelMenu.Buttons. Their
- * menus share controls with the main centre; Wi-Fi and battery opt into a
- * regular blurred sheet, while Bluetooth keeps the extension's glass menu.
+ * menus share controls with the main centre and use the same configurable
+ * blurred sheet, with Blur My Shell available as an alternative provider.
  *
  * A subclass talks to its own daemon, calls `_setGlyph()` with the outcome and
  * fills the sheet through `_buildMenu()` / `_refreshMenu()`.
@@ -4416,10 +4929,12 @@ class CCStatusIndicator extends PanelMenu.Button {
         this._shellThemeSettings = null;
         this._themeSignalIds = [];
         this._statusBackdropActive = false;
+        this._statusBmsActive = false;
         this._statusHasBackdropSample = false;
         this._statusAdaptId = 0;
         this._statusBlurFallbackId = 0;
         this._statusSampling = false;
+        this._statusBmsThemeSignal = 0;
 
         this._icon = new St.Icon({
             ...namedIconProps(iconName),
@@ -4435,8 +4950,8 @@ class CCStatusIndicator extends PanelMenu.Button {
         this._syncPanelGlyphTone();
 
         // ---- the sheet -----------------------------------------------------
-        // Shared menu structure; Wi-Fi and battery use a single blur sheet,
-        // Bluetooth retains the control centre's individual glass bubbles.
+        // All three status menus share one blur sheet rather than nested glass
+        // bubbles, keeping the Wi-Fi, Bluetooth and battery popovers consistent.
         this.menu.box.add_style_class_name('cc-menu');
         // A dropdown, not a grid of bubbles: flat rows on one sheet.
         this.menu.box.add_style_class_name('cc-glyph-menu');
@@ -4444,11 +4959,10 @@ class CCStatusIndicator extends PanelMenu.Button {
 
         if (blurOnly) {
             this.menu.box.add_style_class_name('cc-status-blur-sheet');
-            offerToBlurMyShell([this.menu.box]);
             // On supported Shells the menu glass supplies both the rounded
             // backdrop copy and a sample to detect when the glass renderer is
             // ready. Keep conventional blur as a fallback on older Shells.
-            if (!glassAvailable)
+            if (!glassAvailable && !glassSetting('follow-bms', false))
                 attachBlur(this.menu.box, {sigma: 18, radius: 24, force: true});
             this._watchStatusTheme();
         } else {
@@ -4463,9 +4977,23 @@ class CCStatusIndicator extends PanelMenu.Button {
                 path,
                 owner: 'status-menu',
                 menu: this.menu,
-                collect: () => blurOnly ? [this.menu.box] : collectBubbles(this.menu.box),
+                // The normal status popups are handled as popups by BMS; do
+                // not opt their entire menu box in as a separate panel-like
+                // surface. Native glass still uses the single sheet.
+                collect: () => blurOnly && glassSetting('follow-bms', false)
+                    ? [] : blurOnly ? [this.menu.box] : collectBubbles(this.menu.box),
                 ...(blurOnly
-                    ? {onActive: active => this._syncStatusGlass(active)}
+                    ? {
+                        onActive: active => {
+                            this._statusBackdropActive = active;
+                            this._syncStatusGlass(active || this._statusBmsActive);
+                        },
+                        onBlurredElsewhere: active => {
+                            this._statusBmsActive = active;
+                            this._statusHasBackdropSample = active;
+                            this._syncStatusGlass(this._statusBackdropActive || active);
+                        },
+                    }
                     : bubbleMaterialHandlers(this.menu.box)),
                 radiusOf: actor => blurOnly ? 22 : glassRadiusOf(actor),
                 material: blurOnly ? STATUS_MENU_GLASS : MENU_GLASS,
@@ -4486,8 +5014,15 @@ class CCStatusIndicator extends PanelMenu.Button {
             this._setupGlassDetection();
 
         this.menu.connectObject('open-state-changed', (_menu, isOpen) => {
-            if (isOpen)
+            if (isOpen) {
                 this._onMenuOpened();
+            } else {
+                if (this._blurOnlyMenu && glassSetting('follow-bms', false)) {
+                    detachBlur(this.menu.box);
+                    this._statusBmsActive = false;
+                }
+                this._applyVisibility();
+            }
         }, this);
 
         // addToStatusArea() shows the container right after construction, and
@@ -4519,11 +5054,36 @@ class CCStatusIndicator extends PanelMenu.Button {
 
         // If the GPU glass shader cannot become ready on this machine, keep a
         // conventional background blur behind the same translucent sheet.
-        if (this._blurOnlyMenu && glassAvailable && !this._statusBlurFallbackId) {
+        const wantsBms = glassSetting('follow-bms', false);
+        if (this._blurOnlyMenu) {
+            if (wantsBms) {
+                this.menu.box.add_style_class_name('cc-status-follow-bms');
+                attachBlur(this.menu.box, {
+                    sigma: 20, radius: 24, force: true, allowWithBms: true,
+                });
+                this._syncStatusTheme();
+            } else if (!glassAvailable) {
+                attachBlur(this.menu.box, {sigma: 18, radius: 24, force: true});
+            }
+        }
+        if (this._blurOnlyMenu && (glassAvailable || wantsBms) && !this._statusBlurFallbackId) {
             this._statusBlurFallbackId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 450, () => {
                 this._statusBlurFallbackId = 0;
-                if (this.menu?.isOpen && !this._statusHasBackdropSample)
+                if (!this.menu?.isOpen || this._statusHasBackdropSample)
+                    return GLib.SOURCE_REMOVE;
+
+                if (blurredByBlurMyShell(this.menu.box)) {
+                    this._statusBmsActive = true;
+                    this._statusHasBackdropSample = true;
+                    this._syncStatusGlass(true);
+                } else if (wantsBms) {
+                    this._syncStatusTheme();
+                    attachBlur(this.menu.box, {
+                        sigma: 20, radius: 24, force: true, allowWithBms: true,
+                    });
+                } else {
                     attachBlur(this.menu.box, {sigma: 18, radius: 24, force: true});
+                }
                 return GLib.SOURCE_REMOVE;
             });
         }
@@ -4637,7 +5197,7 @@ class CCStatusIndicator extends PanelMenu.Button {
         setPanelIcon(this._icon, this._glyphName, darkText);
     }
 
-    /** Follow GNOME's active light/dark appearance for this indicator's popup. */
+    /** Follow BMS's popup palette, or GNOME's appearance when BMS is disabled. */
     _watchStatusTheme() {
         const source = Gio.SettingsSchemaSource.get_default();
         const interfaceSchema = source?.lookup(INTERFACE_SCHEMA, true);
@@ -4666,15 +5226,55 @@ class CCStatusIndicator extends PanelMenu.Button {
             }
         }
 
-        this._syncStatusTheme();
+        const glassSchema = source?.lookup(
+            'org.gnome.shell.extensions.macos-control-center.glass', true);
+        this._statusGlassSettings = glassSchema
+            ? new Gio.Settings({settings_schema: glassSchema})
+            : null;
+        if (this._statusGlassSettings && glassSchema?.has_key('follow-bms')) {
+            const id = this._statusGlassSettings.connect('changed::follow-bms',
+                () => this._syncFollowBmsStatusMode());
+            this._themeSignalIds.push({settings: this._statusGlassSettings, id});
+        }
+
+        // BMS publishes its current popup palette on Main.uiGroup. Follow that
+        // signal so menu text and glyphs stay matched when its mode changes.
+        this._statusBmsThemeSignal = Main.uiGroup.connect('notify::style-class',
+            () => {
+                if (glassSetting('follow-bms', false))
+                    this._syncStatusTheme();
+            });
+
+        this._syncFollowBmsStatusMode();
     }
 
     _syncStatusTheme() {
         if (!this.menu?.box)
             return;
 
-        const theme = statusMenuTheme(this._appearanceSettings, this._shellThemeSettings);
+        const theme = glassSetting('follow-bms', false)
+            ? (blurMyShellIsDark() ? 'dark' : 'light')
+            : statusMenuTheme(this._appearanceSettings, this._shellThemeSettings);
         this._applyStatusTheme(theme);
+    }
+
+    _syncFollowBmsStatusMode() {
+        if (!this._blurOnlyMenu || !this.menu?.box)
+            return;
+
+        if (glassSetting('follow-bms', false)) {
+            this.menu.box.add_style_class_name('cc-status-follow-bms');
+            if (this.menu.isOpen)
+                attachBlur(this.menu.box, {
+                    sigma: 20, radius: 24, force: true, allowWithBms: true,
+                });
+        } else {
+            this.menu.box.remove_style_class_name('cc-status-follow-bms');
+            detachBlur(this.menu.box);
+            if (!glassAvailable)
+                attachBlur(this.menu.box, {sigma: 18, radius: 24, force: true});
+        }
+        this._syncStatusTheme();
     }
 
     _applyStatusTheme(theme) {
@@ -4690,15 +5290,28 @@ class CCStatusIndicator extends PanelMenu.Button {
     }
 
     _syncStatusGlass(active) {
-        this._statusBackdropActive = active;
+        if (this._blurOnlyMenu && glassSetting('follow-bms', false)) {
+            this.menu.box.remove_style_class_name('cc-status-glass-active');
+            this.menu.box.add_style_class_name('cc-status-follow-bms');
+            if (this.menu.isOpen)
+                attachBlur(this.menu.box, {
+                    sigma: 20, radius: 24, force: true, allowWithBms: true,
+                });
+            this._syncStatusTheme();
+            return;
+        }
+
         if (active) {
             detachBlur(this.menu.box);
             this.menu.box.add_style_class_name('cc-status-glass-active');
             // Glass controls only the material. Foreground and tint follow the
             // Shell theme, not the brightness of the wallpaper underneath.
             this._syncStatusTheme();
-            this._sampleStatusBackdrop();
-            if (!this._statusAdaptId) {
+            if (this._statusBackdropActive)
+                this._sampleStatusBackdrop();
+            else
+                this._statusHasBackdropSample = true;
+            if (this._statusBackdropActive && !this._statusAdaptId) {
                 this._statusAdaptId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 650, () => {
                     this._sampleStatusBackdrop();
                     if (this._statusHasBackdropSample) {
@@ -4757,7 +5370,10 @@ class CCStatusIndicator extends PanelMenu.Button {
      * have to permit the icon to be shown.
      */
     _applyVisibility() {
-        this.container.visible = this._available && this._panelEnabled;
+        // Keep the menu's anchor alive until its open menu is closed, so a
+        // radio switched off in its own menu can be switched back on there.
+        this.container.visible = this._panelEnabled && (this._available || this.menu?.isOpen);
+        this._icon.visible = this._available;
     }
 
     /* ------------------------------------------------------------ helpers */
@@ -4847,6 +5463,11 @@ class CCStatusIndicator extends PanelMenu.Button {
         this._destroyed = true;
         detachBlur(this.menu.box);
 
+        if (this._statusBmsThemeSignal) {
+            Main.uiGroup.disconnect(this._statusBmsThemeSignal);
+            this._statusBmsThemeSignal = 0;
+        }
+
         if (this._statusAdaptId) {
             GLib.source_remove(this._statusAdaptId);
             this._statusAdaptId = 0;
@@ -4867,6 +5488,7 @@ class CCStatusIndicator extends PanelMenu.Button {
         this._themeSignalIds = [];
         this._appearanceSettings = null;
         this._shellThemeSettings = null;
+        this._statusGlassSettings = null;
 
         this._menuGlass?.destroy();
         this._menuGlass = null;
@@ -5115,10 +5737,13 @@ export class WifiStatusIndicator extends CCStatusIndicator {
 
     _sync() {
         const ethernetConnected = Boolean(this._ethernetConnectionName);
-        const available = Boolean(this._nm) && (this._hasAdapter || ethernetConnected);
         const enabled = this._nm?.get_cached_property('WirelessEnabled')?.unpack() ?? false;
         const hardwareEnabled =
             this._nm?.get_cached_property('WirelessHardwareEnabled')?.unpack() ?? true;
+        // Match Bluetooth: hide the status glyph while its radio is off. A
+        // wired connection still has its own Ethernet glyph and remains visible.
+        const available = Boolean(this._nm) &&
+            (ethernetConnected || (this._hasAdapter && enabled && hardwareEnabled));
 
         const connectivity = this._nm?.get_cached_property('Connectivity')?.unpack() ?? 0;
         let iconName = 'ext:wifi-error';
@@ -5237,9 +5862,18 @@ export class WifiStatusIndicator extends CCStatusIndicator {
         }
     }
 
-    _onToggleWifi() {
-        setDBusProperty(this._nm, NM_IFACE, 'WirelessEnabled',
-            new GLib.Variant('b', this._wifiToggle.checked));
+    async _onToggleWifi() {
+        const current = this._nm?.get_cached_property('WirelessEnabled')?.unpack() ?? false;
+        // St.Button may or may not have toggled `checked` before `clicked` is
+        // delivered. Use its value when it differs from daemon state; otherwise
+        // invert the authoritative state so an off radio can always be enabled.
+        const enabled = this._wifiToggle.checked === current
+            ? !current
+            : this._wifiToggle.checked;
+        this._wifiToggle.checked = enabled;
+        if (!await setDBusProperty(this._nm, NM_IFACE, 'WirelessEnabled',
+            new GLib.Variant('b', enabled)))
+            this._sync();
         this._scheduleNetworks(true);
     }
 
@@ -5656,6 +6290,12 @@ export class BluetoothStatusIndicator extends CCStatusIndicator {
         this._start();
     }
 
+    _syncStatusGlyphs(theme) {
+        if (this._bluetoothToggle)
+            setIcon(this._bluetoothToggle.icon,
+                theme === 'dark' ? 'ext:bluetooth' : 'ext:bluetooth-black');
+    }
+
     async _start() {
         this._watchOwner(BLUEZ_NAME, () => {
             this._teardown();
@@ -5794,6 +6434,8 @@ export class BluetoothStatusIndicator extends CCStatusIndicator {
         });
         this._bluetoothToggle.connectObject('clicked', () => this._onToggleBluetooth(), this);
         this._menuContent.add_child(this._bluetoothToggle);
+        this._syncStatusGlyphs(this.menu.box.has_style_class_name('cc-status-theme-dark')
+            ? 'dark' : 'light');
 
         this._bluetoothStatusLabel = new St.Label({
             text: `${this._gettext('Bluetooth')}: ${this._gettext('Off')}`,
@@ -5943,17 +6585,28 @@ export class BluetoothStatusIndicator extends CCStatusIndicator {
     }
 
     async _onToggleBluetooth() {
-        const powered = this._bluetoothToggle.checked;
+        const current = this._adapter?.get_cached_property('Powered')?.unpack() ?? false;
+        const powered = this._bluetoothToggle.checked === current
+            ? !current
+            : this._bluetoothToggle.checked;
+        this._bluetoothToggle.checked = powered;
 
         // BlueZ refuses to power the adapter off while it is discoverable, so
         // the two writes have to be serialised.
         if (!powered) {
-            await setDBusProperty(this._adapter, BLUEZ_ADAPTER_IFACE, 'Discoverable',
-                new GLib.Variant('b', false));
+            const cleared = await setDBusProperty(this._adapter, BLUEZ_ADAPTER_IFACE,
+                'Discoverable', new GLib.Variant('b', false));
+            if (!cleared) {
+                this._sync();
+                return;
+            }
         }
 
-        await setDBusProperty(this._adapter, BLUEZ_ADAPTER_IFACE, 'Powered',
-            new GLib.Variant('b', powered));
+        if (!await setDBusProperty(this._adapter, BLUEZ_ADAPTER_IFACE, 'Powered',
+            new GLib.Variant('b', powered))) {
+            this._sync();
+            return;
+        }
 
         if (powered && this.menu.isOpen)
             await this._startNearbyDiscovery();

@@ -81,6 +81,11 @@ const DOCK_MATERIAL = {
     cornerRadius: 24,
 };
 
+// BMS owns Dash to Dock's native actor. Its current dock resolver deliberately
+// rejects Dash2Dock Animated's look-alike actors and does not resolve Glide
+// Dock, so keep our renderer as their compatibility fallback in Follow BMS mode.
+const BMS_DOCK_GLASS_FALLBACKS = new Set(['dash2dock', 'glide-dock']);
+
 /* ------------------------------------------------------------------------ *
  * Reading a dock's actors, without assuming anything about the version.
  * ------------------------------------------------------------------------ */
@@ -376,7 +381,11 @@ class DockGlass {
 
     /** Glass comes and goes with the setting, and follows the look chosen. */
     #settingsChanged() {
-        const enabled = glassSetting('dock-glass', true);
+        const followsBms = glassSetting('follow-bms', false);
+        const needsExtensionFallback = followsBms &&
+            BMS_DOCK_GLASS_FALLBACKS.has(this.#match?.id);
+        const enabled = glassSetting('dock-glass', true) &&
+            (!followsBms || needsExtensionFallback);
 
         if (enabled && !this.#active)
             this.#attach();
