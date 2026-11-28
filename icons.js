@@ -67,9 +67,11 @@ const SF_SYMBOL_FILES = {
     'dark-mode-blue': 'dark-mode-blue.svg',
     'dark-mode-black': 'dark-mode-black.svg',
     'mirror': 'mirror-symbolic.svg',
+    'mirror-black': 'mirror-symbolic-black.svg',
     'moon': 'moon-symbolic.svg',
     'moon-blue': 'moon-blue.svg',
     'screenshot': 'screenshot-symbolic.svg',
+    'screenshot-black': 'screenshot-symbolic-black.svg',
     'media-previous': 'rewind-symbolic.svg',
     'media-play': 'play-symbolic.svg',
     'media-pause': 'pause-symbolic.svg',
@@ -182,6 +184,7 @@ const PANEL_DARK_VARIANTS = new Set([
     'ext:wifi-error', 'ext:wifi-disabled',
     'ext:bluetooth',
     'ext:spotlight-panel',
+    'ext:dark-mode', 'ext:mirror', 'ext:screenshot',
 ]);
 
 /** Applies Kiwi's dark panel foreground to our explicit-color panel glyphs. */

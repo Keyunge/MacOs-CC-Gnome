@@ -55,7 +55,9 @@ You can arrange supported controls from Control Center's **Edit Controls** view.
 - Refined the Now Playing card: larger album artwork, improved track and artist readability, and transport controls positioned to match the compact card layout.
 - Added rounded, consistent built-in controls and improved interaction feedback and motion.
 - Improved Quick Settings adoption so compatible GNOME and third-party controls can appear in Control Center.
-- Expanded Blur my Shell integration and improved native Liquid Glass behavior across Control Center, Spotlight, status menus, and compatible docks.
+- Added top-panel indicators for active Quick Settings, including third-party toggles such as Caffeine and Mosaic, while keeping Dark Mode, Screenshot, Screen Recording, and Screen Mirroring available.
+- Extended Follow BMS to Spotlight, including switching blur providers while Spotlight is open.
+- Improved native Liquid Glass behavior across Control Center, Spotlight, status menus, and compatible docks.
 - Improved light and dark appearance handling for clearer text, icons, and glass surfaces.
 
 

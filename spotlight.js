@@ -58,6 +58,7 @@ import {
     glassSetting,
     GlassSurface,
     offerToBlurMyShell,
+    refreshBlurMyShell,
     screenRect,
 } from './glassSurface.js';
 
@@ -821,6 +822,7 @@ export class Spotlight {
     #glassLoop = null;
     #glassActive = false;
     #blurredElsewhere = false;
+    #followingBms = null;
     #follow = null;
     #monitor = null;
 
@@ -957,7 +959,6 @@ export class Spotlight {
                 group: 'spotlight',
                 material: SPOTLIGHT_GLASS,
             });
-            this.#glassLoop = new FrameLoop(() => this.#syncGlass());
             this.#backdrop.add_child(this.#glass.actor);
 
             // The glass reads the layout before it is redone, so after a change
@@ -966,6 +967,10 @@ export class Spotlight {
             for (const actor of [this.#column, this.#panel])
                 actor.connect('notify::allocation', () => this.#keepFollowing());
         }
+
+        // Also keep this loop when the native renderer is unavailable: Follow
+        // BMS still needs to offer/rescan Spotlight's surfaces on older Shells.
+        this.#glassLoop = new FrameLoop(() => this.#syncGlass());
 
         this.#backdrop.add_child(this.#column);
         // Offered before Blur my Shell first looks at the backdrop.
@@ -1272,12 +1277,37 @@ export class Spotlight {
 
     /** Once per frame while shown: a piece of glass behind each bubble. */
     #syncGlass() {
-        if (!this.#glass || !this.#monitor || !this.#backdrop.mapped) {
+        const followBms = glassSetting('follow-bms', false);
+        const surfaces = [this.#panel, ...this.#circles.values()];
+        if (followBms) {
+            for (const actor of surfaces) {
+                detachBlur(actor);
+                offerToBlurMyShell([actor]);
+            }
+        }
+
+        if (this.#followingBms !== followBms) {
+            this.#followingBms = followBms;
+            // BMS scans children when their top-level overlay is inserted. A
+            // live preference change needs the same scan so it can pick up or
+            // release Spotlight surfaces without waiting for a reopen.
+            refreshBlurMyShell(this.#backdrop);
+        }
+
+        if (!this.#monitor || !this.#backdrop.mapped) {
             this.#glass?.hide();
             return;
         }
 
-        const followBms = glassSetting('follow-bms', false);
+        if (!this.#glass) {
+            if (!followBms)
+                surfaces.forEach(actor => attachBlur(actor, BUBBLE_BLUR));
+            const blurredElsewhere = followBms && surfaces.some(blurredByBlurMyShell);
+            this.#setBlurredElsewhere(blurredElsewhere);
+            this.#setGlassActive(blurredElsewhere);
+            return;
+        }
+
         const rects = [];
         let blurredElsewhere = false;
         const add = (actor, radius) => {
@@ -1294,9 +1324,9 @@ export class Spotlight {
             // Glass on top of Blur my Shell's would blur the backdrop twice.
             if (followBms && blurredByBlurMyShell(actor))
                 blurredElsewhere = true;
-            else if (followBms)
-                return;
             else if (actor.visible && actor.mapped && actor.get_paint_opacity() >= 12)
+                // Keep our glass behind any surface BMS has not picked up yet;
+                // it disappears from this region as soon as BMS marks it.
                 rects.push([...screenRect(actor), radius]);
         };
 
@@ -1309,7 +1339,7 @@ export class Spotlight {
         this.#glass.sync(rects, this.#monitor, [0, 0]);
         this.#setBlurredElsewhere(blurredElsewhere);
         // Blur my Shell's blur is the bubbles' material just as the glass is.
-        this.#setGlassActive(blurredElsewhere || (!followBms && this.#glass.ready && rects.length > 0));
+        this.#setGlassActive(blurredElsewhere || (this.#glass.ready && rects.length > 0));
     }
 
     /**
