@@ -563,9 +563,6 @@ export default class ControlCenterExtension extends Extension {
 
     #createPersistentPanelActions(gettext) {
         const actions = [
-            ['darkmode', gettext('Dark Mode'), 'ext:dark-mode'],
-            ['screenshot', gettext('Screenshot'), 'ext:screenshot'],
-            ['record', gettext('Screen Recording'), 'camera-video-symbolic'],
             ['mirror', gettext('Screen Mirroring'), 'ext:mirror'],
         ];
 
