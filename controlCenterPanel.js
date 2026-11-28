@@ -1806,28 +1806,6 @@ export class ControlCenterPanel extends PanelMenu.Button {
         this.menu.connectObject('menu-closed', () => this._resetBubbles(), this);
     }
 
-    /** Activate one of the always-present quick actions mirrored in the panel. */
-    activatePanelAction(action) {
-        switch (action) {
-        case 'darkmode':
-            this._appearance?.setDark(!this._darkModeButton.checked);
-            break;
-        case 'screenshot':
-            this._openScreenshotUI();
-            break;
-        case 'record':
-            this._recordButton.checked = !this._recordButton.checked;
-            this._onRecordClicked();
-            break;
-        case 'mirror':
-            this._openScreenMirroringDialog();
-            break;
-        default:
-            return false;
-        }
-        return true;
-    }
-
     /* ------------------------------------------------------------- animation */
 
     /**
