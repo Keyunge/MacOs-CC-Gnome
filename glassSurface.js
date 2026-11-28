@@ -106,6 +106,20 @@ const SMOOTHING_KEY = 'corner-smoothing';
 let glassSettings = null;
 let glassSettingsId = 0;
 const lookListeners = new Set();
+const blurMyShellOffers = new Map();
+
+function removeBlurMyShellOffers() {
+    for (const [actor, destroyId] of blurMyShellOffers) {
+        try {
+            actor.remove_style_class_name(BMS_BLUR_TARGET);
+            if (destroyId)
+                actor.disconnect(destroyId);
+        } catch {
+            // The popup may have disappeared during a settings change.
+        }
+    }
+    blurMyShellOffers.clear();
+}
 
 /**
  * Hands the module the extension's glass settings (or null to let go of them).
@@ -119,7 +133,11 @@ export function setGlassSettings(settings) {
 
     glassSettings = settings;
     glassSettingsId = settings
-        ? settings.connect('changed', () => lookListeners.forEach(listener => listener()))
+        ? settings.connect('changed', () => {
+            if (!glassSetting('follow-bms', false))
+                removeBlurMyShellOffers();
+            lookListeners.forEach(listener => listener());
+        })
         : 0;
 
     lookListeners.forEach(listener => listener());
@@ -136,9 +154,11 @@ export function glassSetting(key, fallback) {
     try {
         if (!glassSettings)
             return fallback;
-        return typeof fallback === 'boolean'
-            ? glassSettings.get_boolean(key)
-            : glassSettings.get_double(key);
+        if (typeof fallback === 'boolean')
+            return glassSettings.get_boolean(key);
+        if (typeof fallback === 'string')
+            return glassSettings.get_string(key);
+        return glassSettings.get_double(key);
     } catch {
         return fallback;
     }
@@ -686,18 +706,22 @@ const BMS_BLUR_TARGET = 'bms-popup-blur-target';
 const BMS_BLURRED = 'bms-popup-blurred';
 
 /**
- * Offers actors to Blur my Shell. A popup it has found none in by the time it
- * is first shown is not searched again, so a menu offers its bubbles as soon
- * as they are built. Without the glass the bubbles carry a blur of their own
- * (blur.js), so they are not offered then.
+ * Offers actors to Blur my Shell only while the user has selected it. Popups
+ * are marked as soon as they are built because BMS does not revisit a popup it
+ * has already scanned.
  *
  * @param {St.Widget[]} actors
  */
 export function offerToBlurMyShell(actors) {
-    if (!glassAvailable)
+    if (!glassSetting('follow-bms', false))
         return;
-    for (const actor of actors)
+    for (const actor of actors) {
+        if (actor.has_style_class_name(BMS_BLUR_TARGET))
+            continue;
         actor.add_style_class_name(BMS_BLUR_TARGET);
+        const destroyId = actor.connect('destroy', () => blurMyShellOffers.delete(actor));
+        blurMyShellOffers.set(actor, destroyId);
+    }
 }
 
 /**
@@ -742,14 +766,19 @@ export class MenuGlass {
     constructor(params) {
         this.#params = params;
         params.menu.connectObject('open-state-changed',
-            (_menu, open) => (open ? this.#start() : this.#stop()), this);
+            (_menu, open) => {
+                if (open)
+                    this.#start();
+            },
+            'menu-closed', () => this.#stop(), this);
     }
 
     #start() {
         const {path, owner, menu, material, collect} = this.#params;
 
         // Bubbles that were hidden when the menu was built.
-        offerToBlurMyShell(collect());
+        if (glassSetting('follow-bms', false))
+            offerToBlurMyShell(collect());
 
         // The nearest ancestor that sits directly in the top group.
         let root = menu.actor;
@@ -825,16 +854,23 @@ export class MenuGlass {
             Main.uiGroup.set_child_below_sibling(this.#surface.actor, root);
 
         const {radiusOf} = this.#params;
+        const useBlurMyShell = glassSetting('follow-bms', false);
         const rects = [];
         let blurredElsewhere = false;
         for (const actor of collect()) {
             // Bubbles built while the menu is open are offered as they appear.
-            offerToBlurMyShell([actor]);
+            if (useBlurMyShell)
+                offerToBlurMyShell([actor]);
             // Glass on top of Blur my Shell's would blur the backdrop twice.
-            if (blurredByBlurMyShell(actor)) {
+            if (useBlurMyShell && blurredByBlurMyShell(actor)) {
                 blurredElsewhere = true;
                 continue;
             }
+
+            // Keep the native glass on any bubble BMS has not marked yet. This
+            // follows the original integration contract: as soon as BMS adds
+            // `bms-popup-blurred` to that individual control, the branch above
+            // removes our glass for it and BMS becomes its only blur provider.
 
             if (!actor.visible || !actor.mapped)
                 continue;
@@ -851,7 +887,7 @@ export class MenuGlass {
 
         const monitor = monitorOf(menu.actor);
         this.#surface.setOpacity(root.get_paint_opacity());
-        this.#surface.sync(rects, monitor, [monitor.x, monitor.y]);
+        this.#surface.sync(useBlurMyShell ? [] : rects, monitor, [monitor.x, monitor.y]);
         this.#setActive(this.#surface.ready && rects.length > 0);
         this.#setBlurredElsewhere(blurredElsewhere);
     }

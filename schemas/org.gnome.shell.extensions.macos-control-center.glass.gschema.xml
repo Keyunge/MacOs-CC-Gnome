@@ -6,6 +6,11 @@
           path="/org/gnome/shell/extensions/macos-control-center/glass/">
 
     <!-- The control centre and the Wi-Fi / Bluetooth / battery menus -->
+    <key name="follow-bms" type="b">
+      <default>false</default>
+      <summary>Follow Blur My Shell</summary>
+      <description>Use Blur My Shell for the extension's surfaces and pause its native Liquid Glass shader while enabled.</description>
+    </key>
     <key name="menu-blur" type="d">
       <range min="1.0" max="40.0"/>
       <default>10.0</default>

@@ -150,9 +150,9 @@
     border: none;
     box-shadow: none;
     border-radius: 26px;
-    padding: 12px;
-    spacing: 12px;
-    width: 348px;
+    padding: 10px;
+    spacing: 0;
+    width: 285px;
 }
 
 /* --------------------------------------------------------------------------
@@ -242,7 +242,7 @@
  * -------------------------------------------------------------------------- */
 
 .macos-control-center {
-    spacing: 12px;
+    spacing: 9px;
 }
 
 /* --------------------------------------------------------------------------
@@ -260,6 +260,19 @@
 
 .cc-toggle-grid {
     background-color: transparent;
+    spacing: 9px;
+}
+
+.cc-built-in-row {
+    spacing: 9px;
+}
+
+.cc-connectivity-stack {
+    spacing: 9px;
+}
+
+.cc-built-in-frame {
+    background-color: transparent;
 }
 
 .cc-custom-grid {
@@ -273,15 +286,61 @@
 .cc-custom-grid .quick-toggle-has-menu {
     min-width: 0;
     max-width: 10000px;
-    height: 70px;
-    min-height: 70px;
-    max-height: 70px;
+    /* Match a built-in 2-slot pill: 64px high, 137px wide at default span. */
+    height: 64px;
+    min-height: 64px;
+    max-height: 64px;
     padding: 0;
     background-color: rgba(255, 255, 255, 0.08);
     border: none;
     box-shadow: none;
     border-radius: 999px;
     color: rgba(255, 255, 255, 0.96);
+}
+
+/* Adopted Quick Settings use the same horizontal icon-and-label capsule as
+ * the built-in Wi-Fi pill. Keep their native control free of an extra tint
+ * layer; its capsule and icon state provide the visual grouping. */
+.cc-custom-grid .quick-toggle > StBoxLayout {
+    spacing: 10px;
+    padding: 8px 10px;
+}
+
+.cc-custom-grid .quick-toggle:ltr > StBoxLayout {
+    padding-left: 10px;
+}
+
+.cc-custom-grid .quick-toggle:rtl > StBoxLayout {
+    padding-right: 10px;
+}
+
+.cc-custom-grid .quick-toggle-has-menu .quick-toggle {
+    background-color: transparent;
+    border: none;
+    box-shadow: none;
+}
+
+.cc-custom-grid .quick-toggle-has-menu .quick-toggle-menu-button {
+    min-height: 64px;
+    padding: 0 10px;
+    border: none;
+    border-radius: 0 999px 999px 0;
+    background-color: transparent;
+    box-shadow: none;
+    color: rgba(255, 255, 255, 0.96);
+}
+
+.cc-custom-grid .quick-toggle-has-menu .quick-toggle-menu-button:rtl {
+    border-radius: 999px 0 0 999px;
+}
+
+.cc-custom-grid .quick-toggle-has-menu .quick-toggle-menu-button:hover,
+.cc-custom-grid .quick-toggle-has-menu .quick-toggle-menu-button:focus {
+    background-color: rgba(255, 255, 255, 0.14);
+}
+
+.cc-custom-grid .quick-toggle-has-menu .quick-toggle-menu-button:active {
+    background-color: rgba(255, 255, 255, 0.18);
 }
 
 .cc-custom-grid .quick-toggle:hover,
@@ -308,12 +367,6 @@
 .cc-custom-grid .quick-toggle:checked .quick-toggle-icon {
     background-color: #ffffff;
     color: #0a84ff;
-}
-
-/* The tile itself brightens when on, as the Wi-Fi tile does. */
-.cc-menu.cc-glass-host .cc-tile-tint.cc-tile-on {
-    background-gradient-start: rgba(255, 255, 255, 0.26);
-    background-gradient-end: rgba(255, 255, 255, 0.12);
 }
 
 .cc-custom-grid .quick-toggle .quick-toggle-title {
@@ -377,11 +430,23 @@
     background-gradient-direction: none;
 }
 
-.cc-menu.cc-glass-host .cc-icon-button:checked .cc-tile-tint,
+.cc-menu.cc-glass-host .cc-icon-button:checked .cc-tile-tint {
+    background-color: #ffffff;
+    background-gradient-direction: none;
+}
+
 .cc-menu.cc-glass-host .cc-bottom-done .cc-tile-tint,
 .cc-menu.cc-glass-host .cc-gallery-done .cc-tile-tint {
     background-color: rgba(10, 132, 255, 0.85);
     background-gradient-direction: none;
+}
+
+.cc-menu.cc-glass-host .cc-icon-button:checked {
+    color: #0a84ff;
+}
+
+.cc-menu.cc-glass-host .cc-darkmode-button:checked {
+    color: #111111;
 }
 
 .cc-menu.cc-glass-host .cc-gallery-row:checked .cc-tile-tint {
@@ -407,7 +472,9 @@
     /* No padding here — it would inset the tint layer; it lives on
      * .cc-pill-content instead. */
     padding: 0;
-    min-height: 70px;
+    width: 148px;
+    height: 54px;
+    min-height: 54px;
     color: rgba(255, 255, 255, 0.96);
 }
 
@@ -436,7 +503,53 @@
     spacing: 10px;
     /* The tile's padding, moved off the button so the tint layer can cover the
      * whole capsule. */
-    padding: 9px 14px 9px 10px;
+    padding: 8px 10px;
+}
+
+.cc-pill.cc-size-small .cc-pill-content {
+    spacing: 2px;
+    padding: 4px;
+}
+
+.cc-pill.cc-size-small .cc-pill-icon-circle {
+    width: 28px;
+    height: 28px;
+}
+
+/* Bluetooth and AirDrop become icon-only circles when individually resized. */
+.cc-bluetooth-pill.cc-size-small .cc-pill-icon-circle,
+.cc-airdrop-pill.cc-size-small .cc-pill-icon-circle {
+    width: 36px;
+    height: 36px;
+}
+
+.cc-pill.cc-size-small .cc-pill-title {
+    font-size: 9px;
+}
+
+.cc-pill.cc-size-small {
+    width: 52px;
+    height: 52px;
+    min-height: 52px;
+    border-radius: 999px;
+}
+
+.cc-pill.cc-size-medium {
+    /* Two 64px slots with their 9px gap form one 137px capsule. */
+    width: 137px;
+    height: 64px;
+    min-height: 64px;
+}
+
+.cc-pill.cc-size-large {
+    width: 148px;
+    height: 115px;
+    min-height: 115px;
+    border-radius: 26px;
+}
+
+.cc-pill.cc-size-large .cc-pill-content {
+    padding: 12px 16px;
 }
 
 .cc-pill-icon-circle {
@@ -485,6 +598,51 @@
 .cc-focus-pill:checked .cc-pill-icon-circle {
     background-color: #ffffff;
     color: #0a84ff;
+}
+
+.cc-focus-pill.cc-size-small,
+.cc-focus-pill.cc-size-medium,
+.cc-focus-pill.cc-size-large {
+    width: 137px;
+    height: 64px;
+    min-height: 64px;
+    border-radius: 999px;
+}
+
+.cc-focus-pill.cc-size-small .cc-pill-content,
+.cc-focus-pill.cc-size-large .cc-pill-content {
+    spacing: 10px;
+    padding: 8px 10px;
+}
+
+.cc-focus-pill.cc-size-small .cc-pill-icon-circle {
+    width: 36px;
+    height: 36px;
+}
+
+.cc-focus-pill.cc-size-small .cc-pill-title {
+    font-size: 12px;
+}
+
+.cc-bubbles.cc-glass-active .cc-icon-button:checked,
+.cc-bubbles.cc-glass-active .quick-toggle:checked .quick-toggle-icon,
+.cc-bubbles.cc-glass-active .cc-pill:checked .cc-pill-icon-circle {
+    background-color: #ffffff;
+    color: #0a84ff;
+}
+
+.cc-bubbles.cc-glass-active .cc-darkmode-button:checked,
+.cc-bubbles.cc-glass-active .cc-darkmode-button:checked .cc-icon-button-icon {
+    color: #111111;
+}
+
+.cc-bubbles.cc-glass-active .cc-icon-button.bms-popup-blurred:checked:not(.cc-darkmode-button) {
+    color: #0a84ff !important;
+}
+
+.cc-bubbles.cc-glass-active .cc-pill.bms-popup-blurred:checked .cc-pill-icon-circle {
+    background-color: #ffffff !important;
+    color: #0a84ff !important;
 }
 
 /* Wi-Fi is blue whenever its radio is on, whether or not it has joined a
@@ -538,6 +696,8 @@
     box-shadow: none;
     color: rgba(255, 255, 255, 0.96);
     padding: 0;
+    width: 52px;
+    height: 52px;
 }
 
 .cc-icon-button:hover,
@@ -566,11 +726,31 @@
 /* The shortcuts of the grid fill their cell, so a 1x1 tile is the same stadium
  * as on macOS instead of a small disc floating in it. */
 .cc-toggle-grid .cc-icon-button {
-    min-height: 70px;
+    width: 64px;
+    height: 64px;
+    min-height: 64px;
+}
+
+.cc-toggle-grid .cc-icon-button.cc-size-medium {
+    width: 137px;
+    height: 64px;
+    min-height: 64px;
+    border-radius: 999px;
+}
+
+.cc-toggle-grid .cc-icon-button.cc-size-large {
+    width: 137px;
+    height: 137px;
+    min-height: 137px;
+    border-radius: 26px;
 }
 
 .cc-icon-button-icon {
     icon-size: 18px;
+}
+
+.cc-toggle-grid .cc-icon-button-icon {
+    icon-size: 21px;
 }
 
 /* Screen recording: the tile keeps the danger colour through its tint layer and
@@ -597,24 +777,134 @@
     box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.35);
     /* Two rows tall: a rounded rectangle, not a capsule. */
     border-radius: 24px;
-    padding: 12px 16px 14px;
+    padding: 8px 10px;
     /* Both card variants are St.BoxLayouts, so each needs its own spacing. */
-    spacing: 8px;
+    spacing: 6px;
 }
 
 /* --- media ---------------------------------------------------------------- */
 
 .cc-media-card {
     spacing: 3px;
-    /* Two rows tall, so a squircle rather than a capsule. */
+    /* 119px content + 16px padding + 2px border gives 137px, matching the
+     * two stacked 64px pills (with their 9px gap) beside it. */
+    width: 119px;
+    height: 119px;
+    min-width: 119px;
+    min-height: 119px;
+    max-width: 119px;
+    max-height: 119px;
     border-radius: 28px;
-    padding: 8px 12px 10px;
+    padding: 8px;
+}
+
+.cc-media-card.cc-size-medium {
+    width: 106px;
+    height: 106px;
+    min-width: 106px;
+    min-height: 106px;
+    max-width: 106px;
+    max-height: 106px;
+    border-radius: 24px;
+    padding: 7px;
+}
+
+.cc-media-card.cc-size-medium .cc-media-art {
+    width: 42px;
+    height: 42px;
+    border-radius: 10px;
+}
+
+.cc-media-card.cc-size-medium .cc-media-meta {
+    max-width: 130px;
+}
+
+/* Reserve the same artwork and transport geometry in both media states so
+ * starting or stopping playback never shifts the card's layout. */
+.cc-media-card .cc-media-art {
+    width: 44px;
+    height: 44px;
+    border-radius: 10px;
+}
+
+.cc-media-card.cc-size-medium .cc-media-art {
+    width: 42px;
+    height: 42px;
+}
+
+/* Match the reference tile's artwork position in both Playing and idle states. */
+.cc-media-card {
+    padding-top: 10px;
+}
+
+.cc-media-card.cc-size-medium {
+    padding-top: 9px;
+}
+
+.cc-media-card.cc-size-small {
+    padding-top: 8px;
+}
+
+.cc-media-card .cc-media-controls {
+    margin-bottom: 10px;
+}
+
+.cc-media-card .cc-media-button {
+    height: 22px;
+}
+
+.cc-media-card.cc-size-small {
+    width: 84px;
+    height: 84px;
+    min-width: 84px;
+    min-height: 84px;
+    max-width: 84px;
+    max-height: 84px;
+    border-radius: 20px;
+    padding: 6px;
+    spacing: 1px;
+}
+
+.cc-media-card.cc-size-small .cc-media-art {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+}
+
+.cc-media-card.cc-size-small .cc-media-meta {
+    max-width: 70px;
+}
+
+.cc-media-card.cc-size-small .cc-media-artist {
+    font-size: 9px;
+}
+
+.cc-media-card.cc-size-small .cc-media-title,
+.cc-media-card.cc-size-small .cc-media-empty {
+    font-size: 11px;
+}
+
+.cc-media-card.cc-size-small .cc-media-controls {
+    spacing: 2px;
+}
+
+.cc-media-card.cc-size-small .cc-media-controls {
+    margin-bottom: 7px;
+}
+
+.cc-media-card.cc-size-small .cc-media-button {
+    width: 24px;
+    height: 18px;
+}
+
+.cc-media-card.cc-size-small .cc-media-button .cc-icon-button-icon {
+    icon-size: 13px;
 }
 
 .cc-media-art {
-    width: 56px;
-    height: 56px;
-    border-radius: 14px;
+    width: 44px;
+    height: 44px;
+    border-radius: 10px;
     background-color: rgba(255, 255, 255, 0.16);
     background-size: cover;
     background-position: center;
@@ -629,26 +919,45 @@
 
 .cc-media-meta {
     spacing: 1px;
+    /* Long MPRIS metadata must not become the grid's natural minimum width. */
+    min-width: 0;
+    max-width: 220px;
+    text-align: left;
+}
+
+.cc-media-empty {
+    min-width: 0;
+    max-width: 220px;
+    font-size: 14px;
+    font-weight: 700;
+    text-align: left;
+    color: rgba(255, 255, 255, 0.96);
 }
 
 .cc-media-title {
+    min-width: 0;
+    max-width: 220px;
     font-size: 13px;
     font-weight: 700;
+    text-align: left;
     color: rgba(255, 255, 255, 0.96);
 }
 
 .cc-media-artist {
+    min-width: 0;
+    max-width: 220px;
     font-size: 11px;
+    text-align: left;
     color: rgba(255, 255, 255, 0.62);
 }
 
 .cc-media-controls {
-    spacing: 8px;
+    spacing: 4px;
 }
 
 .cc-media-button {
-    width: 40px;
-    height: 30px;
+    width: 32px;
+    height: 26px;
     border-radius: 999px;
     background-color: transparent;
     border: none;
@@ -671,6 +980,9 @@
 }
 
 .cc-toggle-grid .cc-media-button {
+    width: 32px;
+    height: 26px;
+    min-width: 32px;
     min-height: 0;
 }
 
@@ -697,31 +1009,28 @@
 /* --- sliders -------------------------------------------------------------- */
 
 .cc-slider-card {
-    spacing: 6px;
+    /* 263px content + 20px horizontal padding + 2px border = 285px. */
+    width: 263px;
+    height: 40px;
+    min-height: 40px;
+    max-height: 40px;
+    spacing: 3px;
 }
 
 .cc-slider-title {
-    font-size: 13px;
+    font-size: 12px;
     font-weight: 700;
     color: rgba(255, 255, 255, 0.96);
     padding-left: 0;
 }
 
 .cc-slider-row {
-    spacing: 10px;
-    padding-top: 4px;
+    spacing: 8px;
+    padding-top: 2px;
 }
 
-/* The glass of the slider: a translucent capsule whose light comes from above.
- * St has no backdrop blur, so a vertical gradient plus a hairline rim is what
- * reads as glass here — and St paints a translucent gradient by erasing the
- * interior of the node first, which keeps the sheet visible through it.
- *
- * The height is exact rather than a minimum: only `height` raises a widget's
- * natural size, and the filled bar below is inset by the difference — 28px of
- * content plus the 2px rim leaves the 22px bar a 3px margin, i.e. a 4px inset
- * under a 15px outer radius, which is the 11px radius of the bar itself. The
- * two rounded shapes are therefore concentric by construction. */
+/* Keep a generous hit target in the regular slider style; the panel-specific
+ * cc-slider-glass rule below reduces the visible track to 5px. */
 .cc-slider-bin {
     height: 14px;
     border-radius: 999px;
@@ -753,13 +1062,39 @@
     icon-size: 19px;
 }
 
+.cc-slider-action {
+    width: 26px;
+    height: 26px;
+    min-width: 26px;
+    min-height: 26px;
+    padding: 0;
+    border: none;
+    border-radius: 999px;
+    background-color: rgba(255, 255, 255, 0.14);
+    color: rgba(255, 255, 255, 0.88);
+}
+
+.cc-slider-action:hover,
+.cc-slider-action:focus {
+    background-color: rgba(255, 255, 255, 0.24);
+}
+
+.cc-slider-action:active {
+    background-color: #ffffff;
+    color: #0a84ff;
+}
+
+.cc-slider-action-icon {
+    icon-size: 16px;
+}
+
 /* The filled part is BarLevel's own bar, inset inside the capsule by keeping it
  * shorter than the trough: an opaque white pill floating in the glass, with no
  * knob and no trough of its own. BarLevel rounds its own ends
  * (barLevelBorderRadius = min(width, height) / 2), so this stays a capsule at
  * any length. */
 .cc-slider-bin .slider {
-    -barlevel-height: 14px;
+    -barlevel-height: 5px;
     -barlevel-background-color: transparent;
     -barlevel-active-background-color: rgba(255, 255, 255, 0.95);
     -barlevel-overdrive-color: #ff453a;
@@ -779,16 +1114,60 @@
     spacing: 8px;
 }
 
+.cc-size-picker {
+    width: 124px;
+    padding: 6px;
+    border-radius: 14px;
+    background-color: rgba(242, 241, 238, 0.96);
+    border: 1px solid rgba(255, 255, 255, 0.88);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+    color: #171719;
+}
+
+.cc-size-picker-content {
+    spacing: 3px;
+}
+
+.cc-size-picker-title {
+    padding: 2px 8px 4px;
+    font-size: 11px;
+    color: rgba(25, 25, 28, 0.58);
+}
+
+.cc-size-picker-option {
+    min-height: 32px;
+    padding: 0 9px;
+    border-radius: 8px;
+    background-color: transparent;
+    color: #171719;
+}
+
+.cc-size-picker-option:hover,
+.cc-size-picker-option:focus {
+    background-color: rgba(0, 0, 0, 0.07);
+}
+
+.cc-size-picker-option.selected {
+    background-color: #0a84ff;
+    color: #ffffff;
+    font-weight: 700;
+}
+
 .cc-bottom-button {
     background-color: rgba(255, 255, 255, 0.10);
     border: none;
     box-shadow: none;
-    border-radius: 999px;
+    height: 26px;
+    border-radius: 13px;
     /* No padding here — it would inset the tint layer; it lives on
      * .cc-edit-controls-content instead. */
     padding: 0;
-    min-height: 32px;
+    min-height: 26px;
     color: rgba(255, 255, 255, 0.96);
+}
+
+.cc-edit-controls-button {
+    width: 105px;
 }
 
 .cc-bottom-button:hover,
@@ -798,8 +1177,8 @@
 
 /* Content box of every bottom-bar button, both Done buttons included. */
 .cc-edit-controls-content {
-    spacing: 7px;
-    padding: 7px 20px;
+    spacing: 0;
+    padding: 0 4px;
 }
 
 .cc-edit-controls-icon {
@@ -807,7 +1186,7 @@
 }
 
 .cc-edit-controls-label {
-    font-size: 13px;
+    font-size: 11px;
     font-weight: 700;
 }
 
@@ -819,7 +1198,7 @@
 }
 
 .cc-bottom-done .cc-edit-controls-content {
-    padding: 8px 22px;
+    padding: 0 4px;
 }
 
 .cc-bottom-done:hover,
@@ -1215,42 +1594,39 @@
 /* --------------------------------------------------------------------------
  * The glass slider
  *
- * A thin track filled in white, and a knob that is a piece of glass of its own
- * (a lit capsule laid over the track by CCSliderRow, see glass.js for its rim).
+ * A clean track with a solid white capsule that appears on hover, focus or drag.
  * -------------------------------------------------------------------------- */
 
 .cc-slider-bin.cc-slider-glass,
 .cc-slider-bin.cc-slider-glass:hover,
 .cc-slider-bin.cc-slider-glass:focus {
-    height: 30px;
+    height: 20px;
     border: none;
-    border-radius: 0;
+    border-radius: 999px;
     background-color: transparent;
 }
 
 .cc-slider-bin.cc-slider-glass .slider {
-    -barlevel-height: 8px;
+    -barlevel-height: 5px;
     -barlevel-background-color: rgba(255, 255, 255, 0.30);
     -barlevel-active-background-color: rgba(255, 255, 255, 0.96);
 }
 
 .cc-slider-thumb {
-    width: 34px;
-    height: 22px;
+    width: 36px;
+    height: 24px;
+    opacity: 0;
+    background-color: #ffffff;
+    border: 1px solid #ffffff;
     border-radius: 999px;
-    background-color: rgba(255, 255, 255, 0.34);
-    background-gradient-direction: vertical;
-    background-gradient-start: rgba(255, 255, 255, 0.62);
-    background-gradient-end: rgba(255, 255, 255, 0.26);
-    border: 1px solid rgba(255, 255, 255, 0.55);
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.30);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
 }
 
 /* --------------------------------------------------------------------------
  * Status glyph dropdowns (Wi-Fi / Bluetooth / battery)
  *
- * Bluetooth keeps bubble mode. Wi-Fi and battery use the conventional blur
- * sheet below, matching the compact macOS menu-bar popovers.
+ * Wi-Fi, Bluetooth and battery use the conventional blur sheet below,
+ * matching the compact macOS menu-bar popovers.
  * -------------------------------------------------------------------------- */
 
 .popup-menu-content.cc-menu.cc-glyph-menu {
@@ -1551,6 +1927,11 @@
     color: rgba(25, 25, 28, 0.96);
 }
 
+.cc-status-blur-sheet.cc-status-theme-light .cc-pill:checked .cc-pill-icon-circle {
+    background-color: #ffffff;
+    color: #0a84ff;
+}
+
 /* Captions float on the wallpaper, so they carry their own shadow. */
 .cc-glyph-menu .cc-status-section,
 .cc-glyph-menu .cc-status-hint {
@@ -1773,6 +2154,59 @@
 .cc-status-theme-dark .cc-segment-button:checked {
     background-color: #0a84ff;
     color: #ffffff;
+}
+
+/* In Follow BMS mode these top-bar popovers use the extension's own rounded
+ * blur effect. Keep the tint at the two ends of the palette and every glyph
+ * legible against it, regardless of colors inherited from BMS or the Shell. */
+.popup-menu-content.cc-menu.cc-glyph-menu.cc-status-blur-sheet.cc-status-follow-bms.cc-status-theme-light {
+    background-color: rgba(255, 255, 255, 0.90);
+    background-image: none;
+    border-color: rgba(255, 255, 255, 0.96);
+    color: #000000;
+}
+
+.popup-menu-content.cc-menu.cc-glyph-menu.cc-status-blur-sheet.cc-status-follow-bms.cc-status-theme-dark {
+    background-color: rgba(0, 0, 0, 0.90);
+    background-image: none;
+    border-color: rgba(255, 255, 255, 0.18);
+    color: #ffffff;
+}
+
+.cc-status-blur-sheet.cc-status-follow-bms.cc-status-theme-light * {
+    color: #000000 !important;
+    text-shadow: none;
+}
+
+.cc-status-blur-sheet.cc-status-follow-bms.cc-status-theme-dark * {
+    color: #ffffff !important;
+    text-shadow: none;
+}
+
+.cc-status-blur-sheet.cc-status-follow-bms.cc-status-theme-light .cc-wifi-separator,
+.cc-status-blur-sheet.cc-status-follow-bms.cc-status-theme-light .cc-status-divider {
+    background-color: rgba(0, 0, 0, 0.16);
+}
+
+.cc-status-blur-sheet.cc-status-follow-bms.cc-status-theme-dark .cc-wifi-separator,
+.cc-status-blur-sheet.cc-status-follow-bms.cc-status-theme-dark .cc-status-divider {
+    background-color: rgba(255, 255, 255, 0.20);
+}
+
+.cc-status-blur-sheet.cc-status-follow-bms.cc-status-theme-light .cc-slider-bin.cc-battery-bar {
+    background-color: rgba(0, 0, 0, 0.14);
+}
+
+.cc-status-blur-sheet.cc-status-follow-bms.cc-status-theme-light .cc-slider-bin.cc-battery-bar .slider {
+    -barlevel-active-background-color: #000000;
+}
+
+.cc-status-blur-sheet.cc-status-follow-bms.cc-status-theme-dark .cc-slider-bin.cc-battery-bar {
+    background-color: rgba(255, 255, 255, 0.18);
+}
+
+.cc-status-blur-sheet.cc-status-follow-bms.cc-status-theme-dark .cc-slider-bin.cc-battery-bar .slider {
+    -barlevel-active-background-color: #ffffff;
 }
 
 /* --------------------------------------------------------------------------
@@ -2007,6 +2441,7 @@
 .cc-spot-row-title {
     font-size: 14px;
     font-weight: 500;
+    color: rgba(30, 32, 40, 0.96);
 }
 
 .cc-spot-row-subtitle {
@@ -2077,6 +2512,7 @@
     font-size: 12px;
     font-weight: 500;
     max-width: 88px;
+    color: rgba(30, 32, 40, 0.96);
 }
 
 /* --------------------------------------------------------------------------
@@ -2288,6 +2724,13 @@
     color: rgba(250, 250, 252, 0.97);
 }
 
+/* StLabel has its own theme foreground, so setting the row/tile colour alone
+ * does not reliably recolour the text inside it on every Shell theme. */
+.cc-spot-panel.cc-spot-light .cc-spot-row-title,
+.cc-spot-panel.cc-spot-light .cc-spot-app-label {
+    color: rgba(250, 250, 252, 0.97);
+}
+
 .cc-spot-panel.cc-spot-light .cc-spot-row:hover,
 .cc-spot-panel.cc-spot-light .cc-spot-app:hover,
 .cc-spot-panel.cc-spot-light .cc-spot-app:focus {
@@ -2387,5 +2830,30 @@
     background-color: transparent !important;
     background-image: none !important;
     border: none !important;
+    box-shadow: none !important;
+}
+
+/* Adopted GNOME and third-party Quick Settings keep their icon state, but do
+ * not get an extra tinted tile behind them in any material or interaction
+ * state. This also overrides BMS' per-toggle fill while retaining its blur. */
+.cc-bubbles.cc-menu .cc-custom-grid .quick-toggle,
+.cc-bubbles.cc-menu .cc-custom-grid .quick-toggle:hover,
+.cc-bubbles.cc-menu .cc-custom-grid .quick-toggle:focus,
+.cc-bubbles.cc-menu .cc-custom-grid .quick-toggle:active,
+.cc-bubbles.cc-menu .cc-custom-grid .quick-toggle:checked,
+.cc-bubbles.cc-menu .cc-custom-grid .quick-toggle-has-menu,
+.cc-bubbles.cc-menu .cc-custom-grid .quick-toggle-has-menu:hover,
+.cc-bubbles.cc-menu .cc-custom-grid .quick-toggle-has-menu:focus,
+.cc-bubbles.cc-menu .cc-custom-grid .quick-toggle-has-menu:active,
+.cc-bubbles.cc-menu .cc-custom-grid .quick-toggle-has-menu:checked,
+.cc-bubbles.cc-menu .cc-custom-grid .quick-toggle-has-menu .quick-toggle-menu-button,
+.cc-bubbles.cc-menu .cc-custom-grid .quick-toggle-has-menu .quick-toggle-menu-button:hover,
+.cc-bubbles.cc-menu .cc-custom-grid .quick-toggle-has-menu .quick-toggle-menu-button:focus,
+.cc-bubbles.cc-menu .cc-custom-grid .quick-toggle-has-menu .quick-toggle-menu-button:active {
+    background-color: transparent !important;
+    background-gradient-direction: none;
+    background-gradient-start: rgba(0, 0, 0, 0);
+    background-gradient-end: rgba(0, 0, 0, 0);
+    border-color: transparent !important;
     box-shadow: none !important;
 }
