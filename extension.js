@@ -7,7 +7,7 @@
 //
 // Besides the control centre button this file places the Wi-Fi, Bluetooth and
 // battery glyphs, active Quick Settings indicators, a direct Spotlight
-// launcher, and the clock fixed at the far left. Dropdown glyphs and state
+// launcher, and the clock fixed at the far right. Dropdown glyphs and state
 // indicators are ordered here rather than inside the control centre.
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
@@ -638,9 +638,8 @@ export default class ControlCenterExtension extends Extension {
 
     /**
      * The status area lays its items out in insertion order: core connectivity,
-     * active Quick Settings, Spotlight, and Control Center on the right. The
-     * clock stays at index zero in the left box so other indicators cannot
-     * push it away from the upper-left corner.
+     * active Quick Settings, Spotlight, Control Center, then the clock at the
+     * far right so it stays beside the system indicators.
      *
      * Only the normal session is arranged. The lock screen and the login screen
      * have their own panel layout (and no glyphs of ours), and the Shell
@@ -650,11 +649,10 @@ export default class ControlCenterExtension extends Extension {
         if (!Main.sessionMode?.isPrimary)
             return;
 
-        const leftBox = Main.panel._leftBox;
         const rightBox = Main.panel._rightBox;
         const clock = Main.panel.statusArea.dateMenu?.container ?? null;
 
-        if (!leftBox || !rightBox)
+        if (!rightBox)
             return;
 
         // Where the clock came from, so disable() can hand it back. Clutter has
@@ -666,11 +664,6 @@ export default class ControlCenterExtension extends Extension {
         }
 
         const [battery, bluetooth, wifi, spotlight] = this.#indicators;
-        if (clock) {
-            clock.get_parent()?.remove_child(clock);
-            leftBox.insert_child_at_index(clock, 0);
-        }
-
         const group = [
             battery?.container,
             bluetooth?.container,
@@ -679,6 +672,7 @@ export default class ControlCenterExtension extends Extension {
                 .map(({indicator}) => indicator.container),
             spotlight?.container,
             this.#panel?.container,
+            clock,
         ];
 
         for (const actor of group) {
