@@ -1,4 +1,4 @@
-<img width="313" height="506" alt="imagen" src="https://github.com/user-attachments/assets/38cadf49-5153-4b89-aa8a-59aeff46d9dc" /># macOS Control Center for GNOME
+# macOS Control Center for GNOME
 
 A GNOME Shell extension inspired by macOS Control Center. It brings compact controls, rounded cards, translucent surfaces, and a customizable top panel to the GNOME desktop.
 
