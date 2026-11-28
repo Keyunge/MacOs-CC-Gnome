@@ -81,8 +81,10 @@ You can arrange supported controls from Control Center's **Edit Controls** view.
 ### Liquid Glass dock support
 
 Dash2Dock Animated and Glide Dock examples:
+<img width="787" height="199" alt="imagen" src="https://github.com/user-attachments/assets/9763303a-c11b-4a74-8996-4aa7d369ea83" />
 
-![Liquid Glass dock support](https://github.com/user-attachments/assets/3fb566fd-a965-48c2-929e-15c3f9f435c1)
+<img width="793" height="107" alt="imagen" src="https://github.com/user-attachments/assets/ba21cd23-53c0-4067-b5f1-53eda169671f" />
+
 
 ## Related projects
 
