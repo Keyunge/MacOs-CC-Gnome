@@ -58,6 +58,8 @@ const SF_SYMBOL_FILES = {
     'airdrop': 'airdrop.svg',
     'airdrop-blue': 'airdrop-blue.svg',
     'airplay-audio': 'airplay-audio.svg',
+    'caffeine': 'caffeine-symbolic.svg',
+    'caffeine-black': 'caffeine-symbolic-black.svg',
     'control-center': 'control-center-symbolic.svg',
     'control-center-panel-black': 'control-center-panel-black.svg',
     'control-center-panel-white': 'control-center-panel-white.svg',
@@ -184,7 +186,7 @@ const PANEL_DARK_VARIANTS = new Set([
     'ext:wifi-error', 'ext:wifi-disabled',
     'ext:bluetooth',
     'ext:spotlight-panel',
-    'ext:dark-mode', 'ext:mirror', 'ext:screenshot',
+    'ext:dark-mode', 'ext:mirror', 'ext:screenshot', 'ext:caffeine',
 ]);
 
 /** Applies Kiwi's dark panel foreground to our explicit-color panel glyphs. */

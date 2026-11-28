@@ -55,7 +55,7 @@ You can arrange supported controls from Control Center's **Edit Controls** view.
 - Refined the Now Playing card: larger album artwork, improved track and artist readability, and transport controls positioned to match the compact card layout.
 - Added rounded, consistent built-in controls and improved interaction feedback and motion.
 - Improved Quick Settings adoption so compatible GNOME and third-party controls can appear in Control Center.
-- Added top-panel indicators for active Quick Settings, including third-party toggles such as Caffeine, Mosaic, and Airplane Mode, with the airplane icon adapting to the panel's light or dark text.
+- Added top-panel indicators for active Quick Settings, including third-party toggles such as Caffeine, Mosaic, and Airplane Mode, with Caffeine and airplane icons adapting to the panel's light or dark text. Focus and Night Light stay in Quick Settings without extra panel icons.
 - Kept Screen Mirroring in Control Center, kept battery power-profile icons out of the top panel, and pinned the clock to the far-right panel position.
 - Extended Follow BMS to Spotlight, including switching blur providers while Spotlight is open.
 - Improved native Liquid Glass behavior across Control Center, Spotlight, status menus, and compatible docks.

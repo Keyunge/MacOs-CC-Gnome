@@ -108,8 +108,11 @@ class QuickTogglePanelIndicator extends PanelMenu.Button {
         this._item = item;
         const itemTitle = String(item.title ?? '').toLocaleLowerCase();
         const itemIcon = String(item.icon_name ?? '').toLocaleLowerCase();
+        const itemGicon = item.gicon?.to_string?.().toLocaleLowerCase() ?? '';
         this._isAirplaneMode = /airplane|flight mode|modo avión|modo avion/.test(itemTitle) ||
             /airplane-mode|airplane-symbolic/.test(itemIcon);
+        this._isCaffeine = itemTitle.includes('caffeine') ||
+            itemIcon.includes('caffeine') || itemGicon.includes('caffeine');
         this._onDestroyed = onDestroyed;
         this._active = false;
         this._panelEnabled = true;
@@ -145,6 +148,13 @@ class QuickTogglePanelIndicator extends PanelMenu.Button {
             // supplies the black/white airplane variant consistently.
             this._panelIcon.gicon = null;
             this._panelIcon.icon_name = 'airplane-mode-symbolic';
+            return;
+        }
+        if (this._isCaffeine) {
+            // Caffeine exposes file-backed icons with fixed gray/white fills;
+            // use our monochrome pair so the cup stays visible on either panel.
+            setPanelIcon(this._panelIcon, 'ext:caffeine',
+                Main.panel.has_style_class_name('kiwi-panel-dark-text'));
             return;
         }
         const gicon = this._item.gicon ?? null;
@@ -537,10 +547,12 @@ export default class ControlCenterExtension extends Extension {
             'wi-fi', 'wifi', 'bluetooth', 'airdrop',
             'dark mode', 'screenshot', 'screen recording', 'screen mirroring',
             'iphone mirroring', 'power mode', 'power profile', 'performance',
+            'focus', 'night light', 'nightlight', 'luz nocturna', 'modo nocturno',
             'rendimiento', 'perfil de energía', 'perfil de energia',
             ...['Wi-Fi', 'Bluetooth', 'AirDrop', 'Dark Mode',
                 'Screenshot', 'Screen Recording', 'Screen Mirroring',
-                'iPhone Mirroring', 'Power Mode', 'Power Profile', 'Performance']
+                'iPhone Mirroring', 'Power Mode', 'Power Profile', 'Performance',
+                'Focus', 'Night Light']
                 .map(label => this.#panel._gettext(label).toLocaleLowerCase()),
         ]);
         if (!title || builtInTitles.has(title) || /power-profile|iphone-mirroring/.test(iconName))
