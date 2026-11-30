@@ -121,6 +121,7 @@ import {
     glassAvailable,
     glassSetting,
     MenuGlass,
+    onGlassSettingsChanged,
     offerToBlurMyShell,
     refreshBlurMyShell,
     sampleScreenLuminance,
@@ -744,15 +745,12 @@ const BUBBLE_BLUR = {sigma: 22, brightness: 1.0, radius: 'full'};
 /**
  * The Control Center keeps reading what is behind it while it is open, so the
  * foreground follows a window dragged under the menu or a video playing behind
- * it with no visible lag. Each read is eight pixels around the menu
- * (sampleScreenLuminance()), the same cost Spotlight already pays every 80 ms.
+ * it with no visible lag. Each read samples the exposed ring around the menu
+ * (sampleScreenLuminance()) at a low cadence while the popup is open.
  */
-const ADAPTIVE_SAMPLE_MS = 150;
-/** Backdrop luminance where the foreground flips, and the margin the other
- * variant has to win by first: without it a mid-tone backdrop behind the menu
- * would make the text strobe on every sample. */
-const ADAPTIVE_THRESHOLD = 0.55;
-const ADAPTIVE_HYSTERESIS = 0.06;
+const ADAPTIVE_SAMPLE_MS = 300;
+const ADAPTIVE_DARK_THRESHOLD = 135 / 255;
+const ADAPTIVE_LIGHT_THRESHOLD = 155 / 255;
 
 /**
  * Press feedback: the bubble gives a little under the pointer and springs back.
@@ -1749,10 +1747,10 @@ export class ControlCenterPanel extends PanelMenu.Button {
         this._themeRetryId = 0;
         this._themeLoopId = 0;
         this._lastLuminance = null;
-        // Start from the light variant (white surfaces, black glyphs), which is
-        // also the one dark mode is pinned to, so the first frame is already
-        // legible; the continuous backdrop read refines it at once.
-        this._applyAdaptiveTheme('light');
+        // Begin with neutral glass until the first backdrop sample arrives.
+        this._applyAdaptiveTheme('color');
+        this._stopGlassSettingsWatch = onGlassSettingsChanged(() => this._applyMenuMaterial());
+        this._applyMenuMaterial();
 
         // The glass behind the bubbles, created when the menu is first opened.
         this._menuGlass = glassAvailable
@@ -1766,6 +1764,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
                 material: MENU_GLASS,
             })
             : null;
+        this._menuGlass?.setAdaptiveTheme(this._themeClass);
         // The main centre menu is hosted by our own MenuGlass (Real Liquid
         // Glass) when the renderer is available. We create it eagerly so the
         // sheet is already on stage before the tiles animate — the menu should
@@ -3590,6 +3589,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
      * the class never appears and the standalone look is used.
      */
     _setupGlassDetection() {
+        this._applyMenuMaterial();
         this._syncGlassHost();
         this.menu.box.connectObject('notify::style-class',
             () => this._syncGlassHost(), this);
@@ -3605,11 +3605,21 @@ export class ControlCenterPanel extends PanelMenu.Button {
             this.menu.box.remove_style_class_name('cc-glass-host');
     }
 
+    _applyMenuMaterial() {
+        if (!this.menu?.box)
+            return;
+        this.menu.box.remove_style_class_name('cc-material-clear');
+        this.menu.box.remove_style_class_name('cc-material-tinted');
+        this.menu.box.add_style_class_name(
+            glassSetting('menu-material', 'clear') === 'tinted'
+                ? 'cc-material-tinted' : 'cc-material-clear');
+    }
+
     /* --------------------------------------------------------- adaptive theme */
 
     /**
      * Reads the brightness of the screen behind the open menu and gives the
-     * root container `cc-theme-light` or `cc-theme-dark`. The text, the
+     * root container a light, dark, or colorful-backdrop theme. The text, the
      * symbolic icons, the borders and the fallback cards follow that class, so
      * the menu stays legible over a bright or a dark backdrop, with the native
      * glass, with Blur my Shell, with Liquid Glass, or with none of them.
@@ -3669,26 +3679,25 @@ export class ControlCenterPanel extends PanelMenu.Button {
     }
 
     /**
-     * The variant the menu should use for a backdrop reading. Dark mode pins
-     * the light one: a white surface with black glyphs, the way macOS keeps its
-     * own Control Center legible over the dark wallpaper. In light mode the
-     * foreground follows whatever is behind the menu, and a variant only gives
-     * way once the other one wins by ADAPTIVE_HYSTERESIS.
+     * Use explicit luminance cutoffs and keep the previous extreme through the
+     * dead band. Middle values use a neutral glass palette with white glyphs.
      *
      * @param {number|null} luminance 0 (black) to 1 (white)
-     * @returns {'light'|'dark'}
+     * @returns {'light'|'dark'|'color'}
      */
     _themeForLuminance(luminance) {
-        if (this._appearance?.isDark)
-            return 'light';
-
         if (luminance === null || luminance === undefined)
-            return this._themeClass ?? 'light';
+            return this._themeClass ?? 'color';
 
-        const threshold = this._themeClass === 'light'
-            ? ADAPTIVE_THRESHOLD - ADAPTIVE_HYSTERESIS
-            : ADAPTIVE_THRESHOLD + ADAPTIVE_HYSTERESIS;
-        return luminance > threshold ? 'light' : 'dark';
+        if (this._themeClass === 'light' && luminance >= ADAPTIVE_DARK_THRESHOLD)
+            return 'light';
+        if (this._themeClass === 'dark' && luminance <= ADAPTIVE_LIGHT_THRESHOLD)
+            return 'dark';
+        if (luminance >= ADAPTIVE_LIGHT_THRESHOLD)
+            return 'light';
+        if (luminance <= ADAPTIVE_DARK_THRESHOLD)
+            return 'dark';
+        return 'color';
     }
 
     /**
@@ -3714,18 +3723,18 @@ export class ControlCenterPanel extends PanelMenu.Button {
         this._themeLoopId = 0;
     }
 
-    /** @param {'light'|'dark'} theme */
+    /** @param {'light'|'dark'|'color'} theme */
     _applyAdaptiveTheme(theme) {
         if (!this.menu?.box)
             return;
 
         const changed = this._themeClass !== theme;
         if (changed) {
-            const light = 'cc-theme-light';
-            const dark = 'cc-theme-dark';
-            this.menu.box.remove_style_class_name(theme === 'light' ? dark : light);
-            this.menu.box.add_style_class_name(theme === 'light' ? light : dark);
+            for (const name of ['light', 'dark', 'color'])
+                this.menu.box.remove_style_class_name(`cc-theme-${name}`);
+            this.menu.box.add_style_class_name(`cc-theme-${theme}`);
             this._themeClass = theme;
+            this._menuGlass?.setAdaptiveTheme(theme);
         }
 
         // Our own glyphs are explicit-colour files: those with a dark twin take
@@ -4847,6 +4856,8 @@ export class ControlCenterPanel extends PanelMenu.Button {
     destroy() {
         this._destroyed = true;
         this._cancelAdaptiveTheme();
+        this._stopGlassSettingsWatch?.();
+        this._stopGlassSettingsWatch = null;
         this._menuGlass?.destroy();
         this._menuGlass = null;
 
@@ -5158,6 +5169,8 @@ class CCStatusIndicator extends PanelMenu.Button {
         this._statusThemeSampleToken = 0;
         this._statusThemeSampling = false;
         this._statusThemeVariant = null;
+        this._stopGlassSettingsWatch = onGlassSettingsChanged(() => this._applyMenuMaterial());
+        this._applyMenuMaterial();
 
         this._icon = new St.Icon({
             ...namedIconProps(iconName),
@@ -5543,14 +5556,16 @@ class CCStatusIndicator extends PanelMenu.Button {
                 return;
 
             let theme = this._statusThemeVariant;
-            if (theme === 'light') {
-                if (luminance < STATUS_THEME_DARK_THRESHOLD)
-                    theme = 'dark';
-            } else if (theme === 'dark') {
-                if (luminance > STATUS_THEME_LIGHT_THRESHOLD)
-                    theme = 'light';
+            if (theme === 'light' && luminance >= STATUS_THEME_DARK_THRESHOLD) {
+                theme = 'light';
+            } else if (theme === 'dark' && luminance <= STATUS_THEME_LIGHT_THRESHOLD) {
+                theme = 'dark';
+            } else if (luminance >= STATUS_THEME_LIGHT_THRESHOLD) {
+                theme = 'light';
+            } else if (luminance <= STATUS_THEME_DARK_THRESHOLD) {
+                theme = 'dark';
             } else {
-                theme = luminance >= 0.5 ? 'light' : 'dark';
+                theme = 'color';
             }
 
             this._statusThemeVariant = theme;
@@ -5617,10 +5632,10 @@ class CCStatusIndicator extends PanelMenu.Button {
     }
 
     _applyStatusTheme(theme) {
-        const nextClass = theme === 'dark' ? 'cc-status-theme-dark' : 'cc-status-theme-light';
-        const previousClass = theme === 'dark' ? 'cc-status-theme-light' : 'cc-status-theme-dark';
-        this.menu.box.remove_style_class_name(previousClass);
-        this.menu.box.add_style_class_name(nextClass);
+        for (const name of ['light', 'dark', 'color'])
+            this.menu.box.remove_style_class_name(`cc-status-theme-${name}`);
+        this.menu.box.add_style_class_name(`cc-status-theme-${theme}`);
+        this._menuGlass?.setAdaptiveTheme(theme);
         this._syncStatusGlyphs(theme);
     }
 
@@ -5715,6 +5730,16 @@ class CCStatusIndicator extends PanelMenu.Button {
         this._icon.visible = this._available;
     }
 
+    _applyMenuMaterial() {
+        if (!this.menu?.box)
+            return;
+        this.menu.box.remove_style_class_name('cc-material-clear');
+        this.menu.box.remove_style_class_name('cc-material-tinted');
+        this.menu.box.add_style_class_name(
+            glassSetting('menu-material', 'clear') === 'tinted'
+                ? 'cc-material-tinted' : 'cc-material-clear');
+    }
+
     /* ------------------------------------------------------------ helpers */
 
     /** Adds a proxy to the list torn down by destroy(). */
@@ -5800,6 +5825,8 @@ class CCStatusIndicator extends PanelMenu.Button {
 
     destroy() {
         this._destroyed = true;
+        this._stopGlassSettingsWatch?.();
+        this._stopGlassSettingsWatch = null;
         detachBlur(this.menu.box);
 
         if (this._statusBmsThemeSignal) {
@@ -6632,7 +6659,7 @@ export class BluetoothStatusIndicator extends CCStatusIndicator {
     _syncStatusGlyphs(theme) {
         if (this._bluetoothToggle)
             setIcon(this._bluetoothToggle.icon,
-                theme === 'dark' ? 'ext:bluetooth' : 'ext:bluetooth-black');
+                theme === 'light' ? 'ext:bluetooth-black' : 'ext:bluetooth');
     }
 
     async _start() {
@@ -6773,8 +6800,8 @@ export class BluetoothStatusIndicator extends CCStatusIndicator {
         });
         this._bluetoothToggle.connectObject('clicked', () => this._onToggleBluetooth(), this);
         this._menuContent.add_child(this._bluetoothToggle);
-        this._syncStatusGlyphs(this.menu.box.has_style_class_name('cc-status-theme-dark')
-            ? 'dark' : 'light');
+        this._syncStatusGlyphs(this.menu.box.has_style_class_name('cc-status-theme-light')
+            ? 'light' : 'dark');
 
         this._bluetoothStatusLabel = new St.Label({
             text: `${this._gettext('Bluetooth')}: ${this._gettext('Off')}`,

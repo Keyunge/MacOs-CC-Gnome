@@ -403,6 +403,7 @@ export class GlassSurface {
     #group;
     #defaults;
     #listener;
+    #adaptiveTint = null;
 
     /**
      * @param {object} params
@@ -426,7 +427,7 @@ export class GlassSurface {
         this.#glass.setPadding(PADDING);
         this.#glass.setIsDock(false);
         this.#glass.setTintColor(...look.tint);
-        this.#glass.setTintStrength(look.tintStrength);
+        this.#glass.setTintStrength(this.#materialTintStrength(look.tintStrength));
         this.#glass.setCornerRadius(look.cornerRadius);
         this.#glass.setBrightness(look.brightness);
         this.#glass.setSaturation(look.saturation);
@@ -447,11 +448,32 @@ export class GlassSurface {
             return;
 
         const look = {...this.#defaults, ...chosenLook(this.#group)};
-        glass.setTintStrength(look.tintStrength);
+        const tint = this.#adaptiveTint ?? look.tint;
+        this.#regionTint = tint;
+        glass.setTintColor(...tint);
+        glass.setTintStrength(this.#materialTintStrength(look.tintStrength));
         glass.setBlurRadius(look.blurRadius);
         glass.setBrightness(look.brightness);
         glass.setSaturation(look.saturation);
         this.#applySmoothing();
+    }
+
+    #materialTintStrength(value) {
+        if (this.#group !== 'menu')
+            return value;
+        if (glassSetting('menu-material', 'clear') === 'tinted')
+            return 0.65 + value * 0.10;
+        return 0.25 + value * 0.10;
+    }
+
+    /** @param {'light'|'dark'|'color'} theme */
+    setAdaptiveTheme(theme) {
+        this.#adaptiveTint = theme === 'light'
+            ? [0.94, 0.95, 0.97]
+            : theme === 'dark'
+                ? [0.055, 0.065, 0.085]
+                : [0.20, 0.22, 0.26];
+        this.#applyLook();
     }
 
     /**
@@ -895,6 +917,7 @@ export class MenuGlass {
     #menuRoot = null;
     #active = false;
     #blurredElsewhere = false;
+    #adaptiveTheme = 'color';
 
     /**
      * @param {object} params
@@ -934,6 +957,7 @@ export class MenuGlass {
 
         if (!this.#surface) {
             this.#surface = new GlassSurface({path, owner, group: 'menu', material});
+            this.#surface.setAdaptiveTheme(this.#adaptiveTheme);
             this.#loop = new FrameLoop(() => this.#sync());
         }
 
@@ -945,6 +969,12 @@ export class MenuGlass {
             Main.uiGroup.set_child_below_sibling(glass, root);
 
         this.#loop.start();
+    }
+
+    /** @param {'light'|'dark'|'color'} theme */
+    setAdaptiveTheme(theme) {
+        this.#adaptiveTheme = theme;
+        this.#surface?.setAdaptiveTheme(theme);
     }
 
     #stop() {

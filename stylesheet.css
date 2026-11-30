@@ -21,11 +21,9 @@
  *     the roundest a shape can get. Only the two-row media card is a squircle,
  *     with a radius picked to stay tangent to the sheet.
  *
- *  3. Legibility over any backdrop. Text is near-white, secondary text is a
- *     fixed 62% white, and "on" states are carried by the accent colour on the
- *     *icon* as well as on the fill — icon colour is the one property the
- *     Liquid Glass stylesheet never overrides, so a control still reads as on
- *     even when its own fill has been taken away.
+ *  3. Legibility over any backdrop. Live luminance selects charcoal text on
+ *     bright surfaces, white text on dark or colorful surfaces, and Clear or
+ *     Tinted density. Active controls keep their blue icon accent in every mode.
  *
  *  4. No transitions on the sheet: the Liquid Glass extension drives the open
  *     and close morph from JavaScript and forces `transition: none !important`.
@@ -3182,4 +3180,288 @@
 .cc-menu.cc-glass-host .cc-custom-grid .quick-toggle-has-menu:checked .quick-toggle-icon {
     background-color: #ffffff !important;
     color: #0a84ff !important;
+}
+
+/* --------------------------------------------------------------------------
+ * Live backdrop material modes
+ *
+ * `cc-theme-color` is used between the light and dark luminance thresholds.
+ * Clear and Tinted are shared by the native renderer and BMS so the chosen
+ * surface density does not change when the blur provider changes.
+ * -------------------------------------------------------------------------- */
+
+.cc-theme-color {
+    color: #ffffff;
+}
+
+.cc-menu.cc-theme-color StLabel,
+.cc-menu.cc-theme-color StIcon {
+    color: rgba(255, 255, 255, 0.96);
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.32);
+}
+
+.cc-theme-color .cc-pill-title,
+.cc-theme-color .cc-media-title,
+.cc-theme-color .cc-gallery-title,
+.cc-theme-color .cc-gallery-back,
+.cc-theme-color .cc-gallery-row,
+.cc-theme-color .cc-gallery-row-title,
+.cc-theme-color .cc-gallery-row-trailing,
+.cc-theme-color .cc-slider-title,
+.cc-theme-color .cc-battery-hero-name,
+.cc-theme-color .cc-battery-hero-percent,
+.cc-theme-color .cc-power-mode-label,
+.cc-theme-color .cc-edit-controls-label,
+.cc-theme-color .cc-custom-grid .quick-toggle .quick-toggle-title {
+    color: #ffffff;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.32);
+}
+
+.cc-theme-color .cc-pill-subtitle,
+.cc-theme-color .cc-pill-chip-label,
+.cc-theme-color .cc-media-artist,
+.cc-theme-color .cc-gallery-hint,
+.cc-theme-color .cc-gallery-section,
+.cc-theme-color .cc-gallery-empty,
+.cc-theme-color .cc-gallery-row-subtitle,
+.cc-theme-color .cc-gallery-row-unavailable,
+.cc-theme-color .cc-battery-hero-state,
+.cc-theme-color .cc-status-section,
+.cc-theme-color .cc-status-hint,
+.cc-theme-color .cc-custom-grid .quick-toggle .quick-toggle-subtitle {
+    color: rgba(255, 255, 255, 0.72);
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.30);
+}
+
+.cc-theme-color .cc-icon-button-icon,
+.cc-theme-color .cc-pill-icon,
+.cc-theme-color .cc-gallery-row-icon,
+.cc-theme-color .cc-media-art,
+.cc-theme-color .cc-media-empty,
+.cc-theme-color .cc-slider-icon,
+.cc-theme-color .cc-slider-action,
+.cc-theme-color .cc-edit-controls-icon,
+.cc-theme-color .cc-battery-hero-icon,
+.cc-theme-color .cc-gallery-row-check,
+.cc-theme-color .cc-custom-grid .quick-toggle .quick-toggle-icon {
+    color: rgba(255, 255, 255, 0.92);
+}
+
+.cc-theme-color .cc-pill,
+.cc-theme-color .cc-icon-button,
+.cc-theme-color .cc-bottom-button,
+.cc-theme-color .cc-gallery-row,
+.cc-theme-color .cc-segment-button,
+.cc-theme-color .cc-battery-hero,
+.cc-theme-color .cc-card,
+.cc-theme-color .cc-media-card,
+.cc-theme-color.cc-menu .cc-custom-grid .quick-toggle {
+    background-color: rgba(28, 30, 35, 0.42);
+    border-color: rgba(255, 255, 255, 0.24);
+    color: #ffffff;
+}
+
+.cc-theme-light.cc-material-clear .cc-pill,
+.cc-theme-light.cc-material-clear .cc-icon-button,
+.cc-theme-light.cc-material-clear .cc-bottom-button,
+.cc-theme-light.cc-material-clear .cc-gallery-row,
+.cc-theme-light.cc-material-clear .cc-segment-button,
+.cc-theme-light.cc-material-clear .cc-battery-hero,
+.cc-theme-light.cc-material-clear .cc-card,
+.cc-theme-light.cc-material-clear .cc-media-card,
+.cc-theme-light.cc-material-clear.cc-menu .cc-custom-grid .quick-toggle {
+    background-color: rgba(245, 245, 247, 0.34);
+}
+
+.cc-theme-dark.cc-material-clear .cc-pill,
+.cc-theme-dark.cc-material-clear .cc-icon-button,
+.cc-theme-dark.cc-material-clear .cc-bottom-button,
+.cc-theme-dark.cc-material-clear .cc-gallery-row,
+.cc-theme-dark.cc-material-clear .cc-segment-button,
+.cc-theme-dark.cc-material-clear .cc-battery-hero,
+.cc-theme-dark.cc-material-clear .cc-card,
+.cc-theme-dark.cc-material-clear .cc-media-card,
+.cc-theme-dark.cc-material-clear.cc-menu .cc-custom-grid .quick-toggle,
+.cc-theme-color.cc-material-clear .cc-pill,
+.cc-theme-color.cc-material-clear .cc-icon-button,
+.cc-theme-color.cc-material-clear .cc-bottom-button,
+.cc-theme-color.cc-material-clear .cc-gallery-row,
+.cc-theme-color.cc-material-clear .cc-segment-button,
+.cc-theme-color.cc-material-clear .cc-battery-hero,
+.cc-theme-color.cc-material-clear .cc-card,
+.cc-theme-color.cc-material-clear .cc-media-card,
+.cc-theme-color.cc-material-clear.cc-menu .cc-custom-grid .quick-toggle {
+    background-color: rgba(25, 27, 32, 0.42);
+}
+
+.cc-theme-light.cc-material-tinted .cc-pill,
+.cc-theme-light.cc-material-tinted .cc-icon-button,
+.cc-theme-light.cc-material-tinted .cc-bottom-button,
+.cc-theme-light.cc-material-tinted .cc-gallery-row,
+.cc-theme-light.cc-material-tinted .cc-segment-button,
+.cc-theme-light.cc-material-tinted .cc-battery-hero,
+.cc-theme-light.cc-material-tinted .cc-card,
+.cc-theme-light.cc-material-tinted .cc-media-card,
+.cc-theme-light.cc-material-tinted.cc-menu .cc-custom-grid .quick-toggle {
+    background-color: rgba(245, 245, 247, 0.72);
+}
+
+.cc-theme-dark.cc-material-tinted .cc-pill,
+.cc-theme-dark.cc-material-tinted .cc-icon-button,
+.cc-theme-dark.cc-material-tinted .cc-bottom-button,
+.cc-theme-dark.cc-material-tinted .cc-gallery-row,
+.cc-theme-dark.cc-material-tinted .cc-segment-button,
+.cc-theme-dark.cc-material-tinted .cc-battery-hero,
+.cc-theme-dark.cc-material-tinted .cc-card,
+.cc-theme-dark.cc-material-tinted .cc-media-card,
+.cc-theme-dark.cc-material-tinted.cc-menu .cc-custom-grid .quick-toggle,
+.cc-theme-color.cc-material-tinted .cc-pill,
+.cc-theme-color.cc-material-tinted .cc-icon-button,
+.cc-theme-color.cc-material-tinted .cc-bottom-button,
+.cc-theme-color.cc-material-tinted .cc-gallery-row,
+.cc-theme-color.cc-material-tinted .cc-segment-button,
+.cc-theme-color.cc-material-tinted .cc-battery-hero,
+.cc-theme-color.cc-material-tinted .cc-card,
+.cc-theme-color.cc-material-tinted .cc-media-card,
+.cc-theme-color.cc-material-tinted.cc-menu .cc-custom-grid .quick-toggle {
+    background-color: rgba(25, 27, 32, 0.70);
+}
+
+.cc-menu.cc-glass-host.cc-theme-light.cc-material-clear .cc-tile-tint {
+    background-color: rgba(245, 245, 247, 0.30);
+}
+
+.cc-menu.cc-glass-host.cc-theme-light.cc-material-tinted .cc-tile-tint {
+    background-color: rgba(245, 245, 247, 0.68);
+}
+
+.cc-menu.cc-glass-host.cc-theme-dark.cc-material-clear .cc-tile-tint,
+.cc-menu.cc-glass-host.cc-theme-color.cc-material-clear .cc-tile-tint {
+    background-color: rgba(25, 27, 32, 0.32);
+}
+
+.cc-menu.cc-glass-host.cc-theme-dark.cc-material-tinted .cc-tile-tint,
+.cc-menu.cc-glass-host.cc-theme-color.cc-material-tinted .cc-tile-tint {
+    background-color: rgba(25, 27, 32, 0.66);
+}
+
+.cc-menu StLabel,
+.cc-menu StIcon,
+.cc-menu .cc-pill,
+.cc-menu .cc-icon-button,
+.cc-menu .cc-slider-card,
+.cc-menu .cc-media-card {
+    transition-duration: 200ms;
+}
+
+/* The three panel status sheets use the same live tone and density rules. */
+.popup-menu-content.cc-menu.cc-glyph-menu.cc-status-blur-sheet.cc-status-theme-color {
+    background-color: rgba(28, 30, 35, 0.44);
+    border-color: rgba(255, 255, 255, 0.24);
+    color: rgba(255, 255, 255, 0.96);
+}
+
+.cc-status-theme-color StLabel,
+.cc-status-theme-color StIcon,
+.cc-status-theme-color .cc-pill-title,
+.cc-status-theme-color .cc-pill-subtitle,
+.cc-status-theme-color .cc-wifi-connection,
+.cc-status-theme-color .cc-wifi-settings-row,
+.cc-status-theme-color .cc-battery-hero-icon,
+.cc-status-theme-color .cc-battery-hero-percent,
+.cc-status-theme-color .cc-battery-hero-state,
+.cc-status-theme-color .cc-gallery-row-title,
+.cc-status-theme-color .cc-gallery-row-subtitle,
+.cc-status-theme-color .cc-segment-label,
+.cc-status-theme-color .cc-status-section,
+.cc-status-theme-color .cc-status-hint {
+    color: rgba(255, 255, 255, 0.92);
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.30);
+}
+
+.cc-status-theme-color .cc-pill:checked .cc-pill-icon-circle {
+    background-color: #ffffff;
+    color: #0a84ff;
+}
+
+.popup-menu-content.cc-menu.cc-glyph-menu.cc-status-blur-sheet.cc-material-clear.cc-status-theme-light {
+    background-color: rgba(245, 245, 247, 0.36);
+}
+
+.popup-menu-content.cc-menu.cc-glyph-menu.cc-status-blur-sheet.cc-material-clear.cc-status-theme-dark,
+.popup-menu-content.cc-menu.cc-glyph-menu.cc-status-blur-sheet.cc-material-clear.cc-status-theme-color {
+    background-color: rgba(25, 27, 32, 0.44);
+}
+
+.popup-menu-content.cc-menu.cc-glyph-menu.cc-status-blur-sheet.cc-material-tinted.cc-status-theme-light {
+    background-color: rgba(245, 245, 247, 0.72);
+}
+
+.popup-menu-content.cc-menu.cc-glyph-menu.cc-status-blur-sheet.cc-material-tinted.cc-status-theme-dark,
+.popup-menu-content.cc-menu.cc-glyph-menu.cc-status-blur-sheet.cc-material-tinted.cc-status-theme-color {
+    background-color: rgba(25, 27, 32, 0.70);
+}
+
+/* Blur my Shell paints adopted controls with its own !important background.
+ * Re-state the selected material and sampled tone so the same contrast rules
+ * apply when BMS owns the blur. Active actions keep their accent. */
+.cc-menu.cc-bubbles.cc-theme-light.cc-material-clear .bms-popup-blurred {
+    background-color: rgba(245, 245, 247, 0.34) !important;
+    border-color: rgba(0, 0, 0, 0.15) !important;
+}
+
+.cc-menu.cc-bubbles.cc-theme-light.cc-material-tinted .bms-popup-blurred {
+    background-color: rgba(245, 245, 247, 0.72) !important;
+    border-color: rgba(0, 0, 0, 0.12) !important;
+}
+
+.cc-menu.cc-bubbles.cc-theme-dark.cc-material-clear .bms-popup-blurred,
+.cc-menu.cc-bubbles.cc-theme-color.cc-material-clear .bms-popup-blurred {
+    background-color: rgba(25, 27, 32, 0.42) !important;
+    border-color: rgba(255, 255, 255, 0.20) !important;
+}
+
+.cc-menu.cc-bubbles.cc-theme-dark.cc-material-tinted .bms-popup-blurred,
+.cc-menu.cc-bubbles.cc-theme-color.cc-material-tinted .bms-popup-blurred {
+    background-color: rgba(25, 27, 32, 0.70) !important;
+    border-color: rgba(255, 255, 255, 0.22) !important;
+}
+
+.cc-menu.cc-bubbles.cc-material-clear .cc-record-button.cc-recording.bms-popup-blurred {
+    background-color: rgba(255, 69, 58, 0.90) !important;
+    color: #ffffff !important;
+}
+
+.cc-menu.cc-bubbles.cc-material-tinted .cc-record-button.cc-recording.bms-popup-blurred {
+    background-color: rgba(255, 69, 58, 0.92) !important;
+    color: #ffffff !important;
+}
+
+.cc-menu.cc-bubbles.cc-material-clear .cc-bottom-done.bms-popup-blurred,
+.cc-menu.cc-bubbles.cc-material-tinted .cc-bottom-done.bms-popup-blurred {
+    background-color: rgba(10, 132, 255, 0.94) !important;
+    color: #ffffff !important;
+}
+
+.cc-menu.cc-bubbles .cc-icon-button.bms-popup-blurred:checked {
+    background-color: #ffffff !important;
+    color: #0a84ff !important;
+}
+
+.popup-menu-content.cc-menu.cc-glyph-menu.cc-status-blur-sheet.cc-status-follow-bms.cc-material-clear.cc-status-theme-light {
+    background-color: rgba(245, 245, 247, 0.36) !important;
+}
+
+.popup-menu-content.cc-menu.cc-glyph-menu.cc-status-blur-sheet.cc-status-follow-bms.cc-material-clear.cc-status-theme-dark,
+.popup-menu-content.cc-menu.cc-glyph-menu.cc-status-blur-sheet.cc-status-follow-bms.cc-material-clear.cc-status-theme-color {
+    background-color: rgba(25, 27, 32, 0.44) !important;
+}
+
+.popup-menu-content.cc-menu.cc-glyph-menu.cc-status-blur-sheet.cc-status-follow-bms.cc-material-tinted.cc-status-theme-light {
+    background-color: rgba(245, 245, 247, 0.72) !important;
+}
+
+.popup-menu-content.cc-menu.cc-glyph-menu.cc-status-blur-sheet.cc-status-follow-bms.cc-material-tinted.cc-status-theme-dark,
+.popup-menu-content.cc-menu.cc-glyph-menu.cc-status-blur-sheet.cc-status-follow-bms.cc-material-tinted.cc-status-theme-color {
+    background-color: rgba(25, 27, 32, 0.70) !important;
 }

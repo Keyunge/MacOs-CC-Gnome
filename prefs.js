@@ -448,6 +448,19 @@ export default class ControlCenterPreferences extends ExtensionPreferences {
         });
         settings.bind('follow-bms', bmsSwitch, 'active', Gio.SettingsBindFlags.DEFAULT);
         menus.add(bmsSwitch);
+        const materialRow = new Adw.ComboRow({
+            title: _('Glass appearance'),
+            subtitle: _('Clear keeps more of the background visible; Tinted adds a stronger veil.'),
+            model: Gtk.StringList.new([_('Clear'), _('Tinted')]),
+            selected: settings.get_string('menu-material') === 'tinted' ? 1 : 0,
+        });
+        materialRow.connect('notify::selected', () => {
+            settings.set_string('menu-material', materialRow.selected === 1 ? 'tinted' : 'clear');
+        });
+        settings.connect('changed::menu-material', () => {
+            materialRow.selected = settings.get_string('menu-material') === 'tinted' ? 1 : 0;
+        });
+        menus.add(materialRow);
         addSlider(menus, _('Blur'), _('How strongly the backdrop is blurred'),
             'menu-blur', 1, 40, 1, 0);
         addSlider(menus, _('Tint'), _('How much of the glass colour is mixed in'),

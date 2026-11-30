@@ -11,6 +11,11 @@
       <summary>Follow Blur My Shell</summary>
       <description>Use Blur My Shell for the extension's surfaces and pause its native Liquid Glass shader while enabled.</description>
     </key>
+    <key name="menu-material" type="s">
+      <default>'clear'</default>
+      <summary>Control Center material</summary>
+      <description>Choose a clear or more opaque tinted glass surface.</description>
+    </key>
     <key name="menu-blur" type="d">
       <range min="1.0" max="40.0"/>
       <default>10.0</default>

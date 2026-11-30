@@ -165,8 +165,8 @@ export function iconProps(name) {
 
 /**
  * The foreground the Control Center menu is using, read from the theming
- * class on one of the icon's ancestors (controlCenterPanel.js sets
- * `cc-theme-light` / `cc-theme-dark` from the brightness behind the menu).
+ * class on one of the icon's ancestors (controlCenterPanel.js sets a theme
+ * class from the brightness behind the menu).
  *
  * @param {Clutter.Actor} actor
  * @returns {'light'|'dark'|null} null outside the Control Center menu
@@ -175,7 +175,8 @@ function menuToneOf(actor) {
     for (let parent = actor; parent; parent = parent.get_parent?.()) {
         if (parent.has_style_class_name?.('cc-theme-light'))
             return 'light';
-        if (parent.has_style_class_name?.('cc-theme-dark'))
+        if (parent.has_style_class_name?.('cc-theme-dark') ||
+            parent.has_style_class_name?.('cc-theme-color'))
             return 'dark';
     }
     return null;
@@ -183,7 +184,8 @@ function menuToneOf(actor) {
 
 /**
  * An explicit-colour glyph has no `color` to follow, so on a light Control
- * Center menu it takes its dark twin, when one is bundled. Icons without a
+ * Center menu it takes its dark twin, when one is bundled. Middle-tone glass
+ * also uses white foreground icons. Icons without a
  * pair (the coloured Wi-Fi and Bluetooth states) stay as they are. A
  * switched-on function keeps its own artwork too: the accent is the glyph on a
  * white disc, so the dark twin is still the legible one there.
