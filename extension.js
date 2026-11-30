@@ -435,8 +435,13 @@ export default class ControlCenterExtension extends Extension {
         // panel yet, so build it now that the mode allows it.
         if (!this.#panel)
             this.#enablePrimary();
-        else
+        else {
+            // The Shell rebuilds parts of the panel during the lock transition.
+            // Reparent the indicators after unlock instead of retaining stale
+            // children from the lock-screen status area.
+            this.#arrangeStatusArea();
             this.#scheduleAdaptivePanelSizing();
+        }
     }
 
     disable() {

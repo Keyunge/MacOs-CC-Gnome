@@ -122,6 +122,7 @@ import {
     glassSetting,
     MenuGlass,
     offerToBlurMyShell,
+    refreshBlurMyShell,
     sampleScreenLuminance,
     screenRect,
 } from './glassSurface.js';
@@ -200,6 +201,12 @@ function statusMenuTheme(interfaceSettings, shellThemeSettings) {
         : '';
     return /dark|night|black/i.test(shellTheme || gtkTheme) ? 'dark' : 'light';
 }
+
+// Status popovers sample only while open. Keep the cadence light on older
+// GPUs, and use a dead band so moving backgrounds cannot flash text colors.
+const STATUS_THEME_SAMPLE_MS = 320;
+const STATUS_THEME_DARK_THRESHOLD = 135 / 255;
+const STATUS_THEME_LIGHT_THRESHOLD = 155 / 255;
 
 function flatpakAppInstalled(appId) {
     const home = GLib.get_home_dir();
@@ -5147,6 +5154,10 @@ class CCStatusIndicator extends PanelMenu.Button {
         this._statusBlurFallbackId = 0;
         this._statusSampling = false;
         this._statusBmsThemeSignal = 0;
+        this._statusThemeLoopId = 0;
+        this._statusThemeSampleToken = 0;
+        this._statusThemeSampling = false;
+        this._statusThemeVariant = null;
 
         this._icon = new St.Icon({
             ...namedIconProps(iconName),
@@ -5169,6 +5180,11 @@ class CCStatusIndicator extends PanelMenu.Button {
         this.menu.box.add_style_class_name('cc-glyph-menu');
         this.menu.actor.add_style_class_name('cc-bubbles-pointer');
 
+        // Let BMS claim this popup on its first scan instead of layering a
+        // second blur over it after it has already opened.
+        if (blurOnly && glassSetting('follow-bms', false))
+            offerToBlurMyShell([this.menu.box]);
+
         if (blurOnly) {
             this.menu.box.add_style_class_name('cc-status-blur-sheet');
             // On supported Shells the menu glass supplies both the rounded
@@ -5189,9 +5205,8 @@ class CCStatusIndicator extends PanelMenu.Button {
                 path,
                 owner: 'status-menu',
                 menu: this.menu,
-                // The normal status popups are handled as popups by BMS; do
-                // not opt their entire menu box in as a separate panel-like
-                // surface. Native glass still uses the single sheet.
+                // With Follow BMS the complete status sheet is one region;
+                // native glass uses the same single-sheet geometry otherwise.
                 collect: () => blurOnly && glassSetting('follow-bms', false)
                     ? [] : blurOnly ? [this.menu.box] : collectBubbles(this.menu.box),
                 ...(blurOnly
@@ -5229,12 +5244,31 @@ class CCStatusIndicator extends PanelMenu.Button {
             if (isOpen) {
                 this._onMenuOpened();
             } else {
+                this._stopStatusThemeLoop();
+                this._statusBmsActive = false;
+                this._statusHasBackdropSample = false;
                 if (this._blurOnlyMenu && glassSetting('follow-bms', false)) {
                     detachBlur(this.menu.box);
-                    this._statusBmsActive = false;
                 }
                 this._applyVisibility();
             }
+        }, this);
+
+        this.menu.box.connectObject('notify::style-class', () => {
+            if (!this._blurOnlyMenu || !this.menu?.isOpen ||
+                !glassSetting('follow-bms', false) ||
+                this._statusBmsActive ||
+                !blurredByBlurMyShell(this.menu.box))
+                return;
+
+            this._statusBmsActive = true;
+            this._statusHasBackdropSample = true;
+            detachBlur(this.menu.box);
+            if (this._statusBlurFallbackId) {
+                GLib.source_remove(this._statusBlurFallbackId);
+                this._statusBlurFallbackId = 0;
+            }
+            this._syncStatusGlass(true);
         }, this);
 
         // addToStatusArea() shows the container right after construction, and
@@ -5264,41 +5298,26 @@ class CCStatusIndicator extends PanelMenu.Button {
                 offerToBlurMyShell(collectBubbles(this.menu.box));
         }
 
+        if (this._blurOnlyMenu)
+            this._startStatusThemeLoop();
+
         // If the GPU glass shader cannot become ready on this machine, keep a
         // conventional background blur behind the same translucent sheet.
         const wantsBms = glassSetting('follow-bms', false);
         if (this._blurOnlyMenu) {
             if (wantsBms) {
                 this.menu.box.add_style_class_name('cc-status-follow-bms');
-                attachBlur(this.menu.box, {
-                    sigma: 20, radius: 24, force: true, allowWithBms: true,
-                });
+                offerToBlurMyShell([this.menu.box]);
+                refreshBlurMyShell(this.menu.actor);
+                this._statusBmsActive = blurredByBlurMyShell(this.menu.box);
+                this._statusHasBackdropSample = this._statusBmsActive;
                 this._syncStatusTheme();
             } else if (!glassAvailable) {
                 attachBlur(this.menu.box, {sigma: 18, radius: 24, force: true});
             }
         }
-        if (this._blurOnlyMenu && (glassAvailable || wantsBms) && !this._statusBlurFallbackId) {
-            this._statusBlurFallbackId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 450, () => {
-                this._statusBlurFallbackId = 0;
-                if (!this.menu?.isOpen || this._statusHasBackdropSample)
-                    return GLib.SOURCE_REMOVE;
-
-                if (blurredByBlurMyShell(this.menu.box)) {
-                    this._statusBmsActive = true;
-                    this._statusHasBackdropSample = true;
-                    this._syncStatusGlass(true);
-                } else if (wantsBms) {
-                    this._syncStatusTheme();
-                    attachBlur(this.menu.box, {
-                        sigma: 20, radius: 24, force: true, allowWithBms: true,
-                    });
-                } else {
-                    attachBlur(this.menu.box, {sigma: 18, radius: 24, force: true});
-                }
-                return GLib.SOURCE_REMOVE;
-            });
-        }
+        if (this._blurOnlyMenu && (glassAvailable || wantsBms))
+            this._scheduleStatusBlurFallback();
 
         // Reading a daemon is asynchronous, and a daemon that answers with
         // something unexpected must not become an unhandled rejection: the
@@ -5467,10 +5486,80 @@ class CCStatusIndicator extends PanelMenu.Button {
         if (!this.menu?.box)
             return;
 
+        if (this._blurOnlyMenu && this.menu.isOpen) {
+            this._sampleStatusTheme().catch(() => {});
+            return;
+        }
+
         const theme = glassSetting('follow-bms', false)
             ? (blurMyShellIsDark() ? 'dark' : 'light')
             : statusMenuTheme(this._appearanceSettings, this._shellThemeSettings);
         this._applyStatusTheme(theme);
+    }
+
+    _startStatusThemeLoop() {
+        if (!this._blurOnlyMenu || this._statusThemeLoopId)
+            return;
+
+        this._sampleStatusTheme().catch(() => {});
+        this._statusThemeLoopId = GLib.timeout_add(
+            GLib.PRIORITY_DEFAULT, STATUS_THEME_SAMPLE_MS, () => {
+                if (this._destroyed || !this.menu?.isOpen ||
+                    this.menu.actor.visible !== true) {
+                    this._statusThemeLoopId = 0;
+                    this._statusThemeSampleToken++;
+                    return GLib.SOURCE_REMOVE;
+                }
+
+                this._sampleStatusTheme().catch(() => {});
+                return GLib.SOURCE_CONTINUE;
+            });
+    }
+
+    _stopStatusThemeLoop() {
+        this._statusThemeSampleToken++;
+        if (!this._statusThemeLoopId)
+            return;
+
+        GLib.source_remove(this._statusThemeLoopId);
+        this._statusThemeLoopId = 0;
+    }
+
+    async _sampleStatusTheme() {
+        if (this._statusThemeSampling || this._destroyed ||
+            !this.menu?.isOpen || this.menu.actor.visible !== true)
+            return;
+
+        const token = ++this._statusThemeSampleToken;
+        this._statusThemeSampling = true;
+        try {
+            const rect = glassAvailable
+                ? screenRect(this.menu.actor)
+                : [...this.menu.actor.get_transformed_position(),
+                    ...this.menu.actor.get_transformed_size()];
+            const luminance = await sampleScreenLuminance(rect);
+            if (token !== this._statusThemeSampleToken || this._destroyed ||
+                !this.menu?.isOpen || luminance === null || luminance === undefined)
+                return;
+
+            let theme = this._statusThemeVariant;
+            if (theme === 'light') {
+                if (luminance < STATUS_THEME_DARK_THRESHOLD)
+                    theme = 'dark';
+            } else if (theme === 'dark') {
+                if (luminance > STATUS_THEME_LIGHT_THRESHOLD)
+                    theme = 'light';
+            } else {
+                theme = luminance >= 0.5 ? 'light' : 'dark';
+            }
+
+            this._statusThemeVariant = theme;
+            this._applyStatusTheme(theme);
+        } catch (e) {
+            console.warn(`${LOG_PREFIX} could not read the status-menu backdrop: ${e.message}`);
+        } finally {
+            this._statusThemeSampling = false;
+        }
     }
 
     _syncFollowBmsStatusMode() {
@@ -5479,17 +5568,52 @@ class CCStatusIndicator extends PanelMenu.Button {
 
         if (glassSetting('follow-bms', false)) {
             this.menu.box.add_style_class_name('cc-status-follow-bms');
-            if (this.menu.isOpen)
-                attachBlur(this.menu.box, {
-                    sigma: 20, radius: 24, force: true, allowWithBms: true,
-                });
+            offerToBlurMyShell([this.menu.box]);
+            if (this.menu.isOpen) {
+                refreshBlurMyShell(this.menu.actor);
+                this._statusBmsActive = blurredByBlurMyShell(this.menu.box);
+                this._statusHasBackdropSample = this._statusBmsActive;
+                this._scheduleStatusBlurFallback();
+            }
         } else {
             this.menu.box.remove_style_class_name('cc-status-follow-bms');
             detachBlur(this.menu.box);
             if (!glassAvailable)
                 attachBlur(this.menu.box, {sigma: 18, radius: 24, force: true});
+            if (this.menu.isOpen) {
+                this._statusBmsActive = false;
+                this._statusHasBackdropSample = false;
+                this._scheduleStatusBlurFallback();
+            }
         }
         this._syncStatusTheme();
+    }
+
+    _scheduleStatusBlurFallback() {
+        if (!this._blurOnlyMenu || this._statusBlurFallbackId)
+            return;
+
+        this._statusBlurFallbackId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 450, () => {
+            this._statusBlurFallbackId = 0;
+            if (this._destroyed || !this.menu?.isOpen || this._statusHasBackdropSample)
+                return GLib.SOURCE_REMOVE;
+
+            const followBms = glassSetting('follow-bms', false);
+            if (followBms && blurredByBlurMyShell(this.menu.box)) {
+                this._statusBmsActive = true;
+                this._statusHasBackdropSample = true;
+                this._syncStatusGlass(true);
+            } else {
+                this._syncStatusTheme();
+                attachBlur(this.menu.box, {
+                    sigma: followBms ? 20 : 18,
+                    radius: 24,
+                    force: true,
+                    allowWithBms: followBms,
+                });
+            }
+            return GLib.SOURCE_REMOVE;
+        });
     }
 
     _applyStatusTheme(theme) {
@@ -5508,10 +5632,8 @@ class CCStatusIndicator extends PanelMenu.Button {
         if (this._blurOnlyMenu && glassSetting('follow-bms', false)) {
             this.menu.box.remove_style_class_name('cc-status-glass-active');
             this.menu.box.add_style_class_name('cc-status-follow-bms');
-            if (this.menu.isOpen)
-                attachBlur(this.menu.box, {
-                    sigma: 20, radius: 24, force: true, allowWithBms: true,
-                });
+            // BMS owns the backdrop now; the native effect is added only by
+            // the delayed fallback when BMS does not claim this popup.
             this._syncStatusTheme();
             return;
         }
@@ -5546,6 +5668,8 @@ class CCStatusIndicator extends PanelMenu.Button {
             GLib.source_remove(this._statusAdaptId);
             this._statusAdaptId = 0;
         }
+
+        this._stopStatusThemeLoop();
 
         if (this._statusBlurFallbackId) {
             GLib.source_remove(this._statusBlurFallbackId);
