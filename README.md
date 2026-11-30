@@ -98,4 +98,4 @@ Dash2Dock Animated and Glide Dock examples:
 
 ## License
 
-See [lg/README.md](lg/README.md) and the included license files for licensing information about bundled Liquid Glass components and third-party assets. Check the repository for the extension's license.
+The extension is licensed under the GNU General Public License, version 2.0 or (at your option) any later version. See [LICENSE](LICENSE). Bundled Liquid Glass components and third-party assets retain their own licenses; see their included license files.

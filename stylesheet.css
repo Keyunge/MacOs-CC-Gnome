@@ -257,11 +257,13 @@
 .cc-menu.cc-theme-light StLabel,
 .cc-menu.cc-theme-light StIcon {
     color: #1d1d1f;
+    transition-duration: 140ms;
 }
 
 .cc-menu.cc-theme-dark StLabel,
 .cc-menu.cc-theme-dark StIcon {
     color: #f5f5f7;
+    transition-duration: 140ms;
 }
 
 /* Cards, when nothing else draws their material. */
@@ -295,11 +297,8 @@
     color: #f5f5f7;
 }
 
-/* Dark mode pins this light variant (controlCenterPanel.js,
- * _themeForLuminance()), so the glass tint layer keeps the white surface too
- * instead of letting the dark sheet show through: that is what makes dark mode
- * read as a white Control Center with black glyphs. The accent states below it
- * (done, recording, checked) are more specific and keep their own fill. */
+/* On a bright backdrop, keep the glass tint pale enough for dark glyphs. The
+ * accent states below it (done, recording, checked) retain their own fills. */
 .cc-theme-light.cc-menu.cc-glass-host .cc-tile-tint {
     background-color: rgba(255, 255, 255, 0.80);
     background-gradient-direction: none;
@@ -552,8 +551,8 @@
     background-color: rgba(255, 255, 255, 0.12);
 }
 
-/* Same icon circle as the Wi-Fi / Bluetooth tiles: grey disc when off, white
- * disc with an accent glyph when on. */
+/* Base icon disc; the unified marker rule at the end keeps it white with a
+ * blue glyph in the Control Center in both toggle states. */
 .cc-custom-grid .quick-toggle .quick-toggle-icon {
     width: 36px;
     height: 36px;
@@ -767,8 +766,8 @@
     icon-size: 20px;
 }
 
-/* AirDrop uses white artwork while unavailable and the blue artwork while
- * enabled; its checked disc follows the same white backing as the reference. */
+/* AirDrop uses the shared state treatment: translucent and white when off,
+ * white and blue when its transfer action is active. */
 .cc-airdrop-pill:not(:checked) .cc-pill-icon-circle {
     background-color: transparent;
 }
@@ -784,9 +783,8 @@
     color: #0a84ff;
 }
 
-/* Focus keeps the moon disc every other pill has. The moon is the state: blue
- * while Focus is on, the menu foreground's white (or its dark twin on a light
- * menu) while it is off, so the label stays in the normal foreground. */
+/* Focus uses the same icon state as the connectivity pills: blue on white
+ * while enabled, white on a translucent disc while disabled. */
 
 .cc-focus-pill.cc-size-small,
 .cc-focus-pill.cc-size-medium,
@@ -1198,10 +1196,12 @@
 .cc-slider-card {
     /* 263px content + 20px horizontal padding + 2px border = 285px. */
     width: 263px;
-    height: 40px;
-    min-height: 40px;
-    max-height: 40px;
-    spacing: 3px;
+    height: 42px;
+    min-height: 42px;
+    max-height: 42px;
+    /* Keep the title close to the top and the slider directly below it. */
+    padding: 8px 10px;
+    spacing: 0;
 }
 
 .cc-slider-title {
@@ -1212,7 +1212,7 @@
 }
 
 .cc-slider-row {
-    spacing: 8px;
+    spacing: 10px;
     padding-top: 2px;
 }
 
@@ -1797,7 +1797,7 @@
 .cc-slider-bin.cc-slider-glass,
 .cc-slider-bin.cc-slider-glass:hover,
 .cc-slider-bin.cc-slider-glass:focus {
-    height: 20px;
+    height: 24px;
     border: none;
     border-radius: 999px;
     background-color: transparent;
@@ -3057,14 +3057,13 @@
  * Adopted Quick Settings and third-party Quick Toggles
  *
  * Their glyphs and labels come from the Shell and from other extensions, so
- * they carry none of our icon names and cannot be paired here. Symbolic ones
- * follow the menu foreground instead, and the active state below is the same
- * blue as every other function of the Control Center.
+ * they carry none of our icon names and cannot be paired here. Their symbolic
+ * glyphs can be recolored through CSS, so adopted controls use the same blue
+ * icon marker as extension-built controls regardless of their source.
  * -------------------------------------------------------------------------- */
 
-/* Third-party toggles ship their glyph as a symbolic icon: rendering it as such
- * makes it take the foreground below, so it follows the menu with no pair of
- * files and no delay. */
+/* Third-party toggles use symbolic glyphs, so the shared icon-marker rule
+ * can apply the same blue tint without needing per-extension icon files. */
 .cc-custom-grid .quick-toggle .quick-toggle-icon {
     -st-icon-style: symbolic;
 }
@@ -3180,6 +3179,88 @@
  * white disc is what the accent needs to read against the glass. */
 .cc-menu.cc-glass-host .cc-custom-grid .quick-toggle:checked .quick-toggle-icon,
 .cc-menu.cc-glass-host .cc-custom-grid .quick-toggle-has-menu:checked .quick-toggle-icon {
+    background-color: #ffffff !important;
+    color: #0a84ff !important;
+}
+
+
+/* State treatment shared by extension pills, native Quick Settings and
+ * third-party Quick Toggles. Off uses a translucent marker and white glyph;
+ * on uses a white marker and blue glyph. */
+.cc-menu.cc-bubbles .cc-pill .cc-pill-icon-circle {
+    background-color: rgba(255, 255, 255, 0.18) !important;
+    color: #ffffff !important;
+}
+
+.cc-menu.cc-bubbles .cc-pill:checked .cc-pill-icon-circle,
+.cc-menu.cc-bubbles .cc-pill.bms-popup-blurred:checked .cc-pill-icon-circle {
+    background-color: #ffffff !important;
+    color: #0a84ff !important;
+}
+
+/* Wi-Fi's connected pseudo-class is more specific than the shared state; keep
+ * its disc white too, so the blue mark never turns into a blue button. */
+.cc-menu.cc-bubbles .cc-wifi-pill:checked:not(.cc-connected) .cc-pill-icon-circle,
+.cc-menu.cc-bubbles .cc-wifi-pill.bms-popup-blurred:checked:not(.cc-connected) .cc-pill-icon-circle,
+.cc-menu.cc-bubbles .cc-wifi-pill.cc-connected .cc-pill-icon-circle,
+.cc-menu.cc-bubbles .cc-wifi-pill.bms-popup-blurred.cc-connected .cc-pill-icon-circle {
+    background-color: #ffffff !important;
+    color: #0a84ff !important;
+}
+
+/* Every active round control uses a white disc and blue glyph. Dark Mode is
+ * the exception: its black glyph shows that the dark appearance is selected. */
+.cc-menu.cc-bubbles .cc-icon-button:checked,
+.cc-menu.cc-bubbles .cc-icon-button.bms-popup-blurred:checked {
+    background-color: #ffffff !important;
+    color: #0a84ff !important;
+}
+
+.cc-menu.cc-bubbles .cc-icon-button:checked .cc-icon-button-icon,
+.cc-menu.cc-bubbles .cc-icon-button.bms-popup-blurred:checked .cc-icon-button-icon {
+    color: #0a84ff !important;
+}
+
+.cc-menu.cc-bubbles .cc-darkmode-button:checked,
+.cc-menu.cc-bubbles .cc-darkmode-button.bms-popup-blurred:checked {
+    background-color: #ffffff !important;
+    color: #111111 !important;
+}
+
+.cc-menu.cc-bubbles .cc-darkmode-button:checked .cc-icon-button-icon,
+.cc-menu.cc-bubbles .cc-darkmode-button.bms-popup-blurred:checked .cc-icon-button-icon {
+    color: #111111 !important;
+}
+
+/* Liquid Glass clears the button's own fill, so paint the active white disc on
+ * its dedicated tint layer as well. */
+.cc-bubbles.cc-glass-active .cc-icon-button:checked .cc-tile-tint,
+.cc-menu.cc-glass-host .cc-icon-button:checked .cc-tile-tint {
+    background-color: #ffffff !important;
+    background-gradient-direction: none !important;
+    background-gradient-start: #ffffff !important;
+    background-gradient-end: #ffffff !important;
+    border-color: transparent !important;
+    box-shadow: none !important;
+}
+
+/* Caffeine and all adopted Quick Settings share GNOME's Quick Toggle icon. */
+.cc-menu.cc-bubbles .cc-custom-grid .quick-toggle .quick-toggle-icon,
+.cc-menu.cc-bubbles .cc-custom-grid .quick-toggle-has-menu .quick-toggle-icon {
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border-radius: 999px;
+    background-color: rgba(255, 255, 255, 0.18) !important;
+    color: #ffffff !important;
+    icon-size: 18px;
+    -st-icon-style: symbolic;
+}
+
+.cc-menu.cc-bubbles .cc-custom-grid .quick-toggle:checked .quick-toggle-icon,
+.cc-menu.cc-bubbles .cc-custom-grid .quick-toggle.bms-popup-blurred:checked .quick-toggle-icon,
+.cc-menu.cc-bubbles .cc-custom-grid .quick-toggle-has-menu:checked .quick-toggle-icon,
+.cc-menu.cc-bubbles .cc-custom-grid .quick-toggle-has-menu.bms-popup-blurred:checked .quick-toggle-icon {
     background-color: #ffffff !important;
     color: #0a84ff !important;
 }

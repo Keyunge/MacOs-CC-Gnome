@@ -128,13 +128,15 @@ class QuickTogglePanelIndicator extends PanelMenu.Button {
     _init({gettext, item, onDestroyed}) {
         super._init(0.0, item.title ?? gettext('Quick Setting'));
         this._item = item;
-        const itemTitle = String(item.title ?? '').toLocaleLowerCase();
-        const itemIcon = String(item.icon_name ?? '').toLocaleLowerCase();
-        const itemGicon = item.gicon?.to_string?.().toLocaleLowerCase() ?? '';
+        const normalizeHint = value => String(value ?? '').toLocaleLowerCase()
+            .normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        const itemTitle = normalizeHint(item.title);
+        const itemIcon = normalizeHint(item.icon_name);
+        const itemGicon = normalizeHint(item.gicon?.to_string?.());
         this._isAirplaneMode = /airplane|flight mode|modo avión|modo avion/.test(itemTitle) ||
             /airplane-mode|airplane-symbolic/.test(itemIcon);
-        this._isCaffeine = itemTitle.includes('caffeine') ||
-            itemIcon.includes('caffeine') || itemGicon.includes('caffeine');
+        this._isCaffeine = [itemTitle, itemIcon, itemGicon].some(hint =>
+            /caffeine|cafeina|coffee|hot-beverage/.test(hint));
         this._isPowerProfile = isPowerProfileItem(item);
         this._onDestroyed = onDestroyed;
         this._active = false;

@@ -773,14 +773,14 @@ const BUBBLE_BLUR = {sigma: 22, brightness: 1.0, radius: 'full'};
 /**
  * The Control Center keeps reading what is behind it while it is open, so the
  * foreground follows a window dragged under the menu or a video playing behind
- * it with no visible lag. Each read is eight pixels around the menu
- * (sampleScreenLuminance()), the same cost Spotlight already pays every 80 ms.
+ * it with no visible lag. The fallback reads two narrow strips beside the
+ * menu using sampleScreenLuminance(), only while it is open.
  */
 const ADAPTIVE_SAMPLE_MS = 150;
 /** Backdrop luminance where the foreground flips, and the margin the other
  * variant has to win by first: without it a mid-tone backdrop behind the menu
  * would make the text strobe on every sample. */
-const ADAPTIVE_THRESHOLD = 0.55;
+const ADAPTIVE_THRESHOLD = 0.50;
 const ADAPTIVE_HYSTERESIS = 0.06;
 
 /**
@@ -1778,9 +1778,8 @@ export class ControlCenterPanel extends PanelMenu.Button {
         this._themeRetryId = 0;
         this._themeLoopId = 0;
         this._lastLuminance = null;
-        // Start from the light variant (white surfaces, black glyphs), which is
-        // also the one dark mode is pinned to, so the first frame is already
-        // legible; the continuous backdrop read refines it at once.
+        // Start from the light variant (white surfaces, black glyphs) for the
+        // opening frame; the live backdrop read selects the right tone next.
         this._applyAdaptiveTheme('light');
 
         // The glass behind the bubbles, created when the menu is first opened.
@@ -2064,7 +2063,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
 
         // --- the modules ----------------------------------------------------
         this._wifiPill = new CCPillButton({
-            iconName: 'ext:wifi-3',
+            iconName: 'ext:wifi-white',
             title: this._gettext('Wi-Fi'),
             styleClass: 'cc-wifi-pill',
             toggleMode: true,
@@ -2075,7 +2074,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
         this._mediaCard = this._buildMediaCard();
 
         this._bluetoothPill = new CCPillButton({
-            iconName: 'ext:bluetooth',
+            iconName: 'ext:bluetooth-white',
             title: this._gettext('Bluetooth'),
             subtitle: this._gettext('Off'),
             styleClass: 'cc-bluetooth-pill',
@@ -2084,13 +2083,13 @@ export class ControlCenterPanel extends PanelMenu.Button {
         this._bluetoothPill.connect('clicked', () => this._onBluetoothClicked());
 
         this._airdropPill = new CCPillButton({
-            iconName: 'ext:airdrop',
+            iconName: 'ext:airdrop-white',
             title: this._gettext('AirDrop'),
             subtitle: this._gettext('Send and receive files'),
             styleClass: 'cc-airdrop-pill',
             toggleMode: false,
         });
-        setIcon(this._airdropPill.icon, 'ext:airdrop');
+        setIcon(this._airdropPill.icon, 'ext:airdrop-white');
         this._airdropPill.connect('clicked', () => this._onAirDropClicked());
 
         this._displayButton = new CCIconButton({
@@ -2127,7 +2126,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
         this._recordButton.connect('clicked', () => this._onRecordClicked());
 
         this._focusPill = new CCPillButton({
-            iconName: 'ext:moon',
+            iconName: 'ext:moon-white',
             title: this._gettext('Focus'),
             styleClass: 'cc-focus-pill',
             toggleMode: true,
@@ -2136,13 +2135,13 @@ export class ControlCenterPanel extends PanelMenu.Button {
         /** Built-in controls grouped into the compact reference rows. */
         this._builtInModules = [
             {id: 'wifi', widget: this._wifiPill, size: 'medium',
-             title: this._gettext('Wi-Fi'), icon: 'ext:wifi-3'},
+             title: this._gettext('Wi-Fi'), icon: 'ext:wifi-white'},
             {id: 'media', widget: this._mediaCard, size: 'large',
              title: this._gettext('Now Playing'), icon: 'audio-x-generic-symbolic'},
             {id: 'bluetooth', widget: this._bluetoothPill, size: 'medium',
-             title: this._gettext('Bluetooth'), icon: 'ext:bluetooth'},
+             title: this._gettext('Bluetooth'), icon: 'ext:bluetooth-white'},
             {id: 'airdrop', widget: this._airdropPill, size: 'medium',
-             title: this._gettext('AirDrop'), icon: 'ext:airdrop'},
+             title: this._gettext('AirDrop'), icon: 'ext:airdrop-white'},
             {id: 'screenshot', widget: this._screenshotButton, size: 'small',
              title: this._gettext('Screenshot'), icon: 'ext:screenshot'},
             {id: 'display', widget: this._displayButton, size: 'small',
@@ -2152,7 +2151,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
             {id: 'record', widget: this._recordButton, size: 'small',
              title: this._gettext('Screen Recording'), icon: 'camera-video-symbolic'},
             {id: 'focus', widget: this._focusPill, size: 'medium',
-             title: this._gettext('Focus'), icon: 'ext:moon'},
+             title: this._gettext('Focus'), icon: 'ext:moon-white'},
         ];
 
         for (const module of this._builtInModules) {
@@ -3698,19 +3697,14 @@ export class ControlCenterPanel extends PanelMenu.Button {
     }
 
     /**
-     * The variant the menu should use for a backdrop reading. Dark mode pins
-     * the light one: a white surface with black glyphs, the way macOS keeps its
-     * own Control Center legible over the dark wallpaper. In light mode the
-     * foreground follows whatever is behind the menu, and a variant only gives
-     * way once the other one wins by ADAPTIVE_HYSTERESIS.
+     * The foreground follows the sampled backdrop in either Shell appearance:
+     * bright pixels choose dark labels and glyphs; dark pixels choose light
+     * ones. Hysteresis prevents flicker while the background changes.
      *
      * @param {number|null} luminance 0 (black) to 1 (white)
      * @returns {'light'|'dark'}
      */
     _themeForLuminance(luminance) {
-        if (this._appearance?.isDark)
-            return 'light';
-
         if (luminance === null || luminance === undefined)
             return this._themeClass ?? 'light';
 
@@ -3817,7 +3811,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
         const connected = enabled && Boolean(this._wifiConnectionName);
 
         this._wifiPill.checked = enabled;
-        setIcon(this._wifiPill.icon, enabled ? 'ext:wifi-blue' : 'ext:wifi-3');
+        setIcon(this._wifiPill.icon, enabled ? 'ext:wifi-blue' : 'ext:wifi-white');
 
         // An enabled Wi-Fi control gets the blue active-state glyph.
         if (connected)
@@ -3979,7 +3973,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
 
         this._bluetoothPill.checked = powered;
         setIcon(this._bluetoothPill.icon,
-            powered ? 'ext:bluetooth-blue' : 'ext:bluetooth');
+            powered ? 'ext:bluetooth-blue' : 'ext:bluetooth-white');
         this._bluetoothPill.subtitleLabel.text =
             powered ? this._gettext('On') : this._gettext('Off');
 
@@ -4112,7 +4106,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
         this._activeFileTransferApp = null;
         this._airdropClosing = false;
         this._airdropPill.checked = false;
-        setIcon(this._airdropPill.icon, 'ext:airdrop');
+        setIcon(this._airdropPill.icon, 'ext:airdrop-white');
     }
 
     _closeFileTransferApp() {
@@ -4260,8 +4254,8 @@ export class ControlCenterPanel extends PanelMenu.Button {
         this._notificationsSettings = new Gio.Settings({schema_id: NOTIFICATIONS_SCHEMA});
         this._notificationsSettings.bind('show-banners', this._focusPill, 'checked',
             Gio.SettingsBindFlags.DEFAULT | Gio.SettingsBindFlags.INVERT_BOOLEAN);
-        // The moon carries the state: blue while Focus is on, the menu
-        // foreground's white (or dark twin) while it is off.
+        // Keep Focus's blue glyph on a white disc in either state; the
+        // checked property still reflects whether Focus is enabled.
         this._focusPill.connectObject('notify::checked',
             () => this._syncFocusPill(), this);
         this._syncFocusPill();
@@ -4270,8 +4264,8 @@ export class ControlCenterPanel extends PanelMenu.Button {
     _syncFocusPill() {
         if (!this._focusPill)
             return;
-        setIcon(this._focusPill.icon,
-            this._focusPill.checked ? 'ext:moon-blue' : 'ext:moon');
+        setIcon(this._focusPill.icon, this._focusPill.checked
+            ? 'ext:moon-blue' : 'ext:moon-white');
     }
 
     /* ------------------------------------------------------------ appearance */
