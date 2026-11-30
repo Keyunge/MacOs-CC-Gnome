@@ -20,7 +20,7 @@ FILES      := metadata.json extension.js prefs.js controlCenterPanel.js spotligh
 JS_FILES   := $(filter %.js,$(FILES))
 # Folders shipped whole: the menu-bar icon, the vendored Liquid Glass renderer (lg/)
 # and its shaders. Each is copied when present.
-ASSET_DIRS := icons lg shaders
+ASSET_DIRS := icons icons-sfsymbols lg shaders
 
 # --- Derived values ---------------------------------------------------------
 

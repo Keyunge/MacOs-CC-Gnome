@@ -275,6 +275,15 @@ function glassToneOf(values) {
     };
 }
 
+/** The tone that leaves a backdrop pixel as it is. */
+const NEUTRAL_TONE = {
+    brightness: 1,
+    contrast: 1,
+    saturation: 1,
+    tint: [1, 1, 1],
+    tintStrength: 0,
+};
+
 /** The luminance of one backdrop pixel as the glass shows it. */
 function tonedLuminance(r, g, b, tone) {
     const scb = c => 0.5 + ((c / 255) * tone.brightness - 0.5) * tone.contrast;
@@ -543,9 +552,12 @@ export class GlassSurface {
      * what is behind the glass and not the text drawn over it.
      *
      * @param {number[]} rect [x, y, w, h] in stage coordinates
+     * @param {boolean} [raw] measure the backdrop as it is, without this
+     *        surface's tone: for a surface whose material another extension
+     *        draws (Blur my Shell)
      * @returns {Promise<number|null>} null when it cannot be read just now
      */
-    async sampleLuminance(rect) {
+    async sampleLuminance(rect, raw = false) {
         const copy = this.#glass?.backdropCopy?.();
         if (!copy)
             return null;
@@ -566,7 +578,8 @@ export class GlassSurface {
         if (!shot)
             return null;
 
-        return averageLuminance(shot, glassToneOf(this.#glass?.uniformValues));
+        return averageLuminance(shot,
+            raw ? NEUTRAL_TONE : glassToneOf(this.#glass?.uniformValues));
     }
 
     hide() {
@@ -617,6 +630,111 @@ export function visibleRect(actor) {
     }
 
     return x1 - x0 >= 1 && y1 - y0 >= 1 ? [x0, y0, x1 - x0, y1 - y0] : null;
+}
+
+/* ------------------------------------------------------------------------ *
+ * Reading the screen behind an open menu.
+ *
+ * The glass keeps a copy of the backdrop, but Blur my Shell and Liquid Glass
+ * draw the material themselves, so there is nothing of ours to read then. The
+ * brightness is taken from the screen instead: Shell.Screenshot.pick_color()
+ * paints the stage and hands back one pixel. A ring of points just outside the
+ * menu says whether its text should be dark or light, and it never measures
+ * the menu itself.
+ * ------------------------------------------------------------------------ */
+
+/** Distance (px) of the sample ring from the menu, and points per side. */
+const SCREEN_SAMPLE_MARGIN = 8;
+// Two points per side: eight reads finish well inside the opening animation.
+const SCREEN_SAMPLE_EDGE = 2;
+
+let pixelReaderReady = false;
+
+/** @returns {Shell.Screenshot} a reader for single pixels of the stage */
+function pixelReader() {
+    if (!pixelReaderReady) {
+        Gio._promisify(Shell.Screenshot.prototype, 'pick_color', 'pick_color_finish');
+        pixelReaderReady = true;
+    }
+    return new Shell.Screenshot();
+}
+
+/**
+ * Points on a ring around `rect`: on the monitor, outside the rect, so the
+ * surface being themed is never part of the measurement.
+ *
+ * @param {number[]} rect [x, y, w, h] in stage coordinates
+ * @returns {number[][]} [x, y] pairs
+ */
+function ringSamplePoints(rect) {
+    const [x, y, width, height] = rect;
+    const monitors = Main.layoutManager.monitors;
+    const monitor = monitors.find(m =>
+        x >= m.x && y >= m.y && x < m.x + m.width && y < m.y + m.height) ??
+        Main.layoutManager.primaryMonitor;
+    if (!monitor)
+        return [];
+
+    const left = monitor.x;
+    const top = monitor.y;
+    const right = monitor.x + monitor.width - 1;
+    const bottom = monitor.y + monitor.height - 1;
+    const margin = SCREEN_SAMPLE_MARGIN;
+    const points = [];
+
+    const add = (px, py) => {
+        const cx = clamp(Math.round(px), left, right);
+        const cy = clamp(Math.round(py), top, bottom);
+        const inside = cx >= x && cx < x + width && cy >= y && cy < y + height;
+        if (!inside)
+            points.push([cx, cy]);
+    };
+
+    for (let i = 0; i < SCREEN_SAMPLE_EDGE; i++) {
+        const t = (i + 0.5) / SCREEN_SAMPLE_EDGE;
+        add(x + width * t, y - margin);
+        add(x + width * t, y + height + margin);
+        add(x - margin, y + height * t);
+        add(x + width + margin, y + height * t);
+    }
+    return points;
+}
+
+/**
+ * The average brightness of the screen around a rect: 0 is black, 1 white.
+ * Each pixel is weighted as the eye sees it (0.299 R + 0.587 G + 0.114 B) on
+ * sRGB values. Unreadable points are skipped rather than guessed.
+ *
+ * @param {number[]} rect [x, y, w, h] in stage coordinates
+ * @returns {Promise<number|null>} null when nothing could be read
+ */
+export async function sampleScreenLuminance(rect) {
+    if (!rect || !rect.every(Number.isFinite) || rect[2] < 1 || rect[3] < 1)
+        return null;
+
+    const points = ringSamplePoints(rect);
+    if (points.length === 0)
+        return null;
+
+    const screenshot = pixelReader();
+    let sum = 0;
+    let count = 0;
+
+    for (const [px, py] of points) {
+        try {
+            const [ok, color] = await screenshot.pick_color(px, py);
+            if (!ok || !color)
+                continue;
+            sum += 0.299 * color.get_red() +
+                0.587 * color.get_green() +
+                0.114 * color.get_blue();
+            count++;
+        } catch {
+            // A frame that cannot be captured right now is simply not measured.
+        }
+    }
+
+    return count > 0 ? sum / count : null;
 }
 
 /**

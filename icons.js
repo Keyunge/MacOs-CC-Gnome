@@ -12,6 +12,7 @@
 // not known or a file is missing, the nearest theme icon is used instead.
 
 import Gio from 'gi://Gio';
+import St from 'gi://St';
 
 const PREFIX = 'ext:';
 
@@ -56,8 +57,10 @@ const SF_SYMBOL_FILES = {
     'bluetooth-blue': 'icons8-bluetooth-blue-48.png',
     'bluetooth-connected': 'icons8-bluetooth-connected-48.png',
     'airdrop': 'airdrop.svg',
+    'airdrop-black': 'airdrop-black.svg',
     'airdrop-blue': 'airdrop-blue.svg',
     'airplay-audio': 'airplay-audio.svg',
+    'airplay-audio-black': 'airplay-audio-black.svg',
     'caffeine': 'caffeine-symbolic.svg',
     'caffeine-black': 'caffeine-symbolic-black.svg',
     'control-center': 'control-center-symbolic.svg',
@@ -71,15 +74,22 @@ const SF_SYMBOL_FILES = {
     'mirror': 'mirror-symbolic.svg',
     'mirror-black': 'mirror-symbolic-black.svg',
     'moon': 'moon-symbolic.svg',
+    'moon-black': 'moon-black.svg',
     'moon-blue': 'moon-blue.svg',
     'screenshot': 'screenshot-symbolic.svg',
     'screenshot-black': 'screenshot-symbolic-black.svg',
     'media-previous': 'rewind-symbolic.svg',
+    'media-previous-black': 'rewind-symbolic-black.svg',
     'media-play': 'play-symbolic.svg',
+    'media-play-black': 'play-symbolic-black.svg',
     'media-pause': 'pause-symbolic.svg',
+    'media-pause-black': 'pause-symbolic-black.svg',
     'media-next': 'forward-symbolic.svg',
+    'media-next-black': 'forward-symbolic-black.svg',
     'speaker-low': 'speaker-low-symbolic.svg',
+    'speaker-low-black': 'speaker-low-symbolic-black.svg',
     'speaker-high': 'speaker-high-symbolic.svg',
+    'speaker-high-black': 'speaker-high-symbolic-black.svg',
 };
 
 let iconsPath = null;
@@ -154,6 +164,48 @@ export function iconProps(name) {
 }
 
 /**
+ * The foreground the Control Center menu is using, read from the theming
+ * class on one of the icon's ancestors (controlCenterPanel.js sets
+ * `cc-theme-light` / `cc-theme-dark` from the brightness behind the menu).
+ *
+ * @param {Clutter.Actor} actor
+ * @returns {'light'|'dark'|null} null outside the Control Center menu
+ */
+function menuToneOf(actor) {
+    for (let parent = actor; parent; parent = parent.get_parent?.()) {
+        if (parent.has_style_class_name?.('cc-theme-light'))
+            return 'light';
+        if (parent.has_style_class_name?.('cc-theme-dark'))
+            return 'dark';
+    }
+    return null;
+}
+
+/**
+ * An explicit-colour glyph has no `color` to follow, so on a light Control
+ * Center menu it takes its dark twin, when one is bundled. Icons without a
+ * pair (the coloured Wi-Fi and Bluetooth states) stay as they are. A
+ * switched-on function keeps its own artwork too: the accent is the glyph on a
+ * white disc, so the dark twin is still the legible one there.
+ *
+ * @param {Clutter.Actor} actor where the icon lives
+ * @param {string} key the name after the prefix
+ * @returns {string}
+ */
+function tonedKey(actor, key) {
+    const tone = menuToneOf(actor);
+    if (tone === null)
+        return key;
+
+    if (key.endsWith('-black'))
+        return key;
+
+    if (!SF_SYMBOL_FILES[`${key}-black`])
+        return key;
+    return tone === 'light' ? `${key}-black` : key;
+}
+
+/**
  * Changes an existing St.Icon to `name`. Only touches it if something changes,
  * so it is cheap to call on every refresh.
  *
@@ -161,7 +213,14 @@ export function iconProps(name) {
  * @param {string} name
  */
 export function setIcon(actor, name) {
-    const props = iconProps(name);
+    // Kept so a change of menu foreground can re-apply the same icon (see
+    // refreshIconTone()).
+    actor._ccIconName = name;
+
+    const actual = name.startsWith(PREFIX)
+        ? `${PREFIX}${tonedKey(actor, name.slice(PREFIX.length))}`
+        : name;
+    const props = iconProps(actual);
 
     if (props.gicon) {
         if (actor.gicon !== props.gicon)
@@ -174,6 +233,24 @@ export function setIcon(actor, name) {
         actor.gicon = null;
     if (actor.icon_name !== props.icon_name)
         actor.icon_name = props.icon_name;
+}
+
+/**
+ * Re-applies every icon of ours under `root` after the menu foreground changed.
+ *
+ * @param {Clutter.Actor} root
+ */
+export function refreshIconTone(root) {
+    if (!root)
+        return;
+
+    const visit = actor => {
+        if (actor instanceof St.Icon && actor._ccIconName)
+            setIcon(actor, actor._ccIconName);
+        for (const child of actor.get_children?.() ?? [])
+            visit(child);
+    };
+    visit(root);
 }
 
 const PANEL_DARK_VARIANTS = new Set([

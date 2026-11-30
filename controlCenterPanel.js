@@ -122,9 +122,10 @@ import {
     glassSetting,
     MenuGlass,
     offerToBlurMyShell,
+    sampleScreenLuminance,
     screenRect,
 } from './glassSurface.js';
-import {iconProps as namedIconProps, setIcon, setPanelIcon} from './icons.js';
+import {iconProps as namedIconProps, refreshIconTone, setIcon, setPanelIcon} from './icons.js';
 
 const LOG_PREFIX = '[macos-control-center]';
 const INTERFACE_SCHEMA = 'org.gnome.desktop.interface';
@@ -734,6 +735,19 @@ const STATUS_MENU_GLASS = {
 const BUBBLE_BLUR = {sigma: 22, brightness: 1.0, radius: 'full'};
 
 /**
+ * The Control Center keeps reading what is behind it while it is open, so the
+ * foreground follows a window dragged under the menu or a video playing behind
+ * it with no visible lag. Each read is eight pixels around the menu
+ * (sampleScreenLuminance()), the same cost Spotlight already pays every 80 ms.
+ */
+const ADAPTIVE_SAMPLE_MS = 150;
+/** Backdrop luminance where the foreground flips, and the margin the other
+ * variant has to win by first: without it a mid-tone backdrop behind the menu
+ * would make the text strobe on every sample. */
+const ADAPTIVE_THRESHOLD = 0.55;
+const ADAPTIVE_HYSTERESIS = 0.06;
+
+/**
  * Press feedback: the bubble gives a little under the pointer and springs back.
  * Only paint-time transforms are animated, so the layout never moves.
  *
@@ -814,10 +828,10 @@ class CCIconButton extends St.Button {
             y_expand: fill,
         });
 
-        this._iconWidget = new St.Icon({
-            ...namedIconProps(iconName),
-            style_class: 'cc-icon-button-icon',
-        });
+        // setIcon() keeps the name, so a change of the menu foreground can
+        // re-apply it with the matching dark twin (icons.js).
+        this._iconWidget = new St.Icon({style_class: 'cc-icon-button-icon'});
+        setIcon(this._iconWidget, iconName);
         // Paint order: the tile tint first, the glyph on top of it.
         addTileTint(this);
         this.set_child(this._iconWidget);
@@ -853,10 +867,11 @@ class CCPillButton extends St.Button {
      * @param {boolean} [params.hasChip] render a small network chip under the title
      * @param {boolean} [params.rim] draw the decorative tile rim (default true)
      * @param {boolean} [params.pressFeedback] animate the tile on press (default true)
+     * @param {boolean} [params.withIcon] draw the circular icon disc (default true)
      */
     _init({iconName, title, subtitle = null, styleClass = '', toggleMode = false,
         accessibleName = null, hasChip = false, withSwitch = false, blur = true, rim = true,
-        pressFeedback = true}) {
+        pressFeedback = true, withIcon = true}) {
         super._init({
             style_class: `cc-pill ${styleClass}`.trim(),
             can_focus: true,
@@ -873,15 +888,17 @@ class CCPillButton extends St.Button {
             x_expand: true,
         });
 
+        const icon = new St.Icon({style_class: 'cc-pill-icon'});
+        setIcon(icon, iconName);
         this._iconCircle = new St.Bin({
             style_class: 'cc-pill-icon-circle',
             y_align: Clutter.ActorAlign.CENTER,
-            child: new St.Icon({
-                ...namedIconProps(iconName),
-                style_class: 'cc-pill-icon',
-            }),
+            child: icon,
         });
         content.add_child(this._iconCircle);
+        // A label-only module keeps no glyph disc at all.
+        if (!withIcon)
+            this._iconCircle.hide();
 
         const textBox = new St.BoxLayout({
             style_class: 'cc-pill-text',
@@ -1019,11 +1036,12 @@ class CCSliderRow extends St.BoxLayout {
             x_expand: true,
         });
 
-        this.add_child(new St.Icon({
-            ...namedIconProps(startIcon),
+        const start = new St.Icon({
             style_class: 'cc-slider-icon cc-slider-icon-start',
             y_align: Clutter.ActorAlign.CENTER,
-        }));
+        });
+        setIcon(start, startIcon);
+        this.add_child(start);
 
         this.slider = new Slider(0);
         this.slider.accessible_name = accessibleName;
@@ -1060,23 +1078,23 @@ class CCSliderRow extends St.BoxLayout {
         });
         this.add_child(this._sliderBin);
 
-        this.add_child(new St.Icon({
-            ...namedIconProps(endIcon),
+        const end = new St.Icon({
             style_class: 'cc-slider-icon cc-slider-icon-end',
             y_align: Clutter.ActorAlign.CENTER,
-        }));
+        });
+        setIcon(end, endIcon);
+        this.add_child(end);
 
         if (actionIcon) {
+            const actionIconWidget = new St.Icon({style_class: 'cc-slider-action-icon'});
+            setIcon(actionIconWidget, actionIcon);
             const action = new St.Button({
                 style_class: 'cc-slider-action',
                 accessible_name: actionAccessibleName,
                 can_focus: true,
                 reactive: true,
                 track_hover: true,
-                child: new St.Icon({
-                    ...namedIconProps(actionIcon),
-                    style_class: 'cc-slider-action-icon',
-                }),
+                child: actionIconWidget,
                 y_align: Clutter.ActorAlign.CENTER,
             });
             action.connect('clicked', () => onAction?.());
@@ -1224,15 +1242,15 @@ class CCGalleryRow extends St.Button {
             x_expand: true,
         });
 
-        const iconProps = {
+        this._iconWidget = new St.Icon({
             style_class: 'cc-gallery-row-icon',
             y_align: Clutter.ActorAlign.CENTER,
-        };
+        });
         if (gicon)
-            iconProps.gicon = gicon;
+            this._iconWidget.gicon = gicon;
         else
-            Object.assign(iconProps, namedIconProps(iconName ?? 'application-x-executable-symbolic'));
-        this._iconWidget = new St.Icon(iconProps);
+            setIcon(this._iconWidget,
+                iconName ?? 'application-x-executable-symbolic');
         box.add_child(this._iconWidget);
 
         const textBox = new St.BoxLayout({
@@ -1696,6 +1714,15 @@ export class ControlCenterPanel extends PanelMenu.Button {
 
         // ---- menu ---------------------------------------------------------
         this.menu.box.add_style_class_name('cc-menu');
+        // GNOME Shell's own class names, so Blur my Shell and Liquid Glass find
+        // this menu with no per-extension configuration. `popup-menu-content` is
+        // what PopupMenu itself sets (kept explicit here as the contract);
+        // `quick-settings` is the surface both extensions look for when they
+        // choose the blur, the sheet and the corner radius.
+        if (!this.menu.box.has_style_class_name('popup-menu-content'))
+            this.menu.box.add_style_class_name('popup-menu-content');
+        if (!this.menu.box.has_style_class_name('quick-settings'))
+            this.menu.box.add_style_class_name('quick-settings');
         // Bubble mode: no sheet behind the tiles, every control is its own piece
         // of glass. The BoxPointer (menu.actor) paints its own fill and outline
         // unless a glass extension clears them, so it gets a class too.
@@ -1705,6 +1732,20 @@ export class ControlCenterPanel extends PanelMenu.Button {
         // it they stay smoked so the text remains legible.
         if (blurBackend === 'rounded' || blurBackend === 'square')
             this.menu.box.add_style_class_name('cc-blur-active');
+
+        // Foreground, borders and the fallback cards follow the brightness of
+        // what is behind the menu; `cc-theme-dark` matches the original look and
+        // is replaced by the first sample (see _refreshAdaptiveTheme()).
+        this._themeClass = null;
+        this._themeSampleToken = 0;
+        this._themeSampling = false;
+        this._themeRetryId = 0;
+        this._themeLoopId = 0;
+        this._lastLuminance = null;
+        // Start from the light variant (white surfaces, black glyphs), which is
+        // also the one dark mode is pinned to, so the first frame is already
+        // legible; the continuous backdrop read refines it at once.
+        this._applyAdaptiveTheme('light');
 
         // The glass behind the bubbles, created when the menu is first opened.
         this._menuGlass = glassAvailable
@@ -1743,6 +1784,10 @@ export class ControlCenterPanel extends PanelMenu.Button {
         this.menu.addMenuItem(this._section);
         this._section.box.add_child(this._buildContent());
         this._section.box.add_child(this._buildGallery());
+        // The controls above are built before they hang under the menu root, so
+        // their file glyphs are still in their default tone; apply the root's
+        // class now that the tree exists.
+        refreshIconTone(this.menu.box);
         offerToBlurMyShell(collectBubbles(this.menu.box));
 
         this._setupGlassDetection();
@@ -1766,11 +1811,18 @@ export class ControlCenterPanel extends PanelMenu.Button {
         this.menu.connectObject('open-state-changed', (_menu, isOpen) => {
             // The stage-level drag listeners must not outlive the popup.
             if (!isOpen) {
+                this._cancelAdaptiveTheme();
                 this._closeBuiltInSizePicker();
                 this._endDrag();
                 this._freezeBubbles();
                 return;
             }
+
+            // The material may come from the glass, from Blur my Shell or from
+            // Liquid Glass; the text, icons and cards follow the screen behind
+            // the menu whichever of them draws it, and keep following it while
+            // the menu stays open.
+            this._startAdaptiveThemeLoop();
 
             // The glass sheet must already be drawn before the tiles animate, so the
             // opening reads as one in-place reveal rather than tiles appearing onto an
@@ -1778,6 +1830,10 @@ export class ControlCenterPanel extends PanelMenu.Button {
             // eagerly in _init() and stays hidden until the popup is mapped; this
             // call makes sure it is active and refreshed before the animation.
             this._ensureGlassReady();
+            // Pick up third-party toggles that loaded since the last open
+            // before the bubbles are offered, so the modules already in the
+            // grid are part of this open's Blur my Shell scan.
+            this._reconcileAdoptedToggles();
             const followBms = glassSetting('follow-bms', false);
             for (const actor of this._bubbleTargets()) {
                 if (followBms) {
@@ -1796,7 +1852,6 @@ export class ControlCenterPanel extends PanelMenu.Button {
             // adapter since the last open, and the call is a cheap round trip.
             this._initBluetooth();
 
-            this._reconcileAdoptedToggles();
             if (this._gallery.visible)
                 this._refreshGallery();
         }, this);
@@ -3004,6 +3059,11 @@ export class ControlCenterPanel extends PanelMenu.Button {
 
         item.connectObject('destroy', () => this._onAdoptedItemDestroyed(identifier), this);
 
+        // Blur my Shell paints the material of an adopted module once the tile
+        // is opted in, exactly as it does for the built-in ones. Offering it at
+        // adoption time means the class is there before the menu is scanned.
+        offerToBlurMyShell([item]);
+
         try {
             this._relayoutCustomGrid();
             // A control added from the gallery while the panel is already in
@@ -3538,6 +3598,148 @@ export class ControlCenterPanel extends PanelMenu.Button {
             this.menu.box.remove_style_class_name('cc-glass-host');
     }
 
+    /* --------------------------------------------------------- adaptive theme */
+
+    /**
+     * Reads the brightness of the screen behind the open menu and gives the
+     * root container `cc-theme-light` or `cc-theme-dark`. The text, the
+     * symbolic icons, the borders and the fallback cards follow that class, so
+     * the menu stays legible over a bright or a dark backdrop, with the native
+     * glass, with Blur my Shell, with Liquid Glass, or with none of them.
+     *
+     * The reading is asynchronous and the menu may close (or a new open may
+     * start) before it answers; `_themeSampleToken` marks the sample that is
+     * still wanted.
+     */
+    async _refreshAdaptiveTheme() {
+        if (this._destroyed || !this.menu?.isOpen || this._themeSampling)
+            return;
+
+        const token = ++this._themeSampleToken;
+        if (this._themeRetryId) {
+            GLib.source_remove(this._themeRetryId);
+            this._themeRetryId = 0;
+        }
+
+        let luminance = null;
+        this._themeSampling = true;
+        try {
+            // `screenRect()` needs the glass renderer; a Shell without it still
+            // gets a rect from the actor's own transforms.
+            let rect;
+            if (glassAvailable) {
+                rect = screenRect(this.menu.box);
+            } else {
+                const [x, y] = this.menu.box.get_transformed_position();
+                rect = [x, y, this.menu.box.width, this.menu.box.height];
+            }
+            luminance = await sampleScreenLuminance(rect);
+        } catch (e) {
+            console.warn(`${LOG_PREFIX} could not read the backdrop brightness: ${e.message}`);
+        } finally {
+            this._themeSampling = false;
+        }
+
+        // A newer open started, the menu closed, or the extension is going away.
+        if (token !== this._themeSampleToken || this._destroyed || !this.menu?.isOpen)
+            return;
+
+        if (luminance === null || luminance === undefined) {
+            // The first frame of the opening animation is not always there to be
+            // captured yet; one late retry covers it.
+            if (!this._themeRetryId) {
+                this._themeRetryId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 250, () => {
+                    this._themeRetryId = 0;
+                    this._refreshAdaptiveTheme().catch(() => {});
+                    return GLib.SOURCE_REMOVE;
+                });
+            }
+            return;
+        }
+
+        this._lastLuminance = luminance;
+        this._applyAdaptiveTheme(this._themeForLuminance(luminance));
+    }
+
+    /**
+     * The variant the menu should use for a backdrop reading. Dark mode pins
+     * the light one: a white surface with black glyphs, the way macOS keeps its
+     * own Control Center legible over the dark wallpaper. In light mode the
+     * foreground follows whatever is behind the menu, and a variant only gives
+     * way once the other one wins by ADAPTIVE_HYSTERESIS.
+     *
+     * @param {number|null} luminance 0 (black) to 1 (white)
+     * @returns {'light'|'dark'}
+     */
+    _themeForLuminance(luminance) {
+        if (this._appearance?.isDark)
+            return 'light';
+
+        if (luminance === null || luminance === undefined)
+            return this._themeClass ?? 'light';
+
+        const threshold = this._themeClass === 'light'
+            ? ADAPTIVE_THRESHOLD - ADAPTIVE_HYSTERESIS
+            : ADAPTIVE_THRESHOLD + ADAPTIVE_HYSTERESIS;
+        return luminance > threshold ? 'light' : 'dark';
+    }
+
+    /**
+     * Reads the backdrop over and over while the menu is open. A sample is
+     * skipped while an earlier one is still in flight, so a slow frame never
+     * piles up reads.
+     */
+    _startAdaptiveThemeLoop() {
+        if (this._themeLoopId)
+            return;
+
+        this._themeLoopId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, ADAPTIVE_SAMPLE_MS, () => {
+            this._refreshAdaptiveTheme().catch(() => {});
+            return GLib.SOURCE_CONTINUE;
+        });
+        this._refreshAdaptiveTheme().catch(() => {});
+    }
+
+    _stopAdaptiveThemeLoop() {
+        if (!this._themeLoopId)
+            return;
+        GLib.source_remove(this._themeLoopId);
+        this._themeLoopId = 0;
+    }
+
+    /** @param {'light'|'dark'} theme */
+    _applyAdaptiveTheme(theme) {
+        if (!this.menu?.box)
+            return;
+
+        const changed = this._themeClass !== theme;
+        if (changed) {
+            const light = 'cc-theme-light';
+            const dark = 'cc-theme-dark';
+            this.menu.box.remove_style_class_name(theme === 'light' ? dark : light);
+            this.menu.box.add_style_class_name(theme === 'light' ? light : dark);
+            this._themeClass = theme;
+        }
+
+        // Our own glyphs are explicit-colour files: those with a dark twin take
+        // it on a light menu (symbolic icons already follow the CSS colour).
+        // The loop runs every ADAPTIVE_SAMPLE_MS, so this only walks the tree
+        // when the variant actually changed; the controls built after this call
+        // get their twin from the explicit refreshIconTone() in _init().
+        if (changed)
+            refreshIconTone(this.menu.box);
+    }
+
+    /** Forgets any sample in flight, so a late answer cannot restyle a closed menu. */
+    _cancelAdaptiveTheme() {
+        this._themeSampleToken++;
+        if (this._themeRetryId) {
+            GLib.source_remove(this._themeRetryId);
+            this._themeRetryId = 0;
+        }
+        this._stopAdaptiveThemeLoop();
+    }
+
     /* -------------------------------------------------------------- wifi */
 
     async _initWifi() {
@@ -4030,12 +4232,16 @@ export class ControlCenterPanel extends PanelMenu.Button {
         this._notificationsSettings = new Gio.Settings({schema_id: NOTIFICATIONS_SCHEMA});
         this._notificationsSettings.bind('show-banners', this._focusPill, 'checked',
             Gio.SettingsBindFlags.DEFAULT | Gio.SettingsBindFlags.INVERT_BOOLEAN);
+        // The moon carries the state: blue while Focus is on, the menu
+        // foreground's white (or dark twin) while it is off.
         this._focusPill.connectObject('notify::checked',
             () => this._syncFocusPill(), this);
         this._syncFocusPill();
     }
 
     _syncFocusPill() {
+        if (!this._focusPill)
+            return;
         setIcon(this._focusPill.icon,
             this._focusPill.checked ? 'ext:moon-blue' : 'ext:moon');
     }
@@ -4056,6 +4262,10 @@ export class ControlCenterPanel extends PanelMenu.Button {
         this._darkModeButton.checked = dark;
         setIcon(this._darkModeButton.icon,
             dark ? 'ext:dark-mode-black' : 'ext:dark-mode');
+        // The wallpaper changes with the appearance, so the menu's foreground
+        // and every glyph switch with the button, not after the next sample:
+        // dark mode turns the menu white with black glyphs at once.
+        this._applyAdaptiveTheme(this._themeForLuminance(this._lastLuminance));
     }
 
     /* --------------------------------------------------------------- volume */
@@ -4628,6 +4838,8 @@ export class ControlCenterPanel extends PanelMenu.Button {
     /* ------------------------------------------------------------ teardown */
 
     destroy() {
+        this._destroyed = true;
+        this._cancelAdaptiveTheme();
         this._menuGlass?.destroy();
         this._menuGlass = null;
 
@@ -5197,7 +5409,10 @@ class CCStatusIndicator extends PanelMenu.Button {
         setPanelIcon(this._icon, this._glyphName, darkText);
     }
 
-    /** Follow BMS's popup palette, or GNOME's appearance when BMS is disabled. */
+    /**
+     * Follows BMS's popup palette when it paints the sheet, and the brightness
+     * behind it otherwise (the appearance is the answer until the first sample).
+     */
     _watchStatusTheme() {
         const source = Gio.SettingsSchemaSource.get_default();
         const interfaceSchema = source?.lookup(INTERFACE_SCHEMA, true);
@@ -5304,8 +5519,8 @@ class CCStatusIndicator extends PanelMenu.Button {
         if (active) {
             detachBlur(this.menu.box);
             this.menu.box.add_style_class_name('cc-status-glass-active');
-            // Glass controls only the material. Foreground and tint follow the
-            // Shell theme, not the brightness of the wallpaper underneath.
+            // Glass controls only the material: the foreground keeps following
+            // the brightness behind the sheet, like the main menu does.
             this._syncStatusTheme();
             if (this._statusBackdropActive)
                 this._sampleStatusBackdrop();
@@ -6880,12 +7095,6 @@ const POWER_PROFILE_LABELS = {
     'performance': 'Performance',
 };
 
-const POWER_PROFILE_ICONS = {
-    'power-saver': 'power-profile-power-saver-symbolic',
-    'balanced': 'power-profile-balanced-symbolic',
-    'performance': 'power-profile-performance-symbolic',
-};
-
 /**
  * UPower on the system bus, shown as a battery glyph. The display device is the
  * one the panel cares about, and UPower is asked for it by name because its
@@ -7165,7 +7374,7 @@ export class BatteryStatusIndicator extends CCStatusIndicator {
                 continue;
 
             const isActive = name === active;
-            const button = this._createPowerProfileRow(name,
+            const button = this._createPowerProfileRow(
                 this._gettext(POWER_PROFILE_LABELS[name] ?? name), isActive);
             button.connectObject('clicked', () => {
                 // A selected mode is a choice, not a toggle that can be left
@@ -7183,7 +7392,7 @@ export class BatteryStatusIndicator extends CCStatusIndicator {
         this._segment.visible = available;
     }
 
-    _createPowerProfileRow(name, label, active) {
+    _createPowerProfileRow(label, active) {
         const button = new St.Button({
             style_class: 'cc-power-mode-row',
             can_focus: true,
@@ -7199,13 +7408,6 @@ export class BatteryStatusIndicator extends CCStatusIndicator {
             orientation: Clutter.Orientation.HORIZONTAL,
             x_expand: true,
         });
-        const badge = new St.Bin({
-            style_class: 'cc-power-mode-icon-badge',
-            child: new St.Icon({
-                icon_name: POWER_PROFILE_ICONS[name] ?? 'battery-symbolic',
-                style_class: 'cc-power-mode-icon',
-            }),
-        });
         const title = new St.Label({
             text: label,
             style_class: 'cc-power-mode-label',
@@ -7220,7 +7422,6 @@ export class BatteryStatusIndicator extends CCStatusIndicator {
         button.connectObject('notify::checked', () => {
             check.visible = button.checked;
         }, this);
-        content.add_child(badge);
         content.add_child(title);
         content.add_child(check);
         button.set_child(content);

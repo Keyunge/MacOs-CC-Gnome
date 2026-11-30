@@ -139,13 +139,14 @@
 /* --------------------------------------------------------------------------
  * The sheet
  *
- * The Liquid Glass extension clears this background with `!important`, so the
- * tint below is only what a machine without that extension sees: a light smoke
- * that keeps the panel readable without pretending to be glass.
+ * No fill of its own: the material comes from the glass renderer, from Blur my
+ * Shell or from Liquid Glass (the menu carries `quick-settings` and
+ * `popup-menu-content` so they find it), and the fallback lives in the cards.
+ * Anything opaque here would sit in front of their shaders.
  * -------------------------------------------------------------------------- */
 
 .popup-menu-content.cc-menu {
-    background-color: rgba(22, 22, 26, 0.38);
+    background-color: transparent;
     background-image: none;
     border: none;
     box-shadow: none;
@@ -172,12 +173,15 @@
     -arrow-shadow: none;
 }
 
+/* `!important`: Blur my Shell treats a `quick-settings` surface as its own and
+ * paints it with its popup palette. This menu draws its material per bubble,
+ * so the shader behind it must stay the only thing the sheet contributes. */
 .popup-menu-content.cc-menu.cc-bubbles,
 .popup-menu-content.cc-menu.cc-bubbles.cc-glass-host {
-    background-color: transparent;
-    background-image: none;
-    border: none;
-    box-shadow: none;
+    background-color: transparent !important;
+    background-image: none !important;
+    border: none !important;
+    box-shadow: none !important;
 }
 
 /* A bubble without a glass sheet: smoked glass, lit from above, with a bright
@@ -219,10 +223,206 @@
 
 /* Liquid Glass is hosting this menu: leave nothing but the glass itself. */
 .cc-menu.cc-glass-host {
-    background-color: transparent;
-    background-image: none;
-    border: none;
-    box-shadow: none;
+    background-color: transparent !important;
+    background-image: none !important;
+    border: none !important;
+    box-shadow: none !important;
+}
+
+/* --------------------------------------------------------------------------
+ * Adaptive foreground
+ *
+ * The Control Center root carries `cc-theme-light` or `cc-theme-dark`, chosen
+ * on every open from the brightness of the screen behind the menu
+ * (controlCenterPanel.js, sampleScreenLuminance()). Text, symbolic icons,
+ * borders and the fallback cards follow it, so the surface stays legible with
+ * the native glass, with Blur my Shell, with Liquid Glass, or with none.
+ *
+ * These rules are less specific than the glass ones (`.cc-bubbles.cc-glass-active
+ * …`) and than Blur my Shell's `!important` fills, so they only ever supply the
+ * fallback, never the material of a real glass surface.
+ * -------------------------------------------------------------------------- */
+
+.cc-theme-light {
+    color: #1d1d1f;
+}
+
+.cc-theme-dark {
+    color: #f5f5f7;
+}
+
+/* Catch any module label or symbolic glyph whose control-specific class does
+ * not have its own tone rule yet. The three menu-bar status sheets do not use
+ * these root classes, so their foreground remains untouched. */
+.cc-menu.cc-theme-light StLabel,
+.cc-menu.cc-theme-light StIcon {
+    color: #1d1d1f;
+}
+
+.cc-menu.cc-theme-dark StLabel,
+.cc-menu.cc-theme-dark StIcon {
+    color: #f5f5f7;
+}
+
+/* Cards, when nothing else draws their material. */
+.cc-theme-light .cc-pill,
+.cc-theme-light .cc-icon-button,
+.cc-theme-light .cc-bottom-button,
+.cc-theme-light .cc-gallery-row,
+.cc-theme-light .cc-segment-button,
+.cc-theme-light .cc-battery-hero,
+.cc-theme-light .cc-card,
+.cc-theme-light .cc-media-card,
+.cc-theme-light.cc-menu .cc-custom-grid .quick-toggle {
+    background-color: rgba(255, 255, 255, 0.72);
+    background-gradient-direction: none;
+    border: 1px solid rgba(0, 0, 0, 0.15);
+    color: #1d1d1f;
+}
+
+.cc-theme-dark .cc-pill,
+.cc-theme-dark .cc-icon-button,
+.cc-theme-dark .cc-bottom-button,
+.cc-theme-dark .cc-gallery-row,
+.cc-theme-dark .cc-segment-button,
+.cc-theme-dark .cc-battery-hero,
+.cc-theme-dark .cc-card,
+.cc-theme-dark .cc-media-card,
+.cc-theme-dark.cc-menu .cc-custom-grid .quick-toggle {
+    background-color: rgba(30, 30, 30, 0.45);
+    background-gradient-direction: none;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    color: #f5f5f7;
+}
+
+/* Dark mode pins this light variant (controlCenterPanel.js,
+ * _themeForLuminance()), so the glass tint layer keeps the white surface too
+ * instead of letting the dark sheet show through: that is what makes dark mode
+ * read as a white Control Center with black glyphs. The accent states below it
+ * (done, recording, checked) are more specific and keep their own fill. */
+.cc-theme-light.cc-menu.cc-glass-host .cc-tile-tint {
+    background-color: rgba(255, 255, 255, 0.80);
+    background-gradient-direction: none;
+    border-color: rgba(0, 0, 0, 0.08);
+}
+
+/* Primary text. */
+.cc-theme-light .cc-pill-title,
+.cc-theme-light .cc-media-title,
+.cc-theme-light .cc-gallery-title,
+.cc-theme-light .cc-gallery-back,
+.cc-theme-light .cc-gallery-row,
+.cc-theme-light .cc-gallery-row-title,
+.cc-theme-light .cc-gallery-row-trailing,
+.cc-theme-light .cc-slider-title,
+.cc-theme-light .cc-battery-hero-name,
+.cc-theme-light .cc-battery-hero-percent,
+.cc-theme-light .cc-power-mode-label,
+.cc-theme-light .cc-edit-controls-label {
+    color: #1d1d1f;
+}
+
+.cc-theme-dark .cc-pill-title,
+.cc-theme-dark .cc-media-title,
+.cc-theme-dark .cc-gallery-title,
+.cc-theme-dark .cc-gallery-back,
+.cc-theme-dark .cc-gallery-row,
+.cc-theme-dark .cc-gallery-row-title,
+.cc-theme-dark .cc-gallery-row-trailing,
+.cc-theme-dark .cc-slider-title,
+.cc-theme-dark .cc-battery-hero-name,
+.cc-theme-dark .cc-battery-hero-percent,
+.cc-theme-dark .cc-power-mode-label,
+.cc-theme-dark .cc-edit-controls-label {
+    color: #f5f5f7;
+}
+
+/* Secondary text. */
+.cc-theme-light .cc-pill-subtitle,
+.cc-theme-light .cc-pill-chip-label,
+.cc-theme-light .cc-media-artist,
+.cc-theme-light .cc-gallery-hint,
+.cc-theme-light .cc-gallery-section,
+.cc-theme-light .cc-gallery-empty,
+.cc-theme-light .cc-gallery-row-subtitle,
+.cc-theme-light .cc-gallery-row-unavailable,
+.cc-theme-light .cc-battery-hero-state,
+.cc-theme-light .cc-status-section,
+.cc-theme-light .cc-status-hint {
+    color: rgba(29, 29, 31, 0.62);
+}
+
+.cc-theme-dark .cc-pill-subtitle,
+.cc-theme-dark .cc-pill-chip-label,
+.cc-theme-dark .cc-media-artist,
+.cc-theme-dark .cc-gallery-hint,
+.cc-theme-dark .cc-gallery-section,
+.cc-theme-dark .cc-gallery-empty,
+.cc-theme-dark .cc-gallery-row-subtitle,
+.cc-theme-dark .cc-gallery-row-unavailable,
+.cc-theme-dark .cc-battery-hero-state,
+.cc-theme-dark .cc-status-section,
+.cc-theme-dark .cc-status-hint {
+    color: rgba(245, 245, 247, 0.64);
+}
+
+/* Keep secondary copy quieter than the foreground catch-all above. */
+.cc-menu.cc-theme-light .cc-pill-subtitle,
+.cc-menu.cc-theme-light .cc-pill-chip-label,
+.cc-menu.cc-theme-light .cc-media-artist,
+.cc-menu.cc-theme-light .cc-gallery-hint,
+.cc-menu.cc-theme-light .cc-gallery-section,
+.cc-menu.cc-theme-light .cc-gallery-empty,
+.cc-menu.cc-theme-light .cc-gallery-row-subtitle,
+.cc-menu.cc-theme-light .cc-gallery-row-unavailable,
+.cc-menu.cc-theme-light .cc-battery-hero-state,
+.cc-menu.cc-theme-light .cc-status-section,
+.cc-menu.cc-theme-light .cc-status-hint,
+.cc-menu.cc-theme-light .cc-custom-grid .quick-toggle .quick-toggle-subtitle {
+    color: rgba(29, 29, 31, 0.62);
+}
+
+.cc-menu.cc-theme-dark .cc-pill-subtitle,
+.cc-menu.cc-theme-dark .cc-pill-chip-label,
+.cc-menu.cc-theme-dark .cc-media-artist,
+.cc-menu.cc-theme-dark .cc-gallery-hint,
+.cc-menu.cc-theme-dark .cc-gallery-section,
+.cc-menu.cc-theme-dark .cc-gallery-empty,
+.cc-menu.cc-theme-dark .cc-gallery-row-subtitle,
+.cc-menu.cc-theme-dark .cc-gallery-row-unavailable,
+.cc-menu.cc-theme-dark .cc-battery-hero-state,
+.cc-menu.cc-theme-dark .cc-status-section,
+.cc-menu.cc-theme-dark .cc-status-hint,
+.cc-menu.cc-theme-dark .cc-custom-grid .quick-toggle .quick-toggle-subtitle {
+    color: rgba(245, 245, 247, 0.64);
+}
+
+/* Symbolic icons inherit the foreground; the accent colours above (blue Wi-Fi,
+ * red recording, white checks) keep their own rules and are more specific. */
+.cc-theme-light .cc-icon-button-icon,
+.cc-theme-light .cc-pill-icon,
+.cc-theme-light .cc-gallery-row-icon,
+.cc-theme-light .cc-media-art,
+.cc-theme-light .cc-media-empty,
+.cc-theme-light .cc-slider-icon,
+.cc-theme-light .cc-slider-action,
+.cc-theme-light .cc-edit-controls-icon,
+.cc-theme-light .cc-battery-hero-icon,
+.cc-theme-light .cc-gallery-row-check {
+    color: rgba(29, 29, 31, 0.88);
+}
+
+.cc-theme-dark .cc-icon-button-icon,
+.cc-theme-dark .cc-pill-icon,
+.cc-theme-dark .cc-gallery-row-icon,
+.cc-theme-dark .cc-media-art,
+.cc-theme-dark .cc-media-empty,
+.cc-theme-dark .cc-slider-icon,
+.cc-theme-dark .cc-slider-action,
+.cc-theme-dark .cc-edit-controls-icon,
+.cc-theme-dark .cc-battery-hero-icon,
+.cc-theme-dark .cc-gallery-row-check {
+    color: rgba(245, 245, 247, 0.90);
 }
 
 /* With the sheet behind it the panel is one continuous material, and the icon
@@ -425,16 +625,6 @@
     background-gradient-end: rgba(255, 255, 255, 0.12);
 }
 
-.cc-menu.cc-glass-host .cc-focus-pill:checked .cc-tile-tint {
-    background-color: #ffffff;
-    background-gradient-direction: none;
-}
-
-.cc-menu.cc-glass-host .cc-icon-button:checked .cc-tile-tint {
-    background-color: #ffffff;
-    background-gradient-direction: none;
-}
-
 .cc-menu.cc-glass-host .cc-bottom-done .cc-tile-tint,
 .cc-menu.cc-glass-host .cc-gallery-done .cc-tile-tint {
     background-color: rgba(10, 132, 255, 0.85);
@@ -450,7 +640,7 @@
 }
 
 .cc-menu.cc-glass-host .cc-gallery-row:checked .cc-tile-tint {
-    background-color: rgba(10, 132, 255, 0.45);
+    background-color: rgba(255, 255, 255, 0.20);
     background-gradient-direction: none;
 }
 
@@ -594,11 +784,9 @@
     color: #0a84ff;
 }
 
-/* Focus uses the same clear blue active state as the other enabled controls. */
-.cc-focus-pill:checked .cc-pill-icon-circle {
-    background-color: #ffffff;
-    color: #0a84ff;
-}
+/* Focus keeps the moon disc every other pill has. The moon is the state: blue
+ * while Focus is on, the menu foreground's white (or its dark twin on a light
+ * menu) while it is off, so the label stays in the normal foreground. */
 
 .cc-focus-pill.cc-size-small,
 .cc-focus-pill.cc-size-medium,
@@ -613,11 +801,6 @@
 .cc-focus-pill.cc-size-large .cc-pill-content {
     spacing: 10px;
     padding: 8px 10px;
-}
-
-.cc-focus-pill.cc-size-small .cc-pill-icon-circle {
-    width: 36px;
-    height: 36px;
 }
 
 .cc-focus-pill.cc-size-small .cc-pill-title {
@@ -1352,7 +1535,7 @@
 }
 
 .cc-gallery-row:checked {
-    background-color: rgba(10, 132, 255, 0.30);
+    background-color: rgba(255, 255, 255, 0.12);
 }
 
 .cc-gallery-row-unavailable {
@@ -1522,8 +1705,7 @@
 }
 
 .cc-segment-button:checked {
-    background-color: rgba(10, 132, 255, 0.85);
-    color: #ffffff;
+    background-color: rgba(255, 255, 255, 0.16);
 }
 
 .cc-segment-content {
@@ -1536,10 +1718,10 @@
     font-weight: 600;
 }
 
-/* The active mode keeps its accent through the tint layer, like every other
- * "on" state on the sheet. */
+/* The active mode keeps its neutral fill through the tint layer, like every
+ * other "on" state on the sheet: the accent is on the icon, not the tile. */
 .cc-menu.cc-glass-host .cc-segment-button:checked .cc-tile-tint {
-    background-color: rgba(10, 132, 255, 0.85);
+    background-color: rgba(255, 255, 255, 0.20);
     background-gradient-direction: none;
 }
 
@@ -1573,9 +1755,20 @@
     background-gradient-end: rgba(255, 255, 255, 0.15);
 }
 
-.cc-bubbles.cc-blur-active .cc-icon-button:checked,
-.cc-bubbles.cc-blur-active .cc-segment-button:checked,
-.cc-bubbles.cc-blur-active .cc-gallery-row:checked,
+.cc-bubbles.cc-blur-active .cc-icon-button:checked {
+    background-color: rgba(255, 255, 255, 0.94);
+    color: #0a84ff;
+}
+
+/* A switched-on function shows the accent on its icon, not on its label. */
+.cc-bubbles.cc-blur-active .cc-gallery-row:checked {
+    background-color: transparent;
+}
+
+.cc-bubbles.cc-blur-active .cc-segment-button:checked {
+    background-color: rgba(255, 255, 255, 0.16);
+}
+
 .cc-bubbles.cc-blur-active .cc-bottom-done {
     background-color: rgba(10, 132, 255, 0.85);
     background-gradient-direction: none;
@@ -1675,8 +1868,8 @@
     min-height: 40px;
 }
 
-/* Wi-Fi, Bluetooth and battery use a translucent sheet tinted by the active
- * GNOME Shell light/dark appearance. */
+/* Wi-Fi, Bluetooth and battery keep their own palette rules, separate from
+ * the backdrop-adaptive foreground used by the main Control Center. */
 .popup-menu-content.cc-menu.cc-glyph-menu.cc-status-blur-sheet {
     width: 308px;
     padding: 10px;
@@ -1952,6 +2145,15 @@
     text-shadow: none;
 }
 
+/* The captions above are two classes more specific than the sheet's own
+ * dark palette, so the dark sheet restates them: without this the headings
+ * stay near-black on the dark glass. */
+.cc-glyph-menu.cc-status-blur-sheet.cc-status-theme-dark .cc-status-section,
+.cc-glyph-menu.cc-status-blur-sheet.cc-status-theme-dark .cc-status-hint {
+    color: rgba(255, 255, 255, 0.82);
+    text-shadow: none;
+}
+
 .cc-status-blur-sheet .cc-segment-label {
     color: inherit;
 }
@@ -2016,32 +2218,12 @@
 }
 
 .cc-power-mode-row:checked {
-    background-color: rgba(10, 132, 255, 0.13);
+    background-color: rgba(25, 25, 28, 0.07);
 }
 
 .cc-power-mode-content {
     spacing: 12px;
     padding: 4px 10px;
-}
-
-.cc-power-mode-icon-badge {
-    width: 36px;
-    height: 36px;
-    border-radius: 999px;
-    background-color: rgba(40, 70, 95, 0.10);
-}
-
-.cc-power-mode-icon {
-    icon-size: 19px;
-    color: rgba(25, 25, 28, 0.92);
-}
-
-.cc-power-mode-row:checked .cc-power-mode-icon-badge {
-    background-color: #0a84ff;
-}
-
-.cc-power-mode-row:checked .cc-power-mode-icon {
-    color: #ffffff;
 }
 
 .cc-power-mode-label {
@@ -2072,28 +2254,15 @@
     background-color: rgba(255, 255, 255, 0.18);
 }
 
-.cc-status-theme-dark .cc-power-mode-icon-badge {
-    background-color: rgba(255, 255, 255, 0.13);
-}
-
-.cc-status-theme-dark .cc-power-mode-icon {
-    color: rgba(255, 255, 255, 0.92);
-}
-
 .cc-status-theme-dark .cc-power-mode-row:hover,
 .cc-status-theme-dark .cc-power-mode-row:focus {
     background-color: rgba(255, 255, 255, 0.10);
 }
 
 .cc-status-theme-dark .cc-power-mode-row:checked {
-    background-color: rgba(10, 132, 255, 0.30);
+    background-color: rgba(255, 255, 255, 0.12);
 }
 
-.cc-status-theme-dark .cc-power-mode-row:checked .cc-power-mode-icon-badge {
-    background-color: #0a84ff;
-}
-
-.cc-status-theme-dark .cc-power-mode-row:checked .cc-power-mode-icon,
 .cc-status-theme-dark .cc-power-mode-check {
     color: #ffffff;
 }
@@ -2558,9 +2727,19 @@
     background-color: rgba(255, 255, 255, 0.16);
 }
 
-.cc-bubbles.cc-glass-active .cc-icon-button:checked,
-.cc-bubbles.cc-glass-active .cc-segment-button:checked,
-.cc-bubbles.cc-glass-active .cc-gallery-row:checked,
+.cc-bubbles.cc-glass-active .cc-icon-button:checked {
+    background-color: rgba(255, 255, 255, 0.94);
+    color: #0a84ff;
+}
+
+.cc-bubbles.cc-glass-active .cc-gallery-row:checked {
+    background-color: transparent;
+}
+
+.cc-bubbles.cc-glass-active .cc-segment-button:checked {
+    background-color: rgba(255, 255, 255, 0.18);
+}
+
 .cc-bubbles.cc-glass-active .cc-bottom-done {
     background-color: rgba(255, 255, 255, 0.94);
     color: #0a84ff;
@@ -2605,14 +2784,10 @@
     background-color: rgba(52, 52, 56, 0.55) !important;
 }
 
-.cc-bubbles.cc-glass-active .cc-pill.bms-popup-blurred:checked,
-.cc-bubbles.cc-glass-active .quick-toggle.bms-popup-blurred:checked {
-    background-color: rgba(72, 72, 78, 0.6) !important;
+.cc-bubbles.cc-glass-active .cc-segment-button.bms-popup-blurred:checked {
+    background-color: rgba(255, 255, 255, 0.18) !important;
 }
 
-.cc-bubbles.cc-glass-active .cc-icon-button.bms-popup-blurred:checked,
-.cc-bubbles.cc-glass-active .cc-segment-button.bms-popup-blurred:checked,
-.cc-bubbles.cc-glass-active .cc-gallery-row.bms-popup-blurred:checked,
 .cc-bubbles.cc-glass-active .cc-bottom-done.bms-popup-blurred {
     background-color: rgba(255, 255, 255, 0.94) !important;
 }
@@ -2627,19 +2802,41 @@
 .bms-popup-background-dark .cc-spot-column.cc-glass-active .cc-spot-circle.bms-popup-blurred:focus,
 .bms-popup-surface-dark .cc-spot-column.cc-glass-active .cc-spot-circle.bms-popup-blurred:hover,
 .bms-popup-surface-dark .cc-spot-column.cc-glass-active .cc-spot-circle.bms-popup-blurred:focus {
-    background-color: rgba(52, 52, 56, 0.55) !important;
+    background-color: rgba(52, 52, 56, 0.30) !important;
 }
 
 .bms-popup-background-light .cc-spot-column.cc-glass-active .cc-spot-circle.bms-popup-blurred:hover,
 .bms-popup-background-light .cc-spot-column.cc-glass-active .cc-spot-circle.bms-popup-blurred:focus,
 .bms-popup-surface-light .cc-spot-column.cc-glass-active .cc-spot-circle.bms-popup-blurred:hover,
 .bms-popup-surface-light .cc-spot-column.cc-glass-active .cc-spot-circle.bms-popup-blurred:focus {
-    background-color: rgba(255, 255, 255, 0.82) !important;
+    background-color: rgba(255, 255, 255, 0.26) !important;
 }
 
 .cc-spot-column.cc-glass-active .cc-spot-circle.bms-popup-blurred:hover,
 .cc-spot-column.cc-glass-active .cc-spot-circle.bms-popup-blurred:focus {
     background-color: rgba(255, 255, 255, 0.22) !important;
+}
+
+/*
+ * Under Blur my Shell the blur is the material, and it is painted by an actor
+ * BMS inserts just below the overlay: anything the surface fills on top of that
+ * actor dims or hides the blur. BMS itself puts 65% white there (its
+ * `.bms-popup-blur-target` rule), which is the veil Spotlight showed, so the
+ * fill is cleared and only the glass edge is kept. #adapt() still chooses the
+ * colour of the text from the backdrop.
+ */
+
+.cc-spot-column.cc-glass-active .cc-spot-panel.bms-popup-blurred,
+.cc-spot-column.cc-glass-active .cc-spot-circle.bms-popup-blurred {
+    background-color: transparent !important;
+    background-gradient-direction: none !important;
+    border: 1px solid rgba(255, 255, 255, 0.26) !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.cc-spot-column.cc-glass-active .cc-spot-panel.cc-spot-dim.bms-popup-blurred,
+.cc-spot-column.cc-glass-active .cc-spot-circle.cc-spot-dim.bms-popup-blurred {
+    border: 1px solid rgba(255, 255, 255, 0.16) !important;
 }
 
 /* Spotlight */
@@ -2658,6 +2855,10 @@
 
 .cc-spot-column.cc-glass-active .cc-spot-body {
     border-top-color: rgba(60, 62, 70, 0.14);
+    /* A light scrim keeps the results legible over the blur without hiding
+     * it; the text itself is chosen from the backdrop (see #adapt()). */
+    background-color: rgba(255, 255, 255, 0.12);
+    border-radius: 0 0 28px 28px;
 }
 
 /* --------------------------------------------------------------------------
@@ -2704,6 +2905,7 @@
 
 .cc-spot-panel.cc-spot-light .cc-spot-body {
     border-top-color: rgba(255, 255, 255, 0.18);
+    background-color: rgba(0, 0, 0, 0.24);
 }
 
 .cc-spot-panel.cc-spot-light .cc-spot-chip {
@@ -2860,4 +3062,135 @@
     background-gradient-end: rgba(0, 0, 0, 0);
     border-color: transparent !important;
     box-shadow: none !important;
+}
+
+/* --------------------------------------------------------------------------
+ * Adopted Quick Settings and third-party Quick Toggles
+ *
+ * Their glyphs and labels come from the Shell and from other extensions, so
+ * they carry none of our icon names and cannot be paired here. Symbolic ones
+ * follow the menu foreground instead, and the active state below is the same
+ * blue as every other function of the Control Center.
+ * -------------------------------------------------------------------------- */
+
+/* Third-party toggles ship their glyph as a symbolic icon: rendering it as such
+ * makes it take the foreground below, so it follows the menu with no pair of
+ * files and no delay. */
+.cc-custom-grid .quick-toggle .quick-toggle-icon {
+    -st-icon-style: symbolic;
+}
+
+.cc-theme-light .cc-custom-grid .quick-toggle .quick-toggle-icon,
+.cc-theme-light .cc-custom-grid .quick-toggle StIcon {
+    color: rgba(29, 29, 31, 0.90);
+}
+
+.cc-theme-light .cc-custom-grid .quick-toggle .quick-toggle-title {
+    color: #1d1d1f;
+}
+
+.cc-theme-light .cc-custom-grid .quick-toggle .quick-toggle-subtitle {
+    color: rgba(29, 29, 31, 0.62);
+}
+
+.cc-theme-dark .cc-custom-grid .quick-toggle .quick-toggle-icon,
+.cc-theme-dark .cc-custom-grid .quick-toggle StIcon {
+    color: rgba(245, 245, 247, 0.92);
+}
+
+.cc-theme-dark .cc-custom-grid .quick-toggle .quick-toggle-title {
+    color: #f5f5f7;
+}
+
+.cc-theme-dark .cc-custom-grid .quick-toggle .quick-toggle-subtitle {
+    color: rgba(245, 245, 247, 0.64);
+}
+
+/* The submenu arrow of a Quick Menu Toggle is its own label, so it needs the
+ * same foreground pair as the icon and the text around it. */
+.cc-theme-light .cc-custom-grid .quick-toggle-has-menu .quick-toggle-menu-button {
+    color: rgba(29, 29, 31, 0.72);
+}
+
+.cc-theme-dark .cc-custom-grid .quick-toggle-has-menu .quick-toggle-menu-button {
+    color: rgba(245, 245, 247, 0.72);
+}
+
+/* --------------------------------------------------------------------------
+ * Active functions: a blue icon, not a blue fill
+ *
+ * macOS keeps the cell's material and colours the function itself: the icon
+ * circle turns white with a blue glyph, a list row shows a blue check, and no
+ * blue tile is painted behind the control. One rule set for every material
+ * (native glass, Blur my Shell, Liquid Glass, or the fallback cards).
+ * Recording keeps its red; Done buttons stay blue because they are actions,
+ * not switched-on functions.
+ * -------------------------------------------------------------------------- */
+
+/* No blue tile under any checked control, in any material. The neutral fill of
+ * the base rules (or Blur my Shell's own) is what stays. */
+.cc-menu.cc-bubbles .cc-pill:checked,
+.cc-menu.cc-bubbles .cc-pill.bms-popup-blurred:checked,
+.cc-menu.cc-bubbles .cc-icon-button:checked,
+.cc-menu.cc-bubbles .cc-icon-button.bms-popup-blurred:checked,
+.cc-menu.cc-bubbles .cc-segment-button:checked,
+.cc-menu.cc-bubbles .cc-segment-button.bms-popup-blurred:checked,
+.cc-menu.cc-bubbles .cc-gallery-row:checked,
+.cc-menu.cc-bubbles .cc-gallery-row.bms-popup-blurred:checked,
+.cc-menu.cc-bubbles .cc-custom-grid .quick-toggle:checked,
+.cc-menu.cc-bubbles .cc-custom-grid .quick-toggle-has-menu:checked,
+.cc-menu.cc-bubbles .cc-custom-grid .quick-toggle.bms-popup-blurred:checked,
+.cc-menu.cc-bubbles .cc-custom-grid .quick-toggle-has-menu.bms-popup-blurred:checked {
+    border-color: transparent !important;
+    box-shadow: none !important;
+}
+
+/* The accent is the glyph. A wide pill's glyph lives in its white circle
+ * (base rules), a Quick Toggle's in its own icon disc; the round button and
+ * the list row carry it directly. */
+.cc-menu.cc-bubbles .cc-icon-button:checked .cc-icon-button-icon,
+.cc-menu.cc-bubbles .cc-icon-button.bms-popup-blurred:checked .cc-icon-button-icon,
+.cc-menu.cc-bubbles .cc-gallery-row:checked .cc-gallery-row-icon,
+.cc-menu.cc-bubbles .cc-gallery-row.bms-popup-blurred:checked .cc-gallery-row-icon,
+.cc-menu.cc-bubbles .cc-gallery-row:checked .cc-gallery-row-check,
+.cc-menu.cc-bubbles .cc-gallery-row.bms-popup-blurred:checked .cc-gallery-row-check {
+    color: #0a84ff !important;
+}
+
+/* A checked Quick Toggle keeps its neutral tile and takes the accent on the
+ * icon disc, like every other function. */
+.cc-menu.cc-bubbles .cc-custom-grid .quick-toggle:checked .quick-toggle-icon,
+.cc-menu.cc-bubbles .cc-custom-grid .quick-toggle-has-menu:checked .quick-toggle-icon {
+    background-color: #ffffff !important;
+    color: #0a84ff !important;
+}
+
+/* The wide pill's accent circle: white disc, blue glyph. */
+.cc-menu.cc-bubbles .cc-pill:checked .cc-pill-icon-circle,
+.cc-menu.cc-bubbles .cc-pill.bms-popup-blurred:checked .cc-pill-icon-circle {
+    background-color: #ffffff !important;
+    color: #0a84ff !important;
+}
+
+/* Recording is the one function that is not blue. */
+.cc-menu.cc-bubbles .cc-record-button.cc-recording,
+.cc-menu.cc-bubbles .cc-record-button.cc-recording.bms-popup-blurred {
+    background-color: rgba(255, 69, 58, 0.92) !important;
+    border-color: rgba(255, 69, 58, 0.95) !important;
+    color: #ffffff !important;
+}
+
+/* --------------------------------------------------------------------------
+ * Liquid Glass paints the fill of our tiles on the tint layer, because it
+ * clears the background of every StButton. That layer stays neutral on a
+ * switched-on control: the accent is the glyph, not a blue tile.
+ * -------------------------------------------------------------------------- */
+
+/* An adopted toggle is a plain StButton with no tile layer of ours, so Liquid
+ * Glass clears any fill away. Its icon disc still carries the blue glyph; the
+ * white disc is what the accent needs to read against the glass. */
+.cc-menu.cc-glass-host .cc-custom-grid .quick-toggle:checked .quick-toggle-icon,
+.cc-menu.cc-glass-host .cc-custom-grid .quick-toggle-has-menu:checked .quick-toggle-icon {
+    background-color: #ffffff !important;
+    color: #0a84ff !important;
 }

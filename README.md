@@ -55,11 +55,16 @@ You can arrange supported controls from Control Center's **Edit Controls** view.
 - Refined the Now Playing card: larger album artwork, improved track and artist readability, and transport controls positioned to match the compact card layout.
 - Added rounded, consistent built-in controls and improved interaction feedback and motion.
 - Improved Quick Settings adoption so compatible GNOME and third-party controls can appear in Control Center.
+- Replaced GNOME's separate top-panel Quick Settings button with this Control Center while keeping compatible toggles available inside it.
 - Added top-panel indicators for active Quick Settings, including third-party toggles such as Caffeine, Mosaic, and Airplane Mode, with Caffeine and airplane icons adapting to the panel's light or dark text. Focus and Night Light stay in Quick Settings without extra panel icons.
 - Kept Screen Mirroring in Control Center, kept battery power-profile icons out of the top panel, and pinned the clock to the far-right panel position.
 - Extended Follow BMS to Spotlight, including switching blur providers while Spotlight is open.
+- Spotlight keeps its own surface under Blur my Shell and chooses light or dark text from the backdrop behind it.
 - Improved native Liquid Glass behavior across Control Center, Spotlight, status menus, and compatible docks.
-- Improved light and dark appearance handling for clearer text, icons, and glass surfaces.
+- Control Center text, icons and fallback cards now follow the brightness behind the menu, read continuously with Shell.Screenshot. The adaptive foreground applies only inside Control Center; the Wi-Fi, Bluetooth and battery panel menus keep their existing palette behavior.
+- Wack Sonoma's lock screen stays free of this extension's Liquid Glass layer.
+- Every glyph in the menu has a dark twin where it needs one (adopted Quick Settings icons follow the foreground as symbolic icons), and a switched-on function is marked by its blue icon, not by a blue tile behind it.
+- Spotlight hands its surfaces to Blur my Shell again on every open, so the opt-in is picked up even when the overlay was first scanned while hidden. Its fill is now cleared under Blur my Shell, because that extension paints its own material over the opt-in surface and any fill on top of it hides the blur; only the glass edge is kept, and one line per open in the journal reports which surfaces were blurred and whether their blur sits below the overlay.
 
 
 ## Screenshots

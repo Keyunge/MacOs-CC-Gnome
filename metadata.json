@@ -4,6 +4,10 @@
     "uuid": "macos-control-center@keyunge.dev",
     "url": "https://github.com/keyunge/macos-cc",
     "settings-schema": "org.gnome.shell.extensions.macos-control-center",
+    "session-modes": [
+        "user",
+        "unlock-dialog"
+    ],
     "shell-version": [
         "45",
         "46",
