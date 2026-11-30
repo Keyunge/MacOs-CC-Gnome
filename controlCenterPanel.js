@@ -721,11 +721,11 @@ function glassRadiusOf(actor) {
 /** What the glass behind a menu is made of: dark and smoked, under white text. */
 const MENU_GLASS = {
     tint: [0.10, 0.10, 0.14],
-    tintStrength: 0.30,
+    tintStrength: 0.12,
     cornerRadius: 30,
-    blurRadius: 10,
+    blurRadius: 18,
     brightness: 1.0,
-    saturation: 1.4,
+    saturation: 1.8,
 };
 
 /** Status sheets keep compositor glass blur and tint to the active Shell theme. */

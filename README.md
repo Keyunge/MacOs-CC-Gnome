@@ -9,8 +9,8 @@ A GNOME Shell extension inspired by macOS Control Center. It brings compact cont
 - **Control Center:** quick access to Wi-Fi, Bluetooth, battery, Focus, AirDrop, display brightness, sound, media playback, and other available controls.
 - **Now Playing:** album artwork, readable track and artist details, and working previous, play/pause, and next controls through MPRIS-compatible players.
 - **Customizable layout:** hide built-in controls and add GNOME Quick Settings, including controls supplied by other extensions.
-- **Liquid Glass:** tune blur and surface appearance for the Control Center, menus, Spotlight, and supported docks.
-- **Blur my Shell integration:** optionally let Blur my Shell provide the glass treatment on supported surfaces. Dash2Dock Animated and Glide Dock can use this extension's Liquid Glass renderer as a compatibility fallback.
+- **Liquid Glass:** tune blur, saturation, and Clear or Tinted surfaces for the Control Center, menus, Spotlight, and supported docks.
+- **Blur my Shell integration:** let Blur my Shell provide popup blur while Clear mode keeps backdrop saturation. Dash2Dock Animated and Glide Dock can use this extension's Liquid Glass renderer as a compatibility fallback.
 - **Spotlight and panel options:** configure shortcuts, panel icons, spacing, and clock preferences.
 - **Light and dark styling:** adapt glass surfaces and contrast to the selected appearance.
 
@@ -61,6 +61,7 @@ You can arrange supported controls from Control Center's **Edit Controls** view.
 - Extended Follow BMS to Spotlight, including switching blur providers while Spotlight is open.
 - Spotlight keeps its own surface under Blur my Shell and chooses light or dark text from the backdrop behind it.
 - Improved native Liquid Glass behavior across Control Center, Spotlight, status menus, and compatible docks.
+- Clear Control Center glass now keeps more of the wallpaper's original color. Backdrop saturation also works when Blur my Shell provides the blur.
 - Control Center text, icons and fallback cards now follow the brightness behind the menu, read continuously with Shell.Screenshot. The adaptive foreground applies only inside Control Center; the Wi-Fi, Bluetooth and battery panel menus keep their existing palette behavior.
 - Wack Sonoma's lock screen stays free of this extension's Liquid Glass layer.
 - Every glyph in the menu has a dark twin where it needs one (adopted Quick Settings icons follow the foreground as symbolic icons), and a switched-on function is marked by its blue icon, not by a blue tile behind it.

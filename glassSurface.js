@@ -25,6 +25,7 @@ import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
+import Clutter from 'gi://Clutter';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
@@ -463,7 +464,10 @@ export class GlassSurface {
             return value;
         if (glassSetting('menu-material', 'clear') === 'tinted')
             return 0.65 + value * 0.10;
-        return 0.25 + value * 0.10;
+        // Clear means the chosen tint amount, including zero. A fixed quarter
+        // strength here made the Clear preset look like a colored overlay even
+        // when its tint slider was nearly at zero.
+        return value;
     }
 
     /** @param {'light'|'dark'|'color'} theme */
@@ -844,6 +848,101 @@ export function monitorOf(actor) {
  */
 const BMS_BLUR_TARGET = 'bms-popup-blur-target';
 const BMS_BLURRED = 'bms-popup-blurred';
+const BMS_BLUR_WIDGET = 'bms-popup-blurred-widget';
+const BMS_SATURATION_EFFECT = 'macos-control-center-backdrop-saturation';
+const bmsSaturationValues = new WeakMap();
+
+function actorRect(actor) {
+    try {
+        const [x, y] = actor.get_transformed_position();
+        const [width, height] = actor.get_transformed_size();
+        if (![x, y, width, height].every(Number.isFinite) || width < 1 || height < 1)
+            return null;
+        return [x, y, width, height];
+    } catch {
+        return null;
+    }
+}
+
+function blurWidgetRect(actor) {
+    try {
+        // Dynamic BMS surfaces match the control's bounds directly. Its static
+        // backend instead keeps a monitor-sized actor and clips it to each
+        // popup control, so compare that visible clip in stage coordinates.
+        const clip = actor.get_clip();
+        if (clip?.length === 4) {
+            const [ok1, x1, y1] = actor.transform_stage_point(clip[0], clip[1]);
+            const [ok2, x2, y2] = actor.transform_stage_point(
+                clip[0] + clip[2], clip[1] + clip[3]);
+            if (ok1 && ok2)
+                return [Math.min(x1, x2), Math.min(y1, y2),
+                    Math.abs(x2 - x1), Math.abs(y2 - y1)];
+        }
+    } catch {
+        // Most BMS backends do not need a clip-aware match.
+    }
+    return actorRect(actor);
+}
+
+function sameBounds(a, b) {
+    const tolerance = 4;
+    return Math.abs(a[0] - b[0]) <= tolerance &&
+        Math.abs(a[1] - b[1]) <= tolerance &&
+        Math.abs(a[2] - b[2]) <= tolerance &&
+        Math.abs(a[3] - b[3]) <= tolerance;
+}
+
+function visitActors(root, callback) {
+    for (const actor of root.get_children?.() ?? []) {
+        callback(actor);
+        visitActors(actor, callback);
+    }
+}
+
+function isBmsBlurWidget(actor) {
+    try {
+        return actor.get_name() === BMS_BLUR_WIDGET ||
+            actor.has_style_class_name(BMS_BLUR_WIDGET);
+    } catch {
+        return false;
+    }
+}
+
+function removeBmsBackdropSaturation(actor) {
+    try {
+        const effect = actor.get_effect(BMS_SATURATION_EFFECT);
+        if (effect)
+            actor.remove_effect(effect);
+    } catch {
+        // BMS can destroy its blur widget while a popup is closing.
+    }
+}
+
+function setBmsBackdropSaturation(actor, saturation) {
+    try {
+        const current = actor.get_effect(BMS_SATURATION_EFFECT);
+        if (current && Math.abs((bmsSaturationValues.get(current) ?? 1) - saturation) < 0.01)
+            return true;
+        if (current)
+            actor.remove_effect(current);
+
+        const snippet = Lg.Cogl.Snippet.new(Lg.Cogl.SnippetHook.FRAGMENT, '', null);
+        snippet.set_post(`
+            float cc_alpha = max(cogl_color_out.a, 0.0001);
+            vec3 cc_rgb = cogl_color_out.rgb / cc_alpha;
+            float cc_luma = dot(cc_rgb, vec3(0.2126, 0.7152, 0.0722));
+            cc_rgb = mix(vec3(cc_luma), cc_rgb, ${saturation.toFixed(3)});
+            cogl_color_out.rgb = clamp(cc_rgb, 0.0, 1.0) * cc_alpha;
+        `);
+        const effect = Clutter.ShaderEffect.new_with_snippet(snippet);
+        actor.add_effect_with_name(BMS_SATURATION_EFFECT, effect);
+        bmsSaturationValues.set(effect, saturation);
+        return true;
+    } catch (error) {
+        console.warn(`${LOG_PREFIX} could not saturate a Blur my Shell backdrop: ${error.message}`);
+        return false;
+    }
+}
 
 /**
  * Offers actors to Blur my Shell only while the user has selected it. Popups
@@ -918,6 +1017,8 @@ export class MenuGlass {
     #active = false;
     #blurredElsewhere = false;
     #adaptiveTheme = 'color';
+    #bmsSaturationActors = new Set();
+    #lastBmsSaturationScan = 0;
 
     /**
      * @param {object} params
@@ -979,6 +1080,7 @@ export class MenuGlass {
 
     #stop() {
         this.#loop?.stop();
+        this.#clearBmsSaturation();
         this.#surface?.hide();
         this.#setActive(false);
     }
@@ -1030,9 +1132,10 @@ export class MenuGlass {
 
         const {radiusOf} = this.#params;
         const useBlurMyShell = glassSetting('follow-bms', false);
+        const actors = collect();
         const rects = [];
         let blurredElsewhere = false;
-        for (const actor of collect()) {
+        for (const actor of actors) {
             // Bubbles built while the menu is open are offered as they appear.
             if (useBlurMyShell)
                 offerToBlurMyShell([actor]);
@@ -1060,6 +1163,8 @@ export class MenuGlass {
                 rects.push([...rect, radiusOf?.(actor) ?? 0]);
         }
 
+        this.#syncBmsSaturation(useBlurMyShell, actors);
+
         const monitor = monitorOf(menu.actor);
         this.#surface.setOpacity(root.get_paint_opacity());
         this.#surface.sync(useBlurMyShell ? [] : rects, monitor, [monitor.x, monitor.y]);
@@ -1067,10 +1172,61 @@ export class MenuGlass {
         this.#setBlurredElsewhere(blurredElsewhere);
     }
 
+    #syncBmsSaturation(useBlurMyShell, targets) {
+        const value = Number(glassSetting('menu-saturation', 1.8));
+        const saturation = Number.isFinite(value) ? Math.max(0, Math.min(2.5, value)) : 1.8;
+        if (!useBlurMyShell || !Lg || Math.abs(saturation - 1) <= 0.01) {
+            this.#clearBmsSaturation();
+            return;
+        }
+
+        // BMS owns the blur while Follow BMS is on. Its controls are separate
+        // actors, so post-process only the matching blurred backdrop widgets;
+        // never apply the colour pass to labels or icons. The actor tree is
+        // scanned at 4 Hz rather than every frame while the menu animates.
+        const now = GLib.get_monotonic_time();
+        if (now - this.#lastBmsSaturationScan < 250_000)
+            return;
+        this.#lastBmsSaturationScan = now;
+
+        const targetRects = targets
+            .filter(actor => actor.visible && actor.mapped && actor.has_style_class_name(BMS_BLURRED))
+            .map(actor => actorRect(actor))
+            .filter(Boolean);
+        const candidates = [];
+        visitActors(Main.uiGroup, actor => {
+            if (actor.visible && actor.mapped && isBmsBlurWidget(actor))
+                candidates.push(actor);
+        });
+
+        const next = new Set();
+        for (const actor of candidates) {
+            const bounds = blurWidgetRect(actor);
+            if (!bounds || !targetRects.some(target => sameBounds(bounds, target)))
+                continue;
+            if (setBmsBackdropSaturation(actor, saturation))
+                next.add(actor);
+        }
+
+        // Keep effects already attached during the opening animation. BMS and
+        // the controls animate their transforms in the same frame, but a short
+        // geometry mismatch must not make the colour flicker on and off.
+        for (const actor of next)
+            this.#bmsSaturationActors.add(actor);
+    }
+
+    #clearBmsSaturation() {
+        for (const actor of this.#bmsSaturationActors)
+            removeBmsBackdropSaturation(actor);
+        this.#bmsSaturationActors.clear();
+        this.#lastBmsSaturationScan = 0;
+    }
+
     destroy() {
         this.#params.menu.disconnectObject(this);
         this.#loop?.stop();
         this.#loop = null;
+        this.#clearBmsSaturation();
         this.#surface?.destroy();
         this.#surface = null;
         this.#menuRoot = null;

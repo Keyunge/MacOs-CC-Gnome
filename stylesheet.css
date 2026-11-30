@@ -3269,7 +3269,7 @@
 .cc-theme-light.cc-material-clear .cc-card,
 .cc-theme-light.cc-material-clear .cc-media-card,
 .cc-theme-light.cc-material-clear.cc-menu .cc-custom-grid .quick-toggle {
-    background-color: rgba(245, 245, 247, 0.34);
+    background-color: rgba(245, 245, 247, 0.26);
 }
 
 .cc-theme-dark.cc-material-clear .cc-pill,
@@ -3290,7 +3290,7 @@
 .cc-theme-color.cc-material-clear .cc-card,
 .cc-theme-color.cc-material-clear .cc-media-card,
 .cc-theme-color.cc-material-clear.cc-menu .cc-custom-grid .quick-toggle {
-    background-color: rgba(25, 27, 32, 0.42);
+    background-color: rgba(25, 27, 32, 0.30);
 }
 
 .cc-theme-light.cc-material-tinted .cc-pill,
@@ -3327,7 +3327,7 @@
 }
 
 .cc-menu.cc-glass-host.cc-theme-light.cc-material-clear .cc-tile-tint {
-    background-color: rgba(245, 245, 247, 0.30);
+    background-color: rgba(245, 245, 247, 0.22);
 }
 
 .cc-menu.cc-glass-host.cc-theme-light.cc-material-tinted .cc-tile-tint {
@@ -3336,7 +3336,7 @@
 
 .cc-menu.cc-glass-host.cc-theme-dark.cc-material-clear .cc-tile-tint,
 .cc-menu.cc-glass-host.cc-theme-color.cc-material-clear .cc-tile-tint {
-    background-color: rgba(25, 27, 32, 0.32);
+    background-color: rgba(25, 27, 32, 0.24);
 }
 
 .cc-menu.cc-glass-host.cc-theme-dark.cc-material-tinted .cc-tile-tint,
@@ -3355,7 +3355,7 @@
 
 /* The three panel status sheets use the same live tone and density rules. */
 .popup-menu-content.cc-menu.cc-glyph-menu.cc-status-blur-sheet.cc-status-theme-color {
-    background-color: rgba(28, 30, 35, 0.44);
+    background-color: rgba(28, 30, 35, 0.32);
     border-color: rgba(255, 255, 255, 0.24);
     color: rgba(255, 255, 255, 0.96);
 }
@@ -3384,12 +3384,12 @@
 }
 
 .popup-menu-content.cc-menu.cc-glyph-menu.cc-status-blur-sheet.cc-material-clear.cc-status-theme-light {
-    background-color: rgba(245, 245, 247, 0.36);
+    background-color: rgba(245, 245, 247, 0.26);
 }
 
 .popup-menu-content.cc-menu.cc-glyph-menu.cc-status-blur-sheet.cc-material-clear.cc-status-theme-dark,
 .popup-menu-content.cc-menu.cc-glyph-menu.cc-status-blur-sheet.cc-material-clear.cc-status-theme-color {
-    background-color: rgba(25, 27, 32, 0.44);
+    background-color: rgba(25, 27, 32, 0.32);
 }
 
 .popup-menu-content.cc-menu.cc-glyph-menu.cc-status-blur-sheet.cc-material-tinted.cc-status-theme-light {
@@ -3405,7 +3405,7 @@
  * Re-state the selected material and sampled tone so the same contrast rules
  * apply when BMS owns the blur. Active actions keep their accent. */
 .cc-menu.cc-bubbles.cc-theme-light.cc-material-clear .bms-popup-blurred {
-    background-color: rgba(245, 245, 247, 0.34) !important;
+    background-color: rgba(245, 245, 247, 0.25) !important;
     border-color: rgba(0, 0, 0, 0.15) !important;
 }
 
@@ -3416,7 +3416,7 @@
 
 .cc-menu.cc-bubbles.cc-theme-dark.cc-material-clear .bms-popup-blurred,
 .cc-menu.cc-bubbles.cc-theme-color.cc-material-clear .bms-popup-blurred {
-    background-color: rgba(25, 27, 32, 0.42) !important;
+    background-color: rgba(25, 27, 32, 0.30) !important;
     border-color: rgba(255, 255, 255, 0.20) !important;
 }
 
@@ -3476,12 +3476,12 @@
 }
 
 .popup-menu-content.cc-menu.cc-glyph-menu.cc-status-blur-sheet.cc-status-follow-bms.cc-material-clear.cc-status-theme-light {
-    background-color: rgba(245, 245, 247, 0.36) !important;
+    background-color: rgba(245, 245, 247, 0.26) !important;
 }
 
 .popup-menu-content.cc-menu.cc-glyph-menu.cc-status-blur-sheet.cc-status-follow-bms.cc-material-clear.cc-status-theme-dark,
 .popup-menu-content.cc-menu.cc-glyph-menu.cc-status-blur-sheet.cc-status-follow-bms.cc-material-clear.cc-status-theme-color {
-    background-color: rgba(25, 27, 32, 0.44) !important;
+    background-color: rgba(25, 27, 32, 0.32) !important;
 }
 
 .popup-menu-content.cc-menu.cc-glyph-menu.cc-status-blur-sheet.cc-status-follow-bms.cc-material-tinted.cc-status-theme-light {

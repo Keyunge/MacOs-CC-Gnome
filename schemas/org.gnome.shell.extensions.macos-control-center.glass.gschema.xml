@@ -9,7 +9,7 @@
     <key name="follow-bms" type="b">
       <default>false</default>
       <summary>Follow Blur My Shell</summary>
-      <description>Use Blur My Shell for the extension's surfaces and pause its native Liquid Glass shader while enabled.</description>
+      <description>Use Blur My Shell for the extension's surfaces. The extension keeps its backdrop saturation adjustment active.</description>
     </key>
     <key name="menu-material" type="s">
       <default>'clear'</default>
@@ -18,13 +18,13 @@
     </key>
     <key name="menu-blur" type="d">
       <range min="1.0" max="40.0"/>
-      <default>10.0</default>
+      <default>18.0</default>
       <summary>Menu blur</summary>
       <description>How strongly what is behind the control centre and its menus is blurred.</description>
     </key>
     <key name="menu-tint" type="d">
       <range min="0.0" max="1.0"/>
-      <default>0.30</default>
+      <default>0.12</default>
       <summary>Menu tint</summary>
       <description>How much of the glass colour is mixed into the blurred backdrop.</description>
     </key>
@@ -36,7 +36,7 @@
     </key>
     <key name="menu-saturation" type="d">
       <range min="0.0" max="2.5"/>
-      <default>1.4</default>
+      <default>1.8</default>
       <summary>Menu saturation</summary>
       <description>1 leaves the colours of the backdrop as they are, above 1 makes them richer.</description>
     </key>

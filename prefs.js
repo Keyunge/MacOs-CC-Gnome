@@ -444,7 +444,7 @@ export default class ControlCenterPreferences extends ExtensionPreferences {
         });
         const bmsSwitch = new Adw.SwitchRow({
             title: _('Follow Blur My Shell'),
-            subtitle: _('Use BMS on supported surfaces; Dash2Dock Animated and Glide Dock use this extension’s Liquid Glass fallback.'),
+            subtitle: _('Keep BMS blur and Clear-mode saturation; unsupported docks use this extension’s Liquid Glass fallback.'),
         });
         settings.bind('follow-bms', bmsSwitch, 'active', Gio.SettingsBindFlags.DEFAULT);
         menus.add(bmsSwitch);
@@ -470,13 +470,13 @@ export default class ControlCenterPreferences extends ExtensionPreferences {
             });
             menus.add(materialRow);
         }
-        addSlider(menus, _('Blur'), _('How strongly the backdrop is blurred'),
+        addSlider(menus, _('Blur'), _('Used with native glass; BMS uses its own blur setting'),
             'menu-blur', 1, 40, 1, 0);
-        addSlider(menus, _('Tint'), _('How much of the glass colour is mixed in'),
+        addSlider(menus, _('Tint'), _('How much colour native glass mixes into the backdrop'),
             'menu-tint', 0, 1, 0.01, 2);
         addSlider(menus, _('Brightness'), _('Below 1 darkens the backdrop, above 1 brightens it'),
             'menu-brightness', 0.5, 1.5, 0.01, 2);
-        addSlider(menus, _('Saturation'), _('Above 1 makes the colours richer'),
+        addSlider(menus, _('Saturation'), _('Above 1 makes the colours richer, including with Follow BMS'),
             'menu-saturation', 0, 2.5, 0.05, 2);
         page.add(menus);
 
