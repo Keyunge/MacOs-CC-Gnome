@@ -152,6 +152,9 @@ const DBUS_NAME = 'org.freedesktop.DBus';
 const DBUS_PATH = '/org/freedesktop/DBus';
 const DBUS_IFACE = 'org.freedesktop.DBus';
 const DBUS_PROPERTIES_IFACE = 'org.freedesktop.DBus.Properties';
+const GSD_RFKILL_NAME = 'org.gnome.SettingsDaemon.Rfkill';
+const GSD_RFKILL_PATH = '/org/gnome/SettingsDaemon/Rfkill';
+const GSD_RFKILL_IFACE = 'org.gnome.SettingsDaemon.Rfkill';
 
 // NetworkManager and BlueZ are SYSTEM bus services; MPRIS, the screencast
 // service and the power plugin are session services. Getting this wrong is
@@ -508,6 +511,32 @@ async function setDBusProperty(proxy, interfaceName, propertyName, value) {
         console.warn(`${LOG_PREFIX} cannot set ${interfaceName}.${propertyName}: ${e.message}`);
         return false;
     }
+}
+
+/** Clear GNOME's software rfkill before asking BlueZ to power Bluetooth on. */
+async function setBluetoothAdapterPowered(proxy, powered) {
+    if (!proxy)
+        return false;
+
+    if (powered) {
+        try {
+            await Gio.DBus.session.call(
+                GSD_RFKILL_NAME, GSD_RFKILL_PATH, DBUS_PROPERTIES_IFACE, 'Set',
+                new GLib.Variant('(ssv)', [GSD_RFKILL_IFACE, 'BluetoothAirplaneMode',
+                    new GLib.Variant('b', false)]),
+                null, Gio.DBusCallFlags.NONE, -1, null);
+        } catch (e) {
+            // Some GNOME-based desktops lack the SettingsDaemon rfkill service;
+            // in that case BlueZ can still power the adapter directly.
+            console.debug(`${LOG_PREFIX} could not clear Bluetooth rfkill: ${e.message}`);
+        }
+    } else if (!await setDBusProperty(proxy, BLUEZ_ADAPTER_IFACE, 'Discoverable',
+        new GLib.Variant('b', false))) {
+        return false;
+    }
+
+    return setDBusProperty(proxy, BLUEZ_ADAPTER_IFACE, 'Powered',
+        new GLib.Variant('b', powered));
 }
 
 function callDBusMethod(proxy, methodName, parameters = null) {
@@ -3972,16 +4001,8 @@ export class ControlCenterPanel extends PanelMenu.Button {
 
     async _onBluetoothClicked() {
         const powered = this._bluetoothPill.checked;
-
-        // BlueZ refuses to power the adapter off while it is discoverable, so
-        // the two writes have to be serialised.
-        if (!powered) {
-            await setDBusProperty(this._adapterProxy, BLUEZ_ADAPTER_IFACE, 'Discoverable',
-                new GLib.Variant('b', false));
-        }
-
-        await setDBusProperty(this._adapterProxy, BLUEZ_ADAPTER_IFACE, 'Powered',
-            new GLib.Variant('b', powered));
+        if (!await setBluetoothAdapterPowered(this._adapterProxy, powered))
+            this._syncBluetoothButtons();
     }
 
     _onAirDropClicked() {
@@ -6968,19 +6989,7 @@ export class BluetoothStatusIndicator extends CCStatusIndicator {
             : this._bluetoothToggle.checked;
         this._bluetoothToggle.checked = powered;
 
-        // BlueZ refuses to power the adapter off while it is discoverable, so
-        // the two writes have to be serialised.
-        if (!powered) {
-            const cleared = await setDBusProperty(this._adapter, BLUEZ_ADAPTER_IFACE,
-                'Discoverable', new GLib.Variant('b', false));
-            if (!cleared) {
-                this._sync();
-                return;
-            }
-        }
-
-        if (!await setDBusProperty(this._adapter, BLUEZ_ADAPTER_IFACE, 'Powered',
-            new GLib.Variant('b', powered))) {
+        if (!await setBluetoothAdapterPowered(this._adapter, powered)) {
             this._sync();
             return;
         }
