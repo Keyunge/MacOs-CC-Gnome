@@ -1153,7 +1153,7 @@
 
 .cc-media-button:hover,
 .cc-media-button:focus {
-    background-color: rgba(255, 255, 255, 0.12);
+    background-color: transparent;
 }
 
 /* macOS transport controls are bare glyphs: no disc, no rim. */
@@ -1175,8 +1175,7 @@
     icon-size: 22px;
 }
 
-/* The primary action keeps its stronger fill through the tint layer, and its
- * glyph stays larger than its neighbours'. */
+/* The play/pause glyph is the only enlarged transport symbol. */
 .cc-media-button-primary .cc-icon-button-icon {
     icon-size: 28px;
 }
@@ -3446,6 +3445,34 @@
 .cc-menu.cc-bubbles .cc-icon-button.bms-popup-blurred:checked {
     background-color: #ffffff !important;
     color: #0a84ff !important;
+}
+
+.cc-bluetooth-pill:checked .cc-pill-icon {
+    color: #0a84ff !important;
+}
+
+.cc-status-blur-sheet .cc-bluetooth-pill:checked .cc-pill-icon {
+    color: #0a84ff !important;
+}
+
+/* Media transport is three glyphs on the player glass, never nested discs. */
+.cc-menu .cc-media-button,
+.cc-menu .cc-media-button:hover,
+.cc-menu .cc-media-button:focus,
+.cc-menu .cc-media-button:active,
+.cc-menu .cc-media-button:checked {
+    background-color: transparent !important;
+    background-image: none !important;
+    background-gradient-direction: none !important;
+    border: none !important;
+    box-shadow: none !important;
+}
+
+.cc-menu .cc-media-button .cc-tile-tint {
+    background-color: transparent !important;
+    background-image: none !important;
+    border: none !important;
+    box-shadow: none !important;
 }
 
 .popup-menu-content.cc-menu.cc-glyph-menu.cc-status-blur-sheet.cc-status-follow-bms.cc-material-clear.cc-status-theme-light {

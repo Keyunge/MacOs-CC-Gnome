@@ -837,8 +837,10 @@ class CCIconButton extends St.Button {
         // re-apply it with the matching dark twin (icons.js).
         this._iconWidget = new St.Icon({style_class: 'cc-icon-button-icon'});
         setIcon(this._iconWidget, iconName);
-        // Paint order: the tile tint first, the glyph on top of it.
-        addTileTint(this);
+        // Paint order: the tile tint first, the glyph on top of it. Media
+        // transport controls are bare symbols, so they must not get a glass rim.
+        const mediaControl = styleClass.split(/\s+/).includes('cc-media-button');
+        addTileTint(this, {rim: mediaControl ? false : 'full'});
         this.set_child(this._iconWidget);
 
         // Only the grid shortcuts are bubbles; the media transport buttons are
@@ -6657,9 +6659,13 @@ export class BluetoothStatusIndicator extends CCStatusIndicator {
     }
 
     _syncStatusGlyphs(theme) {
-        if (this._bluetoothToggle)
-            setIcon(this._bluetoothToggle.icon,
-                theme === 'light' ? 'ext:bluetooth-black' : 'ext:bluetooth');
+        if (!this._bluetoothToggle)
+            return;
+
+        const iconName = this._bluetoothToggle.checked
+            ? 'ext:bluetooth-blue'
+            : theme === 'light' ? 'ext:bluetooth-black' : 'ext:bluetooth';
+        setIcon(this._bluetoothToggle.icon, iconName);
     }
 
     async _start() {
@@ -6758,6 +6764,11 @@ export class BluetoothStatusIndicator extends CCStatusIndicator {
             return;
 
         this._bluetoothToggle.checked = powered;
+        const theme = this.menu.box.has_style_class_name('cc-status-theme-light')
+            ? 'light'
+            : this.menu.box.has_style_class_name('cc-status-theme-color')
+                ? 'color' : 'dark';
+        this._syncStatusGlyphs(theme);
         this._bluetoothStatusLabel.text = `${this._gettext('Bluetooth')}: ${powered
             ? this._gettext('On')
             : this._gettext('Off')}`;
