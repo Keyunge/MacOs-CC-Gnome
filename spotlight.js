@@ -59,6 +59,7 @@ import {
     GlassSurface,
     offerToBlurMyShell,
     refreshBlurMyShell,
+    sampleScreenLuminance,
     screenRect,
 } from './glassSurface.js';
 
@@ -78,12 +79,8 @@ const SPOTLIGHT_GLASS = {
 const CAPSULE_RADIUS = 999;
 const PANEL_RADIUS = 28;
 
-// How long the glass keeps following after a layout change, ms.
-const FOLLOW_MS = 1;
-
 // Fallback blur (no glass renderer).
-const BUBBLE_BLUR = {sigma: 26, brightness: 1.06, radius: 'full'};
-const PANEL_BLUR = {sigma: 28, brightness: 1.04, radius: 30};
+const BUBBLE_BLUR = {sigma: 26, brightness: 1.06, radius: 30};
 
 // How often the colour of the text is re-checked against what is behind it, ms.
 // Sampling the stage requires a GPU readback; checking every millisecond can
@@ -212,11 +209,11 @@ function scrollIntoView(scrollView, actor) {
 }
 
 /**
- * One element rises into place: opacity and the transform ease with different
- * curves, because an overshooting curve would push the opacity out of range.
+ * Elements rise into place together: opacity and the transform ease with
+ * different curves, because an overshooting curve would push opacity out of range.
  *
  * @param {Clutter.Actor} actor
- * @param {number} index position in the sequence, which sets the delay
+ * @param {number} index retained for callers; all items start on the same frame
  */
 function popIn(actor, index) {
     const delay = spotlightStaggerDelay(index, 18);
@@ -230,15 +227,15 @@ function popIn(actor, index) {
     });
     actor.ease({
         translation_y: 0,
-        duration: 300,
+        duration: 200,
         delay,
         mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
     });
 }
 
-/** Keep the cascade outside BMS mode; BMS already has its own surface update. */
-function spotlightStaggerDelay(index, step) {
-    return glassSetting('follow-bms', false) ? 0 : index * step;
+/** No per-item stagger: every Spotlight change starts as soon as it is requested. */
+function spotlightStaggerDelay(_index, _step) {
+    return 0;
 }
 
 /**
@@ -820,10 +817,13 @@ export class Spotlight {
     // glass
     #glass = null;
     #glassLoop = null;
+    #bmsRescanId = 0;
     #glassActive = false;
+    #glassDrawing = false;
+    #samplingOnly = false;
     #blurredElsewhere = false;
     #followingBms = null;
-    #follow = null;
+    #bmsReported = null;
     #monitor = null;
 
     // widgets
@@ -864,6 +864,7 @@ export class Spotlight {
     #adaptId = 0;
     #adapting = false;
     #lightText = new Map();
+    #dimGlass = new Map();
 
     // search state
     #localGroups = [];
@@ -961,11 +962,6 @@ export class Spotlight {
             });
             this.#backdrop.add_child(this.#glass.actor);
 
-            // The glass reads the layout before it is redone, so after a change
-            // it keeps following for a moment: the ticker asks for the frames.
-            this.#follow = new Clutter.Timeline({actor: this.#backdrop, duration: FOLLOW_MS});
-            for (const actor of [this.#column, this.#panel])
-                actor.connect('notify::allocation', () => this.#keepFollowing());
         }
 
         // Also keep this loop when the native renderer is unavailable: Follow
@@ -1237,13 +1233,28 @@ export class Spotlight {
 
     /* ----------------------------------------------------------- glass sync */
 
-    #keepFollowing() {
-        if (!this.#follow)
+    /** Rescan BMS away from the input/render callback that opened Spotlight. */
+    #scheduleBmsRescan(followBms = glassSetting('follow-bms', false)) {
+        if (this.#bmsRescanId || !this.#isOpen)
             return;
-        if (this.#follow.is_playing())
-            this.#follow.rewind();
-        else
-            this.#follow.start();
+
+        this.#bmsRescanId = GLib.idle_add(GLib.PRIORITY_LOW, () => {
+            this.#bmsRescanId = 0;
+            if (!this.#isOpen)
+                return GLib.SOURCE_REMOVE;
+
+            const currentFollowBms = glassSetting('follow-bms', false);
+            if (currentFollowBms !== followBms) {
+                this.#scheduleBmsRescan(currentFollowBms);
+                return GLib.SOURCE_REMOVE;
+            }
+
+            const surfaces = [this.#panel, ...this.#circles.values()];
+            if (!followBms || surfaces.some(actor => !blurredByBlurMyShell(actor)))
+                refreshBlurMyShell(this.#backdrop);
+
+            return GLib.SOURCE_REMOVE;
+        });
     }
 
     /**
@@ -1281,72 +1292,105 @@ export class Spotlight {
         const surfaces = [this.#panel, ...this.#circles.values()];
         if (followBms) {
             for (const actor of surfaces) {
-                detachBlur(actor);
                 offerToBlurMyShell([actor]);
+                // Keep any native fallback in place until BMS has actually
+                // taken the surface, so the first frames are not left without
+                // a material while BMS builds its own blur.
+                if (blurredByBlurMyShell(actor))
+                    detachBlur(actor);
             }
         }
 
         if (this.#followingBms !== followBms) {
+            const previouslyFollowingBms = this.#followingBms;
             this.#followingBms = followBms;
             // BMS scans children when their top-level overlay is inserted. A
             // live preference change needs the same scan so it can pick up or
-            // release Spotlight surfaces without waiting for a reopen.
-            refreshBlurMyShell(this.#backdrop);
+            // release Spotlight surfaces without waiting for a reopen. Do it
+            // at idle: reinserting the monitor-sized backdrop in the frame
+            // callback can stall the transition and drop the first frames.
+            if (followBms || previouslyFollowingBms !== null)
+                this.#scheduleBmsRescan(followBms);
         }
 
         if (!this.#monitor || !this.#backdrop.mapped) {
             this.#glass?.hide();
+            this.#glassDrawing = false;
+            this.#samplingOnly = false;
             return;
         }
 
         if (!this.#glass) {
             if (!followBms)
                 surfaces.forEach(actor => attachBlur(actor, BUBBLE_BLUR));
-            const blurredElsewhere = followBms && surfaces.some(blurredByBlurMyShell);
+            const blurred = followBms ? surfaces.filter(blurredByBlurMyShell).length : 0;
+            const blurredElsewhere = blurred > 0;
             this.#setBlurredElsewhere(blurredElsewhere);
             this.#setGlassActive(blurredElsewhere);
+            this.#reportBlurMyShell(blurred, surfaces.length);
             return;
         }
 
         const rects = [];
+        const blurredRects = [];
+        let blurredCount = 0;
         let blurredElsewhere = false;
         const add = (actor, radius) => {
             if (followBms) {
                 // A surface may have started with the native fallback before
-                // the provider switch changed. Remove it before BMS takes over.
-                detachBlur(actor);
+                // the provider switch changed. Remove it once BMS has taken
+                // over, not before, so the blur never blinks out.
                 offerToBlurMyShell([actor]);
+                if (blurredByBlurMyShell(actor))
+                    detachBlur(actor);
             } else if (!glassAvailable) {
                 // Restore the plain fallback if the user switches back while
                 // Spotlight is still alive on an older Shell.
                 attachBlur(actor, BUBBLE_BLUR);
             }
-            // Glass on top of Blur my Shell's would blur the backdrop twice.
-            if (followBms && blurredByBlurMyShell(actor))
+
+            if (!actor.visible || !actor.mapped || actor.get_paint_opacity() < 12)
+                return;
+
+            // Glass on top of Blur my Shell's would blur the backdrop twice, so
+            // the surface is only remembered for the brightness read below.
+            if (followBms && blurredByBlurMyShell(actor)) {
                 blurredElsewhere = true;
-            else if (actor.visible && actor.mapped && actor.get_paint_opacity() >= 12)
+                blurredCount++;
+                blurredRects.push([...screenRect(actor), radius]);
+            } else {
                 // Keep our glass behind any surface BMS has not picked up yet;
                 // it disappears from this region as soon as BMS marks it.
                 rects.push([...screenRect(actor), radius]);
+            }
         };
 
         add(this.#panel, this.#expanded ? PANEL_RADIUS : CAPSULE_RADIUS);
         for (const circle of this.#circles.values())
             add(circle, CAPSULE_RADIUS);
 
-        this.#glass.setOpacity(this.#column.get_paint_opacity());
-        // The glass sits in the backdrop, which already is at the monitor's origin.
-        this.#glass.sync(rects, this.#monitor, [0, 0]);
+        this.#glassDrawing = rects.length > 0;
+        // With Blur my Shell drawing every material there is nothing left for
+        // our glass to draw, but its copy of the backdrop is what the text and
+        // the fill are chosen from (#adapt()); it paints at 1/255, invisible.
+        this.#samplingOnly = !this.#glassDrawing && blurredRects.length > 0;
         this.#setBlurredElsewhere(blurredElsewhere);
+        this.#reportBlurMyShell(blurredCount, surfaces.length);
+
+        if (this.#samplingOnly) {
+            this.#glass.setOpacity(1);
+            this.#glass.sync(blurredRects, this.#monitor, [0, 0]);
+        } else {
+            this.#glass.setOpacity(this.#column.get_paint_opacity());
+            // The glass sits in the backdrop, which already is at the monitor's origin.
+            this.#glass.sync(rects, this.#monitor, [0, 0]);
+        }
+
         // Blur my Shell's blur is the bubbles' material just as the glass is.
         this.#setGlassActive(blurredElsewhere || (this.#glass.ready && rects.length > 0));
     }
 
     /**
-<<<<<<< Updated upstream
-     * Under Blur my Shell's blur there is no backdrop copy to measure, so the
-     * text follows its fill instead: light on its dark one, dark otherwise.
-=======
      * Blur my Shell paints each surface with an actor of its own that it inserts
      * just below the overlay root, so the surface above it has to stay clear for
      * the blur to be seen, and an actor it placed above the overlay would paint
@@ -1388,19 +1432,24 @@ export class Spotlight {
      * Blur my Shell draws the material under some of the surfaces; their fill
      * and the colour of their text are ours (stylesheet.css, #adapt()). Without
      * the glass renderer there is no backdrop to measure, so its palette decides.
->>>>>>> Stashed changes
      *
      * @param {boolean} blurred
      */
     #setBlurredElsewhere(blurred) {
+        if (blurred === this.#blurredElsewhere)
+            return;
+
+        this.#blurredElsewhere = blurred;
+
         if (blurred) {
-            const light = blurMyShellIsDark();
-            for (const actor of [this.#panel, ...this.#circles.values()])
-                this.#setLightText(actor, light);
-        } else if (this.#blurredElsewhere) {
+            if (!this.#glass) {
+                const light = blurMyShellIsDark();
+                for (const actor of [this.#panel, ...this.#circles.values()])
+                    this.#setLightText(actor, light);
+            }
+        } else {
             this.#resetTextColors();
         }
-        this.#blurredElsewhere = blurred;
     }
 
     /* --------------------------------------------------------- adaptive text */
@@ -1413,7 +1462,7 @@ export class Spotlight {
      * has a light fill of its own, which dark text suits.
      */
     #startAdapting() {
-        if (this.#adaptId || !this.#glass)
+        if (this.#adaptId)
             return;
 
         this.#adaptId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, ADAPT_INTERVAL_MS, () => {
@@ -1431,8 +1480,7 @@ export class Spotlight {
     }
 
     async #adapt() {
-        if (this.#adapting || !this.#isOpen || !this.#glassActive || !this.#glass?.ready ||
-            this.#blurredElsewhere)
+        if (this.#adapting || !this.#isOpen)
             return;
 
         this.#adapting = true;
@@ -1441,13 +1489,76 @@ export class Spotlight {
                 if (!this.#isOpen || !actor.visible || !actor.mapped)
                     continue;
 
-                const luminance = await this.#glass?.sampleLuminance(screenRect(actor));
-                if (luminance !== null && luminance !== undefined && this.#isOpen)
+                const rect = screenRect(actor);
+                // Under Blur my Shell there is no glass of ours in front to
+                // measure the glass of; its blurred backdrop is read as it is.
+                const bms = this.#blurredElsewhere && blurredByBlurMyShell(actor);
+                let luminance = null;
+
+                if (this.#glass?.ready && (this.#glassDrawing || this.#samplingOnly))
+                    luminance = await this.#glass.sampleLuminance(rect, bms);
+
+                // No glass of ours to read (the renderer is unavailable, BMS
+                // drew everything, or the shaders are not loaded yet): read the
+                // screen itself, so the text adapts on every setup.
+                if (luminance === null || luminance === undefined) {
+                    const screen = await sampleScreenLuminance(rect);
+                    if (screen !== null && screen !== undefined)
+                        luminance = Math.pow(screen, 2.2);
+                }
+
+                if (luminance === null || luminance === undefined || !this.#isOpen)
+                    continue;
+
+                if (bms)
+                    this.#followBmsBackdrop(actor, luminance);
+                else
                     this.#followBackdrop(actor, luminance);
             }
         } finally {
             this.#adapting = false;
         }
+    }
+
+    /**
+     * Under Blur my Shell the surface keeps a fill of its own, so one sample
+     * chooses both: a bright fill with dark text over a bright backdrop, a dark
+     * one with light text over a dark backdrop. The other choice has to win by a
+     * margin before it flips, so the text does not flicker on a backdrop that
+     * sits on the edge.
+     *
+     * @param {St.Widget} actor
+     * @param {number} luminance 0 (black) to 1 (white)
+     */
+    #followBmsBackdrop(actor, luminance) {
+        // The sample is a linear luminance; what the eye sees is its gamma
+        // curve. Dim marks a backdrop dark enough to want the darker rim; the
+        // text itself is chosen by contrast, so a mid-dark wallpaper does not
+        // leave it black and unreadable.
+        const brightness = Math.pow(Math.max(0, luminance), 1 / 2.2);
+        const wasDim = this.#dimGlass.get(actor) ?? false;
+        const dim = wasDim ? brightness < 0.30 : brightness < 0.24;
+        this.#setDimGlass(actor, dim);
+        this.#followBackdrop(actor, luminance);
+    }
+
+    /**
+     * @param {St.Widget} actor the panel or a circle
+     * @param {boolean} dim whether its glass is dark, and its text light
+     */
+    #setDimGlass(actor, dim) {
+        if (dim === (this.#dimGlass.get(actor) ?? false))
+            return;
+
+        this.#dimGlass.set(actor, dim);
+        if (dim)
+            actor.add_style_class_name('cc-spot-dim');
+        else
+            actor.remove_style_class_name('cc-spot-dim');
+
+        // The fill the sample picked is bright or dark, so the text is its
+        // opposite and always stays legible.
+        this.#setLightText(actor, dim);
     }
 
     /**
@@ -1496,8 +1607,11 @@ export class Spotlight {
 
     /** Back to the dark text of the fallback fill. */
     #resetTextColors() {
-        for (const actor of [this.#panel, ...this.#circles.values()])
+        this.#dimGlass.clear();
+        for (const actor of [this.#panel, ...this.#circles.values()]) {
             actor?.remove_style_class_name('cc-spot-light');
+            actor?.remove_style_class_name('cc-spot-dim');
+        }
         this.#lightText.clear();
         const appsIcon = this.#circleIcons.get(MODE_APPS);
         if (appsIcon)
@@ -1602,6 +1716,9 @@ export class Spotlight {
         this.#backdrop.set_position(monitor.x, monitor.y);
         this.#backdrop.set_size(monitor.width, monitor.height);
 
+        // One report per open, see #reportBlurMyShell().
+        this.#bmsReported = null;
+
         // Centred, in the upper part of the screen, like macOS.
         const [, columnWidth] = this.#column.get_preferred_width(-1);
         this.#column.set_position(
@@ -1611,6 +1728,9 @@ export class Spotlight {
         this.#resetState();
         this.#backdrop.show();
 
+        if (glassSetting('follow-bms', false))
+            offerToBlurMyShell([this.#panel, ...this.#circles.values()]);
+
         const grab = Main.pushModal(this.#backdrop, {actionMode: Shell.ActionMode.POPUP});
         if (!grab) {
             this.#backdrop.hide();
@@ -1619,21 +1739,23 @@ export class Spotlight {
 
         this.#grab = grab;
         this.#isOpen = true;
+        if (glassSetting('follow-bms', false))
+            this.#scheduleBmsRescan();
 
         this.#column.remove_all_transitions();
         // A short, restrained ease keeps the panel responsive while it settles.
-        this.#column.set({opacity: 0, scale_x: 0.94, scale_y: 0.94, translation_y: -14});
+        this.#column.set({opacity: 0, scale_x: 0.97, scale_y: 0.97, translation_y: -8});
         this.#column.set_pivot_point(0.5, 0.0);
         this.#column.ease({
             opacity: 255,
-            duration: 190,
+            duration: 135,
             mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
         });
         this.#column.ease({
             scale_x: 1,
             scale_y: 1,
             translation_y: 0,
-            duration: 360,
+            duration: 220,
             mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
         });
 
@@ -1647,6 +1769,10 @@ export class Spotlight {
             return;
 
         this.#isOpen = false;
+        if (this.#bmsRescanId) {
+            GLib.source_remove(this.#bmsRescanId);
+            this.#bmsRescanId = 0;
+        }
         this.#cancelSearch();
 
         if (this.#grab) {
@@ -2017,7 +2143,7 @@ export class Spotlight {
                 circle.ease({
                     scale_x: 1,
                     scale_y: 1,
-                    duration: 360,
+                    duration: 220,
                     delay,
                     mode: Clutter.AnimationMode.EASE_OUT_BACK,
                 });
@@ -2379,7 +2505,7 @@ export class Spotlight {
                 chip.set({opacity: 0, scale_x: 0.7, scale_y: 0.7});
                 safeEase(chip, {opacity: 255, duration: 160, delay,
                     mode: Clutter.AnimationMode.EASE_OUT_CUBIC});
-                safeEase(chip, {scale_x: 1, scale_y: 1, duration: 360, delay,
+                safeEase(chip, {scale_x: 1, scale_y: 1, duration: 220, delay,
                     mode: Clutter.AnimationMode.EASE_OUT_BACK});
             }
             index++;
@@ -2574,7 +2700,7 @@ export class Spotlight {
                 chip.set({opacity: 0, scale_x: 0.7, scale_y: 0.7});
                 safeEase(chip, {opacity: 255, duration: 160, delay,
                     mode: Clutter.AnimationMode.EASE_OUT_CUBIC});
-                safeEase(chip, {scale_x: 1, scale_y: 1, duration: 360, delay,
+                safeEase(chip, {scale_x: 1, scale_y: 1, duration: 220, delay,
                     mode: Clutter.AnimationMode.EASE_OUT_BACK});
             }
             chipIndex++;
@@ -2632,16 +2758,16 @@ export class Spotlight {
         else
             this.#panel.remove_style_class_name('cc-spot-expanded');
 
-        // Without the glass renderer the blur has to follow the shape too.
-        detachBlur(this.#panel);
-        attachBlur(this.#panel, wanted ? PANEL_BLUR : BUBBLE_BLUR);
+        // Keep the same blur effect across the capsule/panel morph. A 30px
+        // corner matches both the 62px capsule and the panel radius, so changing
+        // shape never tears down and recreates a backdrop effect.
 
         this.#body.visible = wanted;
         if (wanted) {
             this.#body.remove_all_transitions();
-            this.#body.set({opacity: 0, translation_y: -8});
-            this.#body.ease({opacity: 255, duration: 190, mode: Clutter.AnimationMode.EASE_OUT_CUBIC});
-            this.#body.ease({translation_y: 0, duration: 300, mode: Clutter.AnimationMode.EASE_OUT_CUBIC});
+            this.#body.set({opacity: 0, translation_y: -4});
+            this.#body.ease({opacity: 255, duration: 140, mode: Clutter.AnimationMode.EASE_OUT_CUBIC});
+            this.#body.ease({translation_y: 0, duration: 180, mode: Clutter.AnimationMode.EASE_OUT_CUBIC});
         }
 
         this.#updateCircles();
@@ -2845,6 +2971,10 @@ export class Spotlight {
 
     destroy() {
         this.#cancelSearch();
+        if (this.#bmsRescanId) {
+            GLib.source_remove(this.#bmsRescanId);
+            this.#bmsRescanId = 0;
+        }
 
         if (this.#searchSettings) {
             for (const id of this.#searchSettingsIds)
@@ -2868,8 +2998,6 @@ export class Spotlight {
 
         this.#glassLoop?.stop();
         this.#glassLoop = null;
-        this.#follow?.stop();
-        this.#follow = null;
         this.#glass?.destroy();
         this.#glass = null;
 

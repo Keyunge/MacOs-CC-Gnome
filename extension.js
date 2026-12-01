@@ -35,6 +35,28 @@ import {Spotlight} from './spotlight.js';
 const LIQUID_GLASS_UUID = 'liquid-glass@thinkingcoding1231.gmail.com';
 const LIQUID_GLASS_SCHEMA = `org.gnome.shell.extensions.${LIQUID_GLASS_UUID}`;
 
+// Power profiles are gauges, not panel controls: they stay in Quick Settings
+// and in the Control Center's battery sheet. The Shell's own PowerProfilesToggle
+// ("Power Mode") is the one that matters here: it binds its icon to the active
+// profile and only checks itself for non-balanced profiles, so mirroring it
+// would put power-profile-performance-symbolic next to Wi-Fi whenever the user
+// picks Performance or High Performance. The gauges of system-monitor
+// extensions and of third-party power-profile indicators are caught too.
+const POWER_PROFILE_ICON = /power-profile|gnome-power-manager|speedometer|gauge|system-monitor|utilities-system-monitor|resource-monitor|resources-symbolic/;
+const POWER_PROFILE_TITLE = /\bperformance\b|rendimiento|power mode|power profile|power saver|balanced|equilibrado|ahorro de energ|system monitor|monitor del sistema|monitor do sistema/;
+
+function isPowerProfileItem(item) {
+    if (!item)
+        return false;
+    const title = String(item.title ?? '').trim().toLocaleLowerCase();
+    const iconName = String(item.icon_name ?? '').toLocaleLowerCase();
+    const giconName = item.gicon?.to_string?.().toLocaleLowerCase() ?? '';
+    return POWER_PROFILE_ICON.test(iconName) ||
+        POWER_PROFILE_ICON.test(giconName) ||
+        POWER_PROFILE_TITLE.test(title) ||
+        item.constructor?.name === 'PowerProfilesToggle';
+}
+
 const SpotlightPanelButton = GObject.registerClass(
 class SpotlightPanelButton extends PanelMenu.Button {
     _init({gettext, onActivate}) {
@@ -99,13 +121,16 @@ class QuickTogglePanelIndicator extends PanelMenu.Button {
     _init({gettext, item, onDestroyed}) {
         super._init(0.0, item.title ?? gettext('Quick Setting'));
         this._item = item;
-        const itemTitle = String(item.title ?? '').toLocaleLowerCase();
-        const itemIcon = String(item.icon_name ?? '').toLocaleLowerCase();
-        const itemGicon = item.gicon?.to_string?.().toLocaleLowerCase() ?? '';
+        const normalizeHint = value => String(value ?? '').toLocaleLowerCase()
+            .normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        const itemTitle = normalizeHint(item.title);
+        const itemIcon = normalizeHint(item.icon_name);
+        const itemGicon = normalizeHint(item.gicon?.to_string?.());
         this._isAirplaneMode = /airplane|flight mode|modo avión|modo avion/.test(itemTitle) ||
             /airplane-mode|airplane-symbolic/.test(itemIcon);
-        this._isCaffeine = itemTitle.includes('caffeine') ||
-            itemIcon.includes('caffeine') || itemGicon.includes('caffeine');
+        this._isCaffeine = [itemTitle, itemIcon, itemGicon].some(hint =>
+            /caffeine|cafeina|coffee|hot-beverage/.test(hint));
+        this._isPowerProfile = isPowerProfileItem(item);
         this._onDestroyed = onDestroyed;
         this._active = false;
         this._panelEnabled = true;
@@ -180,10 +205,14 @@ class QuickTogglePanelIndicator extends PanelMenu.Button {
     }
 
     _syncVisibility() {
+        // Re-checked on every sync because the Shell rewrites a power-profile
+        // toggle's icon and checked state when the profile changes.
+        const visible = this._panelEnabled && this._active &&
+            !this._isPowerProfile && !isPowerProfileItem(this._item);
         if (this.container)
-            this.container.visible = this._panelEnabled && this._active;
+            this.container.visible = visible;
         else
-            this.visible = this._panelEnabled && this._active;
+            this.visible = visible;
     }
 
     _toggleSource() {
@@ -240,8 +269,28 @@ export default class ControlCenterExtension extends Extension {
     #panelSizingIdle = 0;
     #panelSettings = null;
     #docks = null;
+    #sessionModeConnected = false;
 
     enable() {
+        // GDM (login screen) is a separate session mode and is never touched.
+        // On the lock screen, keep the native Quick Settings hidden without
+        // adding any Liquid Glass layer to Wack Sonoma's lock screen.
+        if (Main.sessionMode?.isPrimary) {
+            this.#enablePrimary();
+            return;
+        }
+        if (this.#isLockScreen()) {
+            this.#hideNativeQuickSettings();
+            this.#arrangeStatusArea();
+            this.#connectSessionMode();
+        }
+    }
+
+    /** Builds the panel, glyphs, Spotlight and Quick Settings of the normal session. */
+    #enablePrimary() {
+        if (this.#panel)
+            return;
+
         const gettext = this.gettext.bind(this);
 
         // Where the extension's own icons are, before anything asks for one.
@@ -310,6 +359,7 @@ export default class ControlCenterExtension extends Extension {
 
         this.#excludeBlurOnlyMenusFromLiquidGlass();
         this.#arrangeStatusArea();
+        this.#hideNativeQuickSettings();
         this.#setupClockFormat();
         if (this.#pendingControlCenterToggle) {
             this.#pendingControlCenterToggle = false;
@@ -322,14 +372,67 @@ export default class ControlCenterExtension extends Extension {
 
         // The Shell moves the clock back to the centre box on every session
         // mode change (lock, unlock, login screen), so the arrangement has to
-        // be re-applied. #arrangeStatusArea() itself ignores those modes.
+        // be re-applied. #arrangeStatusArea() handles both the normal session
+        // and the lock screen (without moving the lock clock).
+        this.#connectSessionMode();
+    }
+
+    /**
+     * One listener for the session mode. The Shell keeps an extension enabled
+     * across modes it allows, so this restores the panel after unlock.
+     */
+    #connectSessionMode() {
+        if (this.#sessionModeConnected)
+            return;
+        this.#sessionModeConnected = true;
         Main.sessionMode.connectObject('updated',
-            () => this.#arrangeStatusArea(),
+            () => {
+                this.#arrangeStatusArea();
+                this.#hideNativeQuickSettings();
+                this.#syncLockMode();
+            },
             this);
+    }
+
+    /** @returns {boolean} whether the Shell is on the lock screen */
+    #isLockScreen() {
+        const mode = Main.sessionMode;
+        if (!mode)
+            return false;
+        return mode.currentMode === 'unlock-dialog' || mode.isLocked === true;
+    }
+
+    /**
+     * Entering and leaving the lock screen while the extension stays enabled.
+     * The native Quick Settings button remains hidden on the lock screen; Wack
+     * owns its clock visuals and receives no Liquid Glass layer from this add-on.
+     */
+    #syncLockMode() {
+        if (this.#isLockScreen()) {
+            // Replace the lock screen's Quick Settings with the extension's
+            // bar and Control Center: the buttons stay, the native menu goes.
+            this.#hideNativeQuickSettings();
+            this.#arrangeStatusArea();
+            this.#scheduleAdaptivePanelSizing();
+            return;
+        }
+
+        // The Shell can start in unlock-dialog; the normal session then has no
+        // panel yet, so build it now that the mode allows it.
+        if (!this.#panel)
+            this.#enablePrimary();
+        else {
+            // The Shell rebuilds parts of the panel during the lock transition.
+            // Reparent the indicators after unlock instead of retaining stale
+            // children from the lock-screen status area.
+            this.#arrangeStatusArea();
+            this.#scheduleAdaptivePanelSizing();
+        }
     }
 
     disable() {
         Main.sessionMode.disconnectObject(this);
+        this.#sessionModeConnected = false;
 
         if (this.#deferredStartupId) {
             GLib.source_remove(this.#deferredStartupId);
@@ -348,6 +451,7 @@ export default class ControlCenterExtension extends Extension {
 
         this.#removeClockFormat();
         this.#restoreClock();
+        this.#restoreNativeQuickSettings();
 
         for (const indicator of this.#indicators)
             indicator.destroy();
@@ -563,11 +667,12 @@ export default class ControlCenterExtension extends Extension {
         for (const item of grid.get_children())
             this.#addQuickToggleIndicator(item, gettext);
 
+        // Pairs, as #clearQuickToggleIndicators() disconnects them on disable.
         this.#quickToggleGridSignalIds = [
-            grid.connect('child-added', (_grid, item) =>
-                this.#addQuickToggleIndicator(item, gettext)),
-            grid.connect('child-removed', () =>
-                this.#scheduleAdaptivePanelSizing()),
+            [grid, grid.connect('child-added', (_grid, item) =>
+                this.#addQuickToggleIndicator(item, gettext))],
+            [grid, grid.connect('child-removed', () =>
+                this.#scheduleAdaptivePanelSizing())],
         ];
     }
 
@@ -577,24 +682,6 @@ export default class ControlCenterExtension extends Extension {
         if (this.#quickToggleIndicators.has(item))
             return;
 
-<<<<<<< Updated upstream
-        const title = (item.title ?? '').trim().toLocaleLowerCase();
-        const iconName = String(item.icon_name ?? '').toLocaleLowerCase();
-        // These have dedicated locations or should stay in their own menus.
-        const builtInTitles = new Set([
-            'wi-fi', 'wifi', 'bluetooth', 'airdrop',
-            'dark mode', 'screenshot', 'screen recording', 'screen mirroring',
-            'iphone mirroring', 'power mode', 'power profile', 'performance',
-            'focus', 'night light', 'nightlight', 'luz nocturna', 'modo nocturno',
-            'rendimiento', 'perfil de energía', 'perfil de energia',
-            ...['Wi-Fi', 'Bluetooth', 'AirDrop', 'Dark Mode',
-                'Screenshot', 'Screen Recording', 'Screen Mirroring',
-                'iPhone Mirroring', 'Power Mode', 'Power Profile', 'Performance',
-                'Focus', 'Night Light']
-                .map(label => this.#panel._gettext(label).toLocaleLowerCase()),
-        ]);
-        if (!title || builtInTitles.has(title) || /power-profile|iphone-mirroring/.test(iconName))
-=======
         const normalize = value => String(value ?? '').toLocaleLowerCase()
             .normalize('NFD').replace(/[\u0300-\u036f]/g, '');
         const caffeineOnly = [item.title, item.icon_name, item.gicon?.to_string?.()]
@@ -603,7 +690,6 @@ export default class ControlCenterExtension extends Extension {
         // active third-party toggle creates stray icons (including wired-mode
         // controls) beside the dedicated Wi-Fi/Ethernet indicator.
         if (!caffeineOnly || isPowerProfileItem(item))
->>>>>>> Stashed changes
             return;
 
         const sequence = ++this.#quickToggleSequence;
@@ -697,31 +783,40 @@ export default class ControlCenterExtension extends Extension {
     }
 
     /**
+     * Hide GNOME's native Quick Settings button while this extension owns the
+     * panel. Also on the lock screen, where the extension's own bar and Control
+     * Center take its place.
+     */
+    #hideNativeQuickSettings() {
+        const quickSettings = Main.panel?.statusArea?.quickSettings;
+        if (quickSettings?.container)
+            quickSettings.container.hide();
+        else if (quickSettings)
+            quickSettings.visible = false;
+    }
+
+    /** Restore GNOME's native Quick Settings button on disable. */
+    #restoreNativeQuickSettings() {
+        const quickSettings = Main.panel?.statusArea?.quickSettings;
+        if (quickSettings?.container)
+            quickSettings.container.show();
+        else if (quickSettings)
+            quickSettings.visible = true;
+    }
+
+    /**
      * The status area lays its items out in insertion order: core connectivity,
      * active Quick Settings, Spotlight, Control Center, then the clock at the
      * far right so it stays beside the system indicators.
      *
-     * Only the normal session is arranged. The lock screen and the login screen
-     * have their own panel layout (and no glyphs of ours), and the Shell
-     * rebuilds theirs on every mode change anyway.
+     * The normal session keeps the clock at the far right. On the lock screen
+     * the Shell keeps its own clock where it put it: only the extension's bar
+     * is laid out, at the right, in place of the native Quick Settings.
      */
     #arrangeStatusArea() {
-        if (!Main.sessionMode?.isPrimary)
-            return;
-
         const rightBox = Main.panel._rightBox;
-        const clock = Main.panel.statusArea.dateMenu?.container ?? null;
-
         if (!rightBox)
             return;
-
-        // Where the clock came from, so disable() can hand it back. Clutter has
-        // no index getter, so the index comes from the parent's children.
-        if (clock && !this.#clockHome) {
-            const home = clock.get_parent();
-            if (home)
-                this.#clockHome = [home, home.get_children().indexOf(clock)];
-        }
 
         const [battery, bluetooth, wifi, spotlight] = this.#indicators;
         const group = [
@@ -732,11 +827,8 @@ export default class ControlCenterExtension extends Extension {
                 .map(({indicator}) => indicator.container),
             spotlight?.container,
             this.#panel?.container,
-            clock,
         ];
 
-<<<<<<< Updated upstream
-=======
         if (this.#isLockScreen()) {
             for (const actor of group) {
                 if (!actor)
@@ -761,7 +853,6 @@ export default class ControlCenterExtension extends Extension {
 
         group.push(clock);
 
->>>>>>> Stashed changes
         for (const actor of group) {
             if (!actor)
                 continue;

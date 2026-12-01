@@ -20,6 +20,7 @@
 // Where it cannot run (GNOME 45, a Shell without the Cogl API it needs) the
 // module reports `glassAvailable = false` and the callers keep their plain blur.
 
+import GdkPixbuf from 'gi://GdkPixbuf';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
@@ -274,6 +275,15 @@ function glassToneOf(values) {
         tintStrength: clamp(get('tint_strength', 0), 0, 1),
     };
 }
+
+/** The tone that leaves a backdrop pixel as it is. */
+const NEUTRAL_TONE = {
+    brightness: 1,
+    contrast: 1,
+    saturation: 1,
+    tint: [1, 1, 1],
+    tintStrength: 0,
+};
 
 /** The luminance of one backdrop pixel as the glass shows it. */
 function tonedLuminance(r, g, b, tone) {
@@ -543,9 +553,12 @@ export class GlassSurface {
      * what is behind the glass and not the text drawn over it.
      *
      * @param {number[]} rect [x, y, w, h] in stage coordinates
+     * @param {boolean} [raw] measure the backdrop as it is, without this
+     *        surface's tone: for a surface whose material another extension
+     *        draws (Blur my Shell)
      * @returns {Promise<number|null>} null when it cannot be read just now
      */
-    async sampleLuminance(rect) {
+    async sampleLuminance(rect, raw = false) {
         const copy = this.#glass?.backdropCopy?.();
         if (!copy)
             return null;
@@ -566,7 +579,8 @@ export class GlassSurface {
         if (!shot)
             return null;
 
-        return averageLuminance(shot, glassToneOf(this.#glass?.uniformValues));
+        return averageLuminance(shot,
+            raw ? NEUTRAL_TONE : glassToneOf(this.#glass?.uniformValues));
     }
 
     hide() {
@@ -617,6 +631,164 @@ export function visibleRect(actor) {
     }
 
     return x1 - x0 >= 1 && y1 - y0 >= 1 ? [x0, y0, x1 - x0, y1 - y0] : null;
+}
+
+/* ------------------------------------------------------------------------ *
+ * Reading the screen behind an open menu.
+ *
+ * The glass keeps a copy of the backdrop, but Blur my Shell and Liquid Glass
+ * draw the material themselves, so there is nothing of ours to read then. The
+ * brightness is taken from the screen instead: Shell.Screenshot.screenshot_area()
+ * captures two narrow strips beside the menu. They stay outside the controls,
+ * and are downscaled before their luminance is read.
+ * ------------------------------------------------------------------------ */
+
+/** Gap from a sample rect and width of each cropped edge strip, in px. */
+const SCREEN_SAMPLE_GAP = 2;
+const SCREEN_SAMPLE_BAND = 6;
+const SCREEN_SAMPLE_PIXBUF_EDGE = 8;
+
+let screenAreaReady = false;
+
+/** @returns {Shell.Screenshot} an async reader for cropped stage areas */
+function screenAreaReader() {
+    if (!screenAreaReady) {
+        Gio._promisify(Shell.Screenshot.prototype,
+            'screenshot_area', 'screenshot_area_finish');
+        screenAreaReady = true;
+    }
+    return new Shell.Screenshot();
+}
+
+/**
+ * Narrow rectangles on free edges around `rect`, clipped to its monitor. The
+ * menu inset keeps its edge strips in the transparent padding, away from its
+ * foreground controls.
+ *
+ * @param {number[]} rect [x, y, w, h] in stage coordinates
+ * @returns {number[][]} [x, y, width, height] screen rectangles
+ */
+function ringSampleRects(rect) {
+    const [x, y, width, height] = rect;
+    const monitors = Main.layoutManager.monitors;
+    const monitor = monitors.find(m =>
+        x >= m.x && y >= m.y && x < m.x + m.width && y < m.y + m.height) ??
+        Main.layoutManager.primaryMonitor;
+    if (!monitor)
+        return [];
+
+    const band = SCREEN_SAMPLE_BAND;
+    const gap = SCREEN_SAMPLE_GAP;
+    const candidates = [
+        // Control Center is at the right of the top bar; use its left and lower edges.
+        [x - gap - band, y + band, band, height - band * 2],
+        [x + band, y + height + gap, width - band * 2, band],
+        // If those edges meet monitor bounds, use the other two free edges.
+        [x + width + gap, y + band, band, height - band * 2],
+        [x + band, y - gap - band, width - band * 2, band],
+    ];
+
+    const bounds = [monitor.x, monitor.y,
+        monitor.x + monitor.width, monitor.y + monitor.height];
+    const strips = [];
+    for (const [sx, sy, sw, sh] of candidates) {
+        if (sw < 1 || sh < 1)
+            continue;
+
+        const left = Math.max(sx, bounds[0]);
+        const top = Math.max(sy, bounds[1]);
+        const right = Math.min(sx + sw, bounds[2]);
+        const bottom = Math.min(sy + sh, bounds[3]);
+        if (right - left < 1 || bottom - top < 1)
+            continue;
+
+        strips.push([Math.round(left), Math.round(top),
+            Math.max(1, Math.round(right - left)),
+            Math.max(1, Math.round(bottom - top))]);
+        if (strips.length === 2)
+            break;
+    }
+    return strips;
+}
+
+/** @param {Shell.Screenshot} screenshot @param {number[]} rect */
+async function captureStripLuminance(screenshot, rect) {
+    const [x, y, width, height] = rect;
+    const output = Gio.MemoryOutputStream.new_resizable();
+    let outputClosed = false;
+    try {
+        const captured = await screenshot.screenshot_area(
+            x, y, width, height, output);
+        output.close(null);
+        outputClosed = true;
+        if (captured === false || (Array.isArray(captured) && captured[0] === false))
+            return null;
+
+        const input = Gio.MemoryInputStream.new_from_bytes(output.steal_as_bytes());
+        try {
+            const pixbuf = GdkPixbuf.Pixbuf.new_from_stream_at_scale(
+                input, SCREEN_SAMPLE_PIXBUF_EDGE, SCREEN_SAMPLE_PIXBUF_EDGE, false, null);
+            const pixels = pixbuf.get_pixels();
+            const channels = pixbuf.get_n_channels();
+            const rowstride = pixbuf.get_rowstride();
+            let sum = 0;
+            let count = 0;
+            for (let py = 0; py < pixbuf.get_height(); py++) {
+                for (let px = 0; px < pixbuf.get_width(); px++) {
+                    const offset = py * rowstride + px * channels;
+                    sum += 0.299 * pixels[offset] +
+                        0.587 * pixels[offset + 1] +
+                        0.114 * pixels[offset + 2];
+                    count++;
+                }
+            }
+            return count > 0 ? sum / (255 * count) : null;
+        } finally {
+            input.close(null);
+        }
+    } finally {
+        if (!outputClosed) {
+            try {
+                output.close(null);
+            } catch {
+                // Preserve the original screenshot or decode error.
+            }
+        }
+    }
+}
+
+/**
+ * The average brightness beside a rect: 0 is black, 1 white. Each cropped
+ * strip is reduced to 8x8 before averaging so moving backdrops stay cheap.
+ *
+ * @param {number[]} rect [x, y, w, h] in stage coordinates
+ * @returns {Promise<number|null>} null when nothing could be read
+ */
+export async function sampleScreenLuminance(rect) {
+    if (!rect || !rect.every(Number.isFinite) || rect[2] < 1 || rect[3] < 1)
+        return null;
+
+    const strips = ringSampleRects(rect);
+    if (strips.length === 0)
+        return null;
+
+    const screenshot = screenAreaReader();
+    let sum = 0;
+    let count = 0;
+
+    for (const strip of strips) {
+        try {
+            const luminance = await captureStripLuminance(screenshot, strip);
+            if (luminance === null)
+                continue;
+            sum += luminance;
+            count++;
+        } catch {
+            // A failed edge does not discard a successful sample from another.
+        }
+    }
+
+    return count > 0 ? sum / count : null;
 }
 
 /**

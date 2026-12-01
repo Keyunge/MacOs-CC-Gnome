@@ -122,9 +122,11 @@ import {
     glassSetting,
     MenuGlass,
     offerToBlurMyShell,
+    refreshBlurMyShell,
+    sampleScreenLuminance,
     screenRect,
 } from './glassSurface.js';
-import {iconProps as namedIconProps, setIcon, setPanelIcon} from './icons.js';
+import {iconProps as namedIconProps, refreshIconTone, setIcon, setPanelIcon} from './icons.js';
 
 const LOG_PREFIX = '[macos-control-center]';
 const INTERFACE_SCHEMA = 'org.gnome.desktop.interface';
@@ -149,6 +151,9 @@ const DBUS_NAME = 'org.freedesktop.DBus';
 const DBUS_PATH = '/org/freedesktop/DBus';
 const DBUS_IFACE = 'org.freedesktop.DBus';
 const DBUS_PROPERTIES_IFACE = 'org.freedesktop.DBus.Properties';
+const GSD_RFKILL_NAME = 'org.gnome.SettingsDaemon.Rfkill';
+const GSD_RFKILL_PATH = '/org/gnome/SettingsDaemon/Rfkill';
+const GSD_RFKILL_IFACE = 'org.gnome.SettingsDaemon.Rfkill';
 
 // NetworkManager and BlueZ are SYSTEM bus services; MPRIS, the screencast
 // service and the power plugin are session services. Getting this wrong is
@@ -199,6 +204,12 @@ function statusMenuTheme(interfaceSettings, shellThemeSettings) {
         : '';
     return /dark|night|black/i.test(shellTheme || gtkTheme) ? 'dark' : 'light';
 }
+
+// Status popovers sample only while open. Keep the cadence light on older
+// GPUs, and use a dead band so moving backgrounds cannot flash text colors.
+const STATUS_THEME_SAMPLE_MS = 320;
+const STATUS_THEME_DARK_THRESHOLD = 135 / 255;
+const STATUS_THEME_LIGHT_THRESHOLD = 155 / 255;
 
 function flatpakAppInstalled(appId) {
     const home = GLib.get_home_dir();
@@ -500,6 +511,32 @@ async function setDBusProperty(proxy, interfaceName, propertyName, value) {
     }
 }
 
+/** Clear GNOME's software rfkill before asking BlueZ to power Bluetooth on. */
+async function setBluetoothAdapterPowered(proxy, powered) {
+    if (!proxy)
+        return false;
+
+    if (powered) {
+        try {
+            await Gio.DBus.session.call(
+                GSD_RFKILL_NAME, GSD_RFKILL_PATH, DBUS_PROPERTIES_IFACE, 'Set',
+                new GLib.Variant('(ssv)', [GSD_RFKILL_IFACE, 'BluetoothAirplaneMode',
+                    new GLib.Variant('b', false)]),
+                null, Gio.DBusCallFlags.NONE, -1, null);
+        } catch (e) {
+            // Some GNOME-based desktops lack the SettingsDaemon rfkill service;
+            // in that case BlueZ can still power the adapter directly.
+            console.debug(`${LOG_PREFIX} could not clear Bluetooth rfkill: ${e.message}`);
+        }
+    } else if (!await setDBusProperty(proxy, BLUEZ_ADAPTER_IFACE, 'Discoverable',
+        new GLib.Variant('b', false))) {
+        return false;
+    }
+
+    return setDBusProperty(proxy, BLUEZ_ADAPTER_IFACE, 'Powered',
+        new GLib.Variant('b', powered));
+}
+
 function callDBusMethod(proxy, methodName, parameters = null) {
     if (!proxy)
         return Promise.resolve(false);
@@ -733,6 +770,19 @@ const STATUS_MENU_GLASS = {
 const BUBBLE_BLUR = {sigma: 22, brightness: 1.0, radius: 'full'};
 
 /**
+ * The Control Center keeps reading what is behind it while it is open, so the
+ * foreground follows a window dragged under the menu or a video playing behind
+ * it with no visible lag. The fallback reads two narrow strips beside the
+ * menu using sampleScreenLuminance(), only while it is open.
+ */
+const ADAPTIVE_SAMPLE_MS = 150;
+/** Backdrop luminance where the foreground flips, and the margin the other
+ * variant has to win by first: without it a mid-tone backdrop behind the menu
+ * would make the text strobe on every sample. */
+const ADAPTIVE_THRESHOLD = 0.50;
+const ADAPTIVE_HYSTERESIS = 0.06;
+
+/**
  * Press feedback: the bubble gives a little under the pointer and springs back.
  * Only paint-time transforms are animated, so the layout never moves.
  *
@@ -822,10 +872,10 @@ class CCIconButton extends St.Button {
             y_expand: fill,
         });
 
-        this._iconWidget = new St.Icon({
-            ...namedIconProps(iconName),
-            style_class: 'cc-icon-button-icon',
-        });
+        // setIcon() keeps the name, so a change of the menu foreground can
+        // re-apply it with the matching dark twin (icons.js).
+        this._iconWidget = new St.Icon({style_class: 'cc-icon-button-icon'});
+        setIcon(this._iconWidget, iconName);
         // Paint order: the tile tint first, the glyph on top of it.
         addTileTint(this);
         this.set_child(this._iconWidget);
@@ -861,10 +911,11 @@ class CCPillButton extends St.Button {
      * @param {boolean} [params.hasChip] render a small network chip under the title
      * @param {boolean} [params.rim] draw the decorative tile rim (default true)
      * @param {boolean} [params.pressFeedback] animate the tile on press (default true)
+     * @param {boolean} [params.withIcon] draw the circular icon disc (default true)
      */
     _init({iconName, title, subtitle = null, styleClass = '', toggleMode = false,
         accessibleName = null, hasChip = false, withSwitch = false, blur = true, rim = true,
-        pressFeedback = true}) {
+        pressFeedback = true, withIcon = true}) {
         super._init({
             style_class: `cc-pill ${styleClass}`.trim(),
             can_focus: true,
@@ -881,15 +932,17 @@ class CCPillButton extends St.Button {
             x_expand: true,
         });
 
+        const icon = new St.Icon({style_class: 'cc-pill-icon'});
+        setIcon(icon, iconName);
         this._iconCircle = new St.Bin({
             style_class: 'cc-pill-icon-circle',
             y_align: Clutter.ActorAlign.CENTER,
-            child: new St.Icon({
-                ...namedIconProps(iconName),
-                style_class: 'cc-pill-icon',
-            }),
+            child: icon,
         });
         content.add_child(this._iconCircle);
+        // A label-only module keeps no glyph disc at all.
+        if (!withIcon)
+            this._iconCircle.hide();
 
         const textBox = new St.BoxLayout({
             style_class: 'cc-pill-text',
@@ -1027,11 +1080,12 @@ class CCSliderRow extends St.BoxLayout {
             x_expand: true,
         });
 
-        this.add_child(new St.Icon({
-            ...namedIconProps(startIcon),
+        const start = new St.Icon({
             style_class: 'cc-slider-icon cc-slider-icon-start',
             y_align: Clutter.ActorAlign.CENTER,
-        }));
+        });
+        setIcon(start, startIcon);
+        this.add_child(start);
 
         this.slider = new Slider(0);
         this.slider.accessible_name = accessibleName;
@@ -1068,23 +1122,23 @@ class CCSliderRow extends St.BoxLayout {
         });
         this.add_child(this._sliderBin);
 
-        this.add_child(new St.Icon({
-            ...namedIconProps(endIcon),
+        const end = new St.Icon({
             style_class: 'cc-slider-icon cc-slider-icon-end',
             y_align: Clutter.ActorAlign.CENTER,
-        }));
+        });
+        setIcon(end, endIcon);
+        this.add_child(end);
 
         if (actionIcon) {
+            const actionIconWidget = new St.Icon({style_class: 'cc-slider-action-icon'});
+            setIcon(actionIconWidget, actionIcon);
             const action = new St.Button({
                 style_class: 'cc-slider-action',
                 accessible_name: actionAccessibleName,
                 can_focus: true,
                 reactive: true,
                 track_hover: true,
-                child: new St.Icon({
-                    ...namedIconProps(actionIcon),
-                    style_class: 'cc-slider-action-icon',
-                }),
+                child: actionIconWidget,
                 y_align: Clutter.ActorAlign.CENTER,
             });
             action.connect('clicked', () => onAction?.());
@@ -1232,15 +1286,15 @@ class CCGalleryRow extends St.Button {
             x_expand: true,
         });
 
-        const iconProps = {
+        this._iconWidget = new St.Icon({
             style_class: 'cc-gallery-row-icon',
             y_align: Clutter.ActorAlign.CENTER,
-        };
+        });
         if (gicon)
-            iconProps.gicon = gicon;
+            this._iconWidget.gicon = gicon;
         else
-            Object.assign(iconProps, namedIconProps(iconName ?? 'application-x-executable-symbolic'));
-        this._iconWidget = new St.Icon(iconProps);
+            setIcon(this._iconWidget,
+                iconName ?? 'application-x-executable-symbolic');
         box.add_child(this._iconWidget);
 
         const textBox = new St.BoxLayout({
@@ -1699,6 +1753,15 @@ export class ControlCenterPanel extends PanelMenu.Button {
 
         // ---- menu ---------------------------------------------------------
         this.menu.box.add_style_class_name('cc-menu');
+        // GNOME Shell's own class names, so Blur my Shell and Liquid Glass find
+        // this menu with no per-extension configuration. `popup-menu-content` is
+        // what PopupMenu itself sets (kept explicit here as the contract);
+        // `quick-settings` is the surface both extensions look for when they
+        // choose the blur, the sheet and the corner radius.
+        if (!this.menu.box.has_style_class_name('popup-menu-content'))
+            this.menu.box.add_style_class_name('popup-menu-content');
+        if (!this.menu.box.has_style_class_name('quick-settings'))
+            this.menu.box.add_style_class_name('quick-settings');
         // Bubble mode: no sheet behind the tiles, every control is its own piece
         // of glass. The BoxPointer (menu.actor) paints its own fill and outline
         // unless a glass extension clears them, so it gets a class too.
@@ -1708,6 +1771,19 @@ export class ControlCenterPanel extends PanelMenu.Button {
         // it they stay smoked so the text remains legible.
         if (blurBackend === 'rounded' || blurBackend === 'square')
             this.menu.box.add_style_class_name('cc-blur-active');
+
+        // Foreground, borders and the fallback cards follow the brightness of
+        // what is behind the menu; `cc-theme-dark` matches the original look and
+        // is replaced by the first sample (see _refreshAdaptiveTheme()).
+        this._themeClass = null;
+        this._themeSampleToken = 0;
+        this._themeSampling = false;
+        this._themeRetryId = 0;
+        this._themeLoopId = 0;
+        this._lastLuminance = null;
+        // Start from the light variant (white surfaces, black glyphs) for the
+        // opening frame; the live backdrop read selects the right tone next.
+        this._applyAdaptiveTheme('light');
 
         // The glass behind the bubbles, created when the menu is first opened.
         this._menuGlass = glassAvailable
@@ -1746,6 +1822,10 @@ export class ControlCenterPanel extends PanelMenu.Button {
         this.menu.addMenuItem(this._section);
         this._section.box.add_child(this._buildContent());
         this._section.box.add_child(this._buildGallery());
+        // The controls above are built before they hang under the menu root, so
+        // their file glyphs are still in their default tone; apply the root's
+        // class now that the tree exists.
+        refreshIconTone(this.menu.box);
         offerToBlurMyShell(collectBubbles(this.menu.box));
 
         this._setupGlassDetection();
@@ -1769,15 +1849,17 @@ export class ControlCenterPanel extends PanelMenu.Button {
         this.menu.connectObject('open-state-changed', (_menu, isOpen) => {
             // The stage-level drag listeners must not outlive the popup.
             if (!isOpen) {
-<<<<<<< Updated upstream
-                this._closeBuiltInSizePicker();
-=======
                 this._cancelAdaptiveTheme();
->>>>>>> Stashed changes
                 this._endDrag();
                 this._freezeBubbles();
                 return;
             }
+
+            // The material may come from the glass, from Blur my Shell or from
+            // Liquid Glass; the text, icons and cards follow the screen behind
+            // the menu whichever of them draws it, and keep following it while
+            // the menu stays open.
+            this._startAdaptiveThemeLoop();
 
             // The glass sheet must already be drawn before the tiles animate, so the
             // opening reads as one in-place reveal rather than tiles appearing onto an
@@ -1785,6 +1867,10 @@ export class ControlCenterPanel extends PanelMenu.Button {
             // eagerly in _init() and stays hidden until the popup is mapped; this
             // call makes sure it is active and refreshed before the animation.
             this._ensureGlassReady();
+            // Pick up third-party toggles that loaded since the last open
+            // before the bubbles are offered, so the modules already in the
+            // grid are part of this open's Blur my Shell scan.
+            this._reconcileAdoptedToggles();
             const followBms = glassSetting('follow-bms', false);
             for (const actor of this._bubbleTargets()) {
                 if (followBms) {
@@ -1803,7 +1889,6 @@ export class ControlCenterPanel extends PanelMenu.Button {
             // adapter since the last open, and the call is a cheap round trip.
             this._initBluetooth();
 
-            this._reconcileAdoptedToggles();
             if (this._gallery.visible)
                 this._refreshGallery();
         }, this);
@@ -1997,7 +2082,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
 
         // --- the modules ----------------------------------------------------
         this._wifiPill = new CCPillButton({
-            iconName: 'ext:wifi-3',
+            iconName: 'ext:wifi-white',
             title: this._gettext('Wi-Fi'),
             styleClass: 'cc-wifi-pill',
             toggleMode: true,
@@ -2008,7 +2093,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
         this._mediaCard = this._buildMediaCard();
 
         this._bluetoothPill = new CCPillButton({
-            iconName: 'ext:bluetooth',
+            iconName: 'ext:bluetooth-white',
             title: this._gettext('Bluetooth'),
             subtitle: this._gettext('Off'),
             styleClass: 'cc-bluetooth-pill',
@@ -2017,13 +2102,13 @@ export class ControlCenterPanel extends PanelMenu.Button {
         this._bluetoothPill.connect('clicked', () => this._onBluetoothClicked());
 
         this._airdropPill = new CCPillButton({
-            iconName: 'ext:airdrop',
+            iconName: 'ext:airdrop-white',
             title: this._gettext('AirDrop'),
             subtitle: this._gettext('Send and receive files'),
             styleClass: 'cc-airdrop-pill',
             toggleMode: false,
         });
-        setIcon(this._airdropPill.icon, 'ext:airdrop');
+        setIcon(this._airdropPill.icon, 'ext:airdrop-white');
         this._airdropPill.connect('clicked', () => this._onAirDropClicked());
 
         this._displayButton = new CCIconButton({
@@ -2060,7 +2145,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
         this._recordButton.connect('clicked', () => this._onRecordClicked());
 
         this._focusPill = new CCPillButton({
-            iconName: 'ext:moon',
+            iconName: 'ext:moon-white',
             title: this._gettext('Focus'),
             styleClass: 'cc-focus-pill',
             toggleMode: true,
@@ -2069,13 +2154,13 @@ export class ControlCenterPanel extends PanelMenu.Button {
         /** Built-in controls grouped into the compact reference rows. */
         this._builtInModules = [
             {id: 'wifi', widget: this._wifiPill, size: 'medium',
-             title: this._gettext('Wi-Fi'), icon: 'ext:wifi-3'},
+             title: this._gettext('Wi-Fi'), icon: 'ext:wifi-white'},
             {id: 'media', widget: this._mediaCard, size: 'large',
              title: this._gettext('Now Playing'), icon: 'audio-x-generic-symbolic'},
             {id: 'bluetooth', widget: this._bluetoothPill, size: 'medium',
-             title: this._gettext('Bluetooth'), icon: 'ext:bluetooth'},
+             title: this._gettext('Bluetooth'), icon: 'ext:bluetooth-white'},
             {id: 'airdrop', widget: this._airdropPill, size: 'medium',
-             title: this._gettext('AirDrop'), icon: 'ext:airdrop'},
+             title: this._gettext('AirDrop'), icon: 'ext:airdrop-white'},
             {id: 'screenshot', widget: this._screenshotButton, size: 'small',
              title: this._gettext('Screenshot'), icon: 'ext:screenshot'},
             {id: 'display', widget: this._displayButton, size: 'small',
@@ -2085,7 +2170,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
             {id: 'record', widget: this._recordButton, size: 'small',
              title: this._gettext('Screen Recording'), icon: 'camera-video-symbolic'},
             {id: 'focus', widget: this._focusPill, size: 'medium',
-             title: this._gettext('Focus'), icon: 'ext:moon'},
+             title: this._gettext('Focus'), icon: 'ext:moon-white'},
         ];
 
         for (const module of this._builtInModules) {
@@ -2915,6 +3000,11 @@ export class ControlCenterPanel extends PanelMenu.Button {
 
         item.connectObject('destroy', () => this._onAdoptedItemDestroyed(identifier), this);
 
+        // Blur my Shell paints the material of an adopted module once the tile
+        // is opted in, exactly as it does for the built-in ones. Offering it at
+        // adoption time means the class is there before the menu is scanned.
+        offerToBlurMyShell([item]);
+
         try {
             this._relayoutCustomGrid();
             // The toggle has now been moved under the adaptive menu root;
@@ -3457,6 +3547,143 @@ export class ControlCenterPanel extends PanelMenu.Button {
             this.menu.box.remove_style_class_name('cc-glass-host');
     }
 
+    /* --------------------------------------------------------- adaptive theme */
+
+    /**
+     * Reads the brightness of the screen behind the open menu and gives the
+     * root container `cc-theme-light` or `cc-theme-dark`. The text, the
+     * symbolic icons, the borders and the fallback cards follow that class, so
+     * the menu stays legible over a bright or a dark backdrop, with the native
+     * glass, with Blur my Shell, with Liquid Glass, or with none of them.
+     *
+     * The reading is asynchronous and the menu may close (or a new open may
+     * start) before it answers; `_themeSampleToken` marks the sample that is
+     * still wanted.
+     */
+    async _refreshAdaptiveTheme() {
+        if (this._destroyed || !this.menu?.isOpen || this._themeSampling)
+            return;
+
+        const token = ++this._themeSampleToken;
+        if (this._themeRetryId) {
+            GLib.source_remove(this._themeRetryId);
+            this._themeRetryId = 0;
+        }
+
+        let luminance = null;
+        this._themeSampling = true;
+        try {
+            // `screenRect()` needs the glass renderer; a Shell without it still
+            // gets a rect from the actor's own transforms.
+            let rect;
+            if (glassAvailable) {
+                rect = screenRect(this.menu.box);
+            } else {
+                const [x, y] = this.menu.box.get_transformed_position();
+                rect = [x, y, this.menu.box.width, this.menu.box.height];
+            }
+            luminance = await sampleScreenLuminance(rect);
+        } catch (e) {
+            console.warn(`${LOG_PREFIX} could not read the backdrop brightness: ${e.message}`);
+        } finally {
+            this._themeSampling = false;
+        }
+
+        // A newer open started, the menu closed, or the extension is going away.
+        if (token !== this._themeSampleToken || this._destroyed || !this.menu?.isOpen)
+            return;
+
+        if (luminance === null || luminance === undefined) {
+            // The first frame of the opening animation is not always there to be
+            // captured yet; one late retry covers it.
+            if (!this._themeRetryId) {
+                this._themeRetryId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 250, () => {
+                    this._themeRetryId = 0;
+                    this._refreshAdaptiveTheme().catch(() => {});
+                    return GLib.SOURCE_REMOVE;
+                });
+            }
+            return;
+        }
+
+        this._lastLuminance = luminance;
+        this._applyAdaptiveTheme(this._themeForLuminance(luminance));
+    }
+
+    /**
+     * The foreground follows the sampled backdrop in either Shell appearance:
+     * bright pixels choose dark labels and glyphs; dark pixels choose light
+     * ones. Hysteresis prevents flicker while the background changes.
+     *
+     * @param {number|null} luminance 0 (black) to 1 (white)
+     * @returns {'light'|'dark'}
+     */
+    _themeForLuminance(luminance) {
+        if (luminance === null || luminance === undefined)
+            return this._themeClass ?? 'light';
+
+        const threshold = this._themeClass === 'light'
+            ? ADAPTIVE_THRESHOLD - ADAPTIVE_HYSTERESIS
+            : ADAPTIVE_THRESHOLD + ADAPTIVE_HYSTERESIS;
+        return luminance > threshold ? 'light' : 'dark';
+    }
+
+    /**
+     * Reads the backdrop over and over while the menu is open. A sample is
+     * skipped while an earlier one is still in flight, so a slow frame never
+     * piles up reads.
+     */
+    _startAdaptiveThemeLoop() {
+        if (this._themeLoopId)
+            return;
+
+        this._themeLoopId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, ADAPTIVE_SAMPLE_MS, () => {
+            this._refreshAdaptiveTheme().catch(() => {});
+            return GLib.SOURCE_CONTINUE;
+        });
+        this._refreshAdaptiveTheme().catch(() => {});
+    }
+
+    _stopAdaptiveThemeLoop() {
+        if (!this._themeLoopId)
+            return;
+        GLib.source_remove(this._themeLoopId);
+        this._themeLoopId = 0;
+    }
+
+    /** @param {'light'|'dark'} theme */
+    _applyAdaptiveTheme(theme) {
+        if (!this.menu?.box)
+            return;
+
+        const changed = this._themeClass !== theme;
+        if (changed) {
+            const light = 'cc-theme-light';
+            const dark = 'cc-theme-dark';
+            this.menu.box.remove_style_class_name(theme === 'light' ? dark : light);
+            this.menu.box.add_style_class_name(theme === 'light' ? light : dark);
+            this._themeClass = theme;
+        }
+
+        // Our own glyphs are explicit-colour files: those with a dark twin take
+        // it on a light menu (symbolic icons already follow the CSS colour).
+        // The loop runs every ADAPTIVE_SAMPLE_MS, so this only walks the tree
+        // when the variant actually changed; the controls built after this call
+        // get their twin from the explicit refreshIconTone() in _init().
+        if (changed)
+            refreshIconTone(this.menu.box);
+    }
+
+    /** Forgets any sample in flight, so a late answer cannot restyle a closed menu. */
+    _cancelAdaptiveTheme() {
+        this._themeSampleToken++;
+        if (this._themeRetryId) {
+            GLib.source_remove(this._themeRetryId);
+            this._themeRetryId = 0;
+        }
+        this._stopAdaptiveThemeLoop();
+    }
+
     /* -------------------------------------------------------------- wifi */
 
     async _initWifi() {
@@ -3498,7 +3725,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
         const connected = enabled && Boolean(this._wifiConnectionName);
 
         this._wifiPill.checked = enabled;
-        setIcon(this._wifiPill.icon, enabled ? 'ext:wifi-blue' : 'ext:wifi-3');
+        setIcon(this._wifiPill.icon, enabled ? 'ext:wifi-blue' : 'ext:wifi-white');
 
         // An enabled Wi-Fi control gets the blue active-state glyph.
         if (connected)
@@ -3671,7 +3898,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
 
         this._bluetoothPill.checked = powered;
         setIcon(this._bluetoothPill.icon,
-            powered ? 'ext:bluetooth-blue' : 'ext:bluetooth');
+            powered ? 'ext:bluetooth-blue' : 'ext:bluetooth-white');
         this._bluetoothPill.subtitleLabel.text =
             powered ? this._gettext('On') : this._gettext('Off');
 
@@ -3681,19 +3908,6 @@ export class ControlCenterPanel extends PanelMenu.Button {
     }
 
     async _onBluetoothClicked() {
-<<<<<<< Updated upstream
-        const powered = this._bluetoothPill.checked;
-
-        // BlueZ refuses to power the adapter off while it is discoverable, so
-        // the two writes have to be serialised.
-        if (!powered) {
-            await setDBusProperty(this._adapterProxy, BLUEZ_ADAPTER_IFACE, 'Discoverable',
-                new GLib.Variant('b', false));
-        }
-
-        await setDBusProperty(this._adapterProxy, BLUEZ_ADAPTER_IFACE, 'Powered',
-            new GLib.Variant('b', powered));
-=======
         const current = this._adapterProxy?.get_cached_property('Powered')?.unpack() ?? false;
         const powered = this._bluetoothPill.checked === current
             ? !current
@@ -3704,7 +3918,6 @@ export class ControlCenterPanel extends PanelMenu.Button {
 
         if (!await setBluetoothAdapterPowered(this._adapterProxy, powered))
             this._syncBluetoothButtons();
->>>>>>> Stashed changes
     }
 
     _onAirDropClicked() {
@@ -3825,7 +4038,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
         this._activeFileTransferApp = null;
         this._airdropClosing = false;
         this._airdropPill.checked = false;
-        setIcon(this._airdropPill.icon, 'ext:airdrop');
+        setIcon(this._airdropPill.icon, 'ext:airdrop-white');
     }
 
     _closeFileTransferApp() {
@@ -3973,14 +4186,18 @@ export class ControlCenterPanel extends PanelMenu.Button {
         this._notificationsSettings = new Gio.Settings({schema_id: NOTIFICATIONS_SCHEMA});
         this._notificationsSettings.bind('show-banners', this._focusPill, 'checked',
             Gio.SettingsBindFlags.DEFAULT | Gio.SettingsBindFlags.INVERT_BOOLEAN);
+        // Keep Focus's blue glyph on a white disc in either state; the
+        // checked property still reflects whether Focus is enabled.
         this._focusPill.connectObject('notify::checked',
             () => this._syncFocusPill(), this);
         this._syncFocusPill();
     }
 
     _syncFocusPill() {
-        setIcon(this._focusPill.icon,
-            this._focusPill.checked ? 'ext:moon-blue' : 'ext:moon');
+        if (!this._focusPill)
+            return;
+        setIcon(this._focusPill.icon, this._focusPill.checked
+            ? 'ext:moon-blue' : 'ext:moon-white');
     }
 
     /* ------------------------------------------------------------ appearance */
@@ -3999,6 +4216,10 @@ export class ControlCenterPanel extends PanelMenu.Button {
         this._darkModeButton.checked = dark;
         setIcon(this._darkModeButton.icon,
             dark ? 'ext:dark-mode-black' : 'ext:dark-mode');
+        // The wallpaper changes with the appearance, so the menu's foreground
+        // and every glyph switch with the button, not after the next sample:
+        // dark mode turns the menu white with black glyphs at once.
+        this._applyAdaptiveTheme(this._themeForLuminance(this._lastLuminance));
     }
 
     /* --------------------------------------------------------------- volume */
@@ -4572,6 +4793,8 @@ export class ControlCenterPanel extends PanelMenu.Button {
     /* ------------------------------------------------------------ teardown */
 
     destroy() {
+        this._destroyed = true;
+        this._cancelAdaptiveTheme();
         this._menuGlass?.destroy();
         this._menuGlass = null;
 
@@ -4867,6 +5090,10 @@ class CCStatusIndicator extends PanelMenu.Button {
         this._statusBlurFallbackId = 0;
         this._statusSampling = false;
         this._statusBmsThemeSignal = 0;
+        this._statusThemeLoopId = 0;
+        this._statusThemeSampleToken = 0;
+        this._statusThemeSampling = false;
+        this._statusThemeVariant = null;
 
         this._icon = new St.Icon({
             ...namedIconProps(iconName),
@@ -4894,6 +5121,11 @@ class CCStatusIndicator extends PanelMenu.Button {
         this.menu.box.add_style_class_name('cc-glyph-menu');
         this.menu.actor.add_style_class_name('cc-bubbles-pointer');
 
+        // Let BMS claim this popup on its first scan instead of layering a
+        // second blur over it after it has already opened.
+        if (blurOnly && glassSetting('follow-bms', false))
+            offerToBlurMyShell([this.menu.box]);
+
         if (blurOnly) {
             this.menu.box.add_style_class_name('cc-status-blur-sheet');
             // On supported Shells the menu glass supplies both the rounded
@@ -4914,9 +5146,8 @@ class CCStatusIndicator extends PanelMenu.Button {
                 path,
                 owner: 'status-menu',
                 menu: this.menu,
-                // The normal status popups are handled as popups by BMS; do
-                // not opt their entire menu box in as a separate panel-like
-                // surface. Native glass still uses the single sheet.
+                // With Follow BMS the complete status sheet is one region;
+                // native glass uses the same single-sheet geometry otherwise.
                 collect: () => blurOnly && glassSetting('follow-bms', false)
                     ? [] : blurOnly ? [this.menu.box] : collectBubbles(this.menu.box),
                 ...(blurOnly
@@ -4954,12 +5185,31 @@ class CCStatusIndicator extends PanelMenu.Button {
             if (isOpen) {
                 this._onMenuOpened();
             } else {
+                this._stopStatusThemeLoop();
+                this._statusBmsActive = false;
+                this._statusHasBackdropSample = false;
                 if (this._blurOnlyMenu && glassSetting('follow-bms', false)) {
                     detachBlur(this.menu.box);
-                    this._statusBmsActive = false;
                 }
                 this._applyVisibility();
             }
+        }, this);
+
+        this.menu.box.connectObject('notify::style-class', () => {
+            if (!this._blurOnlyMenu || !this.menu?.isOpen ||
+                !glassSetting('follow-bms', false) ||
+                this._statusBmsActive ||
+                !blurredByBlurMyShell(this.menu.box))
+                return;
+
+            this._statusBmsActive = true;
+            this._statusHasBackdropSample = true;
+            detachBlur(this.menu.box);
+            if (this._statusBlurFallbackId) {
+                GLib.source_remove(this._statusBlurFallbackId);
+                this._statusBlurFallbackId = 0;
+            }
+            this._syncStatusGlass(true);
         }, this);
 
         // addToStatusArea() shows the container right after construction, and
@@ -5001,41 +5251,26 @@ class CCStatusIndicator extends PanelMenu.Button {
 
         this._ensureMenuBuilt();
 
+        if (this._blurOnlyMenu)
+            this._startStatusThemeLoop();
+
         // If the GPU glass shader cannot become ready on this machine, keep a
         // conventional background blur behind the same translucent sheet.
         const wantsBms = glassSetting('follow-bms', false);
         if (this._blurOnlyMenu) {
             if (wantsBms) {
                 this.menu.box.add_style_class_name('cc-status-follow-bms');
-                attachBlur(this.menu.box, {
-                    sigma: 20, radius: 24, force: true, allowWithBms: true,
-                });
+                offerToBlurMyShell([this.menu.box]);
+                refreshBlurMyShell(this.menu.actor);
+                this._statusBmsActive = blurredByBlurMyShell(this.menu.box);
+                this._statusHasBackdropSample = this._statusBmsActive;
                 this._syncStatusTheme();
             } else if (!glassAvailable) {
                 attachBlur(this.menu.box, {sigma: 18, radius: 24, force: true});
             }
         }
-        if (this._blurOnlyMenu && (glassAvailable || wantsBms) && !this._statusBlurFallbackId) {
-            this._statusBlurFallbackId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 450, () => {
-                this._statusBlurFallbackId = 0;
-                if (!this.menu?.isOpen || this._statusHasBackdropSample)
-                    return GLib.SOURCE_REMOVE;
-
-                if (blurredByBlurMyShell(this.menu.box)) {
-                    this._statusBmsActive = true;
-                    this._statusHasBackdropSample = true;
-                    this._syncStatusGlass(true);
-                } else if (wantsBms) {
-                    this._syncStatusTheme();
-                    attachBlur(this.menu.box, {
-                        sigma: 20, radius: 24, force: true, allowWithBms: true,
-                    });
-                } else {
-                    attachBlur(this.menu.box, {sigma: 18, radius: 24, force: true});
-                }
-                return GLib.SOURCE_REMOVE;
-            });
-        }
+        if (this._blurOnlyMenu && (glassAvailable || wantsBms))
+            this._scheduleStatusBlurFallback();
 
         // Reading a daemon is asynchronous, and a daemon that answers with
         // something unexpected must not become an unhandled rejection: the
@@ -5149,7 +5384,10 @@ class CCStatusIndicator extends PanelMenu.Button {
         setPanelIcon(this._icon, this._glyphName, darkText);
     }
 
-    /** Follow BMS's popup palette, or GNOME's appearance when BMS is disabled. */
+    /**
+     * Follows BMS's popup palette when it paints the sheet, and the brightness
+     * behind it otherwise (the appearance is the answer until the first sample).
+     */
     _watchStatusTheme() {
         const source = Gio.SettingsSchemaSource.get_default();
         const interfaceSchema = source?.lookup(INTERFACE_SCHEMA, true);
@@ -5204,10 +5442,80 @@ class CCStatusIndicator extends PanelMenu.Button {
         if (!this.menu?.box)
             return;
 
+        if (this._blurOnlyMenu && this.menu.isOpen) {
+            this._sampleStatusTheme().catch(() => {});
+            return;
+        }
+
         const theme = glassSetting('follow-bms', false)
             ? (blurMyShellIsDark() ? 'dark' : 'light')
             : statusMenuTheme(this._appearanceSettings, this._shellThemeSettings);
         this._applyStatusTheme(theme);
+    }
+
+    _startStatusThemeLoop() {
+        if (!this._blurOnlyMenu || this._statusThemeLoopId)
+            return;
+
+        this._sampleStatusTheme().catch(() => {});
+        this._statusThemeLoopId = GLib.timeout_add(
+            GLib.PRIORITY_DEFAULT, STATUS_THEME_SAMPLE_MS, () => {
+                if (this._destroyed || !this.menu?.isOpen ||
+                    this.menu.actor.visible !== true) {
+                    this._statusThemeLoopId = 0;
+                    this._statusThemeSampleToken++;
+                    return GLib.SOURCE_REMOVE;
+                }
+
+                this._sampleStatusTheme().catch(() => {});
+                return GLib.SOURCE_CONTINUE;
+            });
+    }
+
+    _stopStatusThemeLoop() {
+        this._statusThemeSampleToken++;
+        if (!this._statusThemeLoopId)
+            return;
+
+        GLib.source_remove(this._statusThemeLoopId);
+        this._statusThemeLoopId = 0;
+    }
+
+    async _sampleStatusTheme() {
+        if (this._statusThemeSampling || this._destroyed ||
+            !this.menu?.isOpen || this.menu.actor.visible !== true)
+            return;
+
+        const token = ++this._statusThemeSampleToken;
+        this._statusThemeSampling = true;
+        try {
+            const rect = glassAvailable
+                ? screenRect(this.menu.actor)
+                : [...this.menu.actor.get_transformed_position(),
+                    ...this.menu.actor.get_transformed_size()];
+            const luminance = await sampleScreenLuminance(rect);
+            if (token !== this._statusThemeSampleToken || this._destroyed ||
+                !this.menu?.isOpen || luminance === null || luminance === undefined)
+                return;
+
+            let theme = this._statusThemeVariant;
+            if (theme === 'light') {
+                if (luminance < STATUS_THEME_DARK_THRESHOLD)
+                    theme = 'dark';
+            } else if (theme === 'dark') {
+                if (luminance > STATUS_THEME_LIGHT_THRESHOLD)
+                    theme = 'light';
+            } else {
+                theme = luminance >= 0.5 ? 'light' : 'dark';
+            }
+
+            this._statusThemeVariant = theme;
+            this._applyStatusTheme(theme);
+        } catch (e) {
+            console.warn(`${LOG_PREFIX} could not read the status-menu backdrop: ${e.message}`);
+        } finally {
+            this._statusThemeSampling = false;
+        }
     }
 
     _syncFollowBmsStatusMode() {
@@ -5216,17 +5524,52 @@ class CCStatusIndicator extends PanelMenu.Button {
 
         if (glassSetting('follow-bms', false)) {
             this.menu.box.add_style_class_name('cc-status-follow-bms');
-            if (this.menu.isOpen)
-                attachBlur(this.menu.box, {
-                    sigma: 20, radius: 24, force: true, allowWithBms: true,
-                });
+            offerToBlurMyShell([this.menu.box]);
+            if (this.menu.isOpen) {
+                refreshBlurMyShell(this.menu.actor);
+                this._statusBmsActive = blurredByBlurMyShell(this.menu.box);
+                this._statusHasBackdropSample = this._statusBmsActive;
+                this._scheduleStatusBlurFallback();
+            }
         } else {
             this.menu.box.remove_style_class_name('cc-status-follow-bms');
             detachBlur(this.menu.box);
             if (!glassAvailable)
                 attachBlur(this.menu.box, {sigma: 18, radius: 24, force: true});
+            if (this.menu.isOpen) {
+                this._statusBmsActive = false;
+                this._statusHasBackdropSample = false;
+                this._scheduleStatusBlurFallback();
+            }
         }
         this._syncStatusTheme();
+    }
+
+    _scheduleStatusBlurFallback() {
+        if (!this._blurOnlyMenu || this._statusBlurFallbackId)
+            return;
+
+        this._statusBlurFallbackId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 450, () => {
+            this._statusBlurFallbackId = 0;
+            if (this._destroyed || !this.menu?.isOpen || this._statusHasBackdropSample)
+                return GLib.SOURCE_REMOVE;
+
+            const followBms = glassSetting('follow-bms', false);
+            if (followBms && blurredByBlurMyShell(this.menu.box)) {
+                this._statusBmsActive = true;
+                this._statusHasBackdropSample = true;
+                this._syncStatusGlass(true);
+            } else {
+                this._syncStatusTheme();
+                attachBlur(this.menu.box, {
+                    sigma: followBms ? 20 : 18,
+                    radius: 24,
+                    force: true,
+                    allowWithBms: followBms,
+                });
+            }
+            return GLib.SOURCE_REMOVE;
+        });
     }
 
     _applyStatusTheme(theme) {
@@ -5245,10 +5588,8 @@ class CCStatusIndicator extends PanelMenu.Button {
         if (this._blurOnlyMenu && glassSetting('follow-bms', false)) {
             this.menu.box.remove_style_class_name('cc-status-glass-active');
             this.menu.box.add_style_class_name('cc-status-follow-bms');
-            if (this.menu.isOpen)
-                attachBlur(this.menu.box, {
-                    sigma: 20, radius: 24, force: true, allowWithBms: true,
-                });
+            // BMS owns the backdrop now; the native effect is added only by
+            // the delayed fallback when BMS does not claim this popup.
             this._syncStatusTheme();
             return;
         }
@@ -5256,8 +5597,8 @@ class CCStatusIndicator extends PanelMenu.Button {
         if (active) {
             detachBlur(this.menu.box);
             this.menu.box.add_style_class_name('cc-status-glass-active');
-            // Glass controls only the material. Foreground and tint follow the
-            // Shell theme, not the brightness of the wallpaper underneath.
+            // Glass controls only the material: the foreground keeps following
+            // the brightness behind the sheet, like the main menu does.
             this._syncStatusTheme();
             if (this._statusBackdropActive)
                 this._sampleStatusBackdrop();
@@ -5283,6 +5624,8 @@ class CCStatusIndicator extends PanelMenu.Button {
             GLib.source_remove(this._statusAdaptId);
             this._statusAdaptId = 0;
         }
+
+        this._stopStatusThemeLoop();
 
         if (this._statusBlurFallbackId) {
             GLib.source_remove(this._statusBlurFallbackId);
@@ -6552,19 +6895,7 @@ export class BluetoothStatusIndicator extends CCStatusIndicator {
             : this._bluetoothToggle.checked;
         this._bluetoothToggle.checked = powered;
 
-        // BlueZ refuses to power the adapter off while it is discoverable, so
-        // the two writes have to be serialised.
-        if (!powered) {
-            const cleared = await setDBusProperty(this._adapter, BLUEZ_ADAPTER_IFACE,
-                'Discoverable', new GLib.Variant('b', false));
-            if (!cleared) {
-                this._sync();
-                return;
-            }
-        }
-
-        if (!await setDBusProperty(this._adapter, BLUEZ_ADAPTER_IFACE, 'Powered',
-            new GLib.Variant('b', powered))) {
+        if (!await setBluetoothAdapterPowered(this._adapter, powered)) {
             this._sync();
             return;
         }
@@ -6839,12 +7170,6 @@ const POWER_PROFILE_LABELS = {
     'power-saver': 'Power Saver',
     'balanced': 'Balanced',
     'performance': 'Performance',
-};
-
-const POWER_PROFILE_ICONS = {
-    'power-saver': 'power-profile-power-saver-symbolic',
-    'balanced': 'power-profile-balanced-symbolic',
-    'performance': 'power-profile-performance-symbolic',
 };
 
 /**
@@ -7126,7 +7451,7 @@ export class BatteryStatusIndicator extends CCStatusIndicator {
                 continue;
 
             const isActive = name === active;
-            const button = this._createPowerProfileRow(name,
+            const button = this._createPowerProfileRow(
                 this._gettext(POWER_PROFILE_LABELS[name] ?? name), isActive);
             button.connectObject('clicked', () => {
                 // A selected mode is a choice, not a toggle that can be left
@@ -7144,7 +7469,7 @@ export class BatteryStatusIndicator extends CCStatusIndicator {
         this._segment.visible = available;
     }
 
-    _createPowerProfileRow(name, label, active) {
+    _createPowerProfileRow(label, active) {
         const button = new St.Button({
             style_class: 'cc-power-mode-row',
             can_focus: true,
@@ -7160,13 +7485,6 @@ export class BatteryStatusIndicator extends CCStatusIndicator {
             orientation: Clutter.Orientation.HORIZONTAL,
             x_expand: true,
         });
-        const badge = new St.Bin({
-            style_class: 'cc-power-mode-icon-badge',
-            child: new St.Icon({
-                icon_name: POWER_PROFILE_ICONS[name] ?? 'battery-symbolic',
-                style_class: 'cc-power-mode-icon',
-            }),
-        });
         const title = new St.Label({
             text: label,
             style_class: 'cc-power-mode-label',
@@ -7181,7 +7499,6 @@ export class BatteryStatusIndicator extends CCStatusIndicator {
         button.connectObject('notify::checked', () => {
             check.visible = button.checked;
         }, this);
-        content.add_child(badge);
         content.add_child(title);
         content.add_child(check);
         button.set_child(content);
