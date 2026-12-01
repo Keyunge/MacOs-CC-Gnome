@@ -80,7 +80,10 @@ export class GlobalShortcut {
             const action = global.display.grab_accelerator(
                 this.#accelerator, Meta.KeyBindingFlags.NONE);
             if (action === Meta.KeyBindingAction.NONE) {
-                if (attempt < 12) {
+                // Login startup can still be registering media-key and shell
+                // bindings when extensions are enabled. Keep retrying briefly
+                // rather than permanently losing the shortcut on that race.
+                if (attempt < 40) {
                     this.#retryId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 250, () => {
                         this.#retryId = 0;
                         this.#grab(attempt + 1);

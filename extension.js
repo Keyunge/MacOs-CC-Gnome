@@ -41,9 +41,15 @@ class SpotlightPanelButton extends PanelMenu.Button {
         super._init(0.0, gettext('Spotlight Search'));
 
         this._onActivate = onActivate;
-        // GNOME 50 uses this gesture to open PanelMenu.Button's popup. This
-        // button is a direct action, so let our event handler own left-clicks.
+        // This is a direct action rather than a popup. Keep the input gesture
+        // on the PanelMenu.Button itself; the panel's St.Bin wrapper is only
+        // layout and does not participate in the native click path.
         this._clickGesture?.set_enabled(false);
+        this._activationGesture = new Clutter.ClickGesture();
+        this._activationGesture.set_recognize_on_press(true);
+        this._activationGesture.connectObject('recognize',
+            () => this._onActivate?.(), this);
+        this.add_action(this._activationGesture);
 
         this.add_style_class_name('cc-panel-button');
         this.add_style_class_name('cc-spotlight-panel-button');
@@ -76,19 +82,6 @@ class SpotlightPanelButton extends PanelMenu.Button {
         super.destroy();
     }
 
-    vfunc_event(event) {
-        const type = event.type();
-        if ((type === Clutter.EventType.BUTTON_PRESS &&
-             event.get_button() === Clutter.BUTTON_PRIMARY) ||
-            type === Clutter.EventType.TOUCH_BEGIN) {
-            this._onActivate?.();
-            return Clutter.EVENT_STOP;
-        }
-
-        // St.Widget has no event vfunc to chain to in recent GNOME Shell.
-        return Clutter.EVENT_PROPAGATE;
-    }
-
     vfunc_key_press_event(event) {
         const key = event.get_key_symbol();
         if (key === Clutter.KEY_Return || key === Clutter.KEY_KP_Enter ||
@@ -117,6 +110,14 @@ class QuickTogglePanelIndicator extends PanelMenu.Button {
         this._active = false;
         this._panelEnabled = true;
         this._clickGesture?.set_enabled(false);
+        // This button performs a direct action instead of opening its unused
+        // PanelMenu popup. Use a Clutter action for GNOME 50, where the native
+        // PanelMenu ClickGesture runs before widget vfunc_event handlers.
+        this._activationGesture = new Clutter.ClickGesture();
+        this._activationGesture.set_recognize_on_press(true);
+        this._activationGesture.connectObject('recognize',
+            () => this._toggleSource(), this);
+        this.add_action(this._activationGesture);
         this.add_style_class_name('cc-panel-button');
         this.add_style_class_name('cc-quick-toggle-panel-button');
         this._panelIcon = new St.Icon({
@@ -201,17 +202,6 @@ class QuickTogglePanelIndicator extends PanelMenu.Button {
         super.destroy();
     }
 
-    vfunc_event(event) {
-        const type = event.type();
-        if ((type === Clutter.EventType.BUTTON_PRESS &&
-             event.get_button() === Clutter.BUTTON_PRIMARY) ||
-            type === Clutter.EventType.TOUCH_BEGIN) {
-            this._toggleSource();
-            return Clutter.EVENT_STOP;
-        }
-        return Clutter.EVENT_PROPAGATE;
-    }
-
     vfunc_key_press_event(event) {
         const key = event.get_key_symbol();
         if (key === Clutter.KEY_Return || key === Clutter.KEY_KP_Enter ||
@@ -235,6 +225,9 @@ export default class ControlCenterExtension extends Extension {
     #clockSettings = null;
     #clockSettingsSignalIds = [];
     #spotlight = null;
+    #deferredStartupId = 0;
+    #pendingSpotlightToggle = false;
+    #pendingControlCenterToggle = false;
     #shortcutSettings = null;
     #shortcutSettingsSignalIds = [];
     #spotlightShortcut = null;
@@ -262,6 +255,10 @@ export default class ControlCenterExtension extends Extension {
             console.warn(`macos-control-center: the glass settings are not available: ${e.message}`);
         }
 
+        // Register global shortcuts before constructing the panel and Spotlight;
+        // those synchronous UI builds used to delay the first available press.
+        this.#setupShortcuts();
+
         this.#panel = new ControlCenterPanel(this);
 
         // Match the reference order while keeping Bluetooth available:
@@ -273,7 +270,7 @@ export default class ControlCenterExtension extends Extension {
             ['wifi', new WifiStatusIndicator(params)],
             ['spotlight', new SpotlightPanelButton({
                 gettext,
-                onActivate: () => this.#spotlight?.toggle(),
+                onActivate: () => this.#toggleSpotlight(),
             })],
         ];
 
@@ -314,27 +311,14 @@ export default class ControlCenterExtension extends Extension {
         this.#excludeBlurOnlyMenusFromLiquidGlass();
         this.#arrangeStatusArea();
         this.#setupClockFormat();
-
-        // Spotlight is independent of the bar: if it cannot start, the control
-        // centre and the glyphs above are unaffected.
-        try {
-            this.#spotlight = new Spotlight(this);
-        } catch (e) {
-            console.error(`macos-control-center: Spotlight failed to start: ${e.message}`);
-            this.#spotlight = null;
+        if (this.#pendingControlCenterToggle) {
+            this.#pendingControlCenterToggle = false;
+            this.#panel.menu.toggle();
         }
 
-        this.#setupShortcuts();
-
-        // Glass for whatever dock is running, if there is one. Independent of
-        // everything above, and silent when there is no dock to find.
-        try {
-            this.#docks = new DockWatcher(this.path);
-            this.#docks.start();
-        } catch (e) {
-            console.error(`macos-control-center: dock glass failed to start: ${e.message}`);
-            this.#docks = null;
-        }
+        // Spotlight builds its search UI and starts provider discovery; dock
+        // discovery also scans other extensions. Let the panel paint first.
+        this.#scheduleDeferredStartup();
 
         // The Shell moves the clock back to the centre box on every session
         // mode change (lock, unlock, login screen), so the arrangement has to
@@ -346,6 +330,11 @@ export default class ControlCenterExtension extends Extension {
 
     disable() {
         Main.sessionMode.disconnectObject(this);
+
+        if (this.#deferredStartupId) {
+            GLib.source_remove(this.#deferredStartupId);
+            this.#deferredStartupId = 0;
+        }
 
         this.#docks?.stop();
         this.#docks = null;
@@ -378,16 +367,10 @@ export default class ControlCenterExtension extends Extension {
             this.#shortcutSettings = this.getSettings();
             this.#spotlightShortcut = new GlobalShortcut(
                 this.#shortcutSettings.get_string('spotlight-shortcut'),
-                () => this.#spotlight?.toggle());
+                () => this.#toggleSpotlight());
             this.#controlCenterShortcut = new GlobalShortcut(
                 this.#shortcutSettings.get_string('control-center-shortcut'),
-                () => {
-                    const menu = this.#panel?.menu;
-                    if (menu)
-                        menu.toggle();
-                    else
-                        console.warn('macos-control-center: shortcut fired before the control center menu was ready');
-                });
+                () => this.#toggleControlCenter());
 
             this.#shortcutSettingsSignalIds = [
                 this.#shortcutSettings.connect('changed::spotlight-shortcut', () =>
@@ -401,6 +384,60 @@ export default class ControlCenterExtension extends Extension {
             console.warn(`macos-control-center: configurable shortcuts are unavailable: ${e.message}`);
             this.#clearShortcuts();
         }
+    }
+
+    #toggleSpotlight() {
+        if (this.#spotlight) {
+            this.#spotlight.toggle();
+            return;
+        }
+
+        // A key press can race the deferred first-frame setup. Preserve it and
+        // open Spotlight as soon as its lightweight idle initialization ends.
+        this.#pendingSpotlightToggle = !this.#pendingSpotlightToggle;
+    }
+
+    #toggleControlCenter() {
+        if (this.#panel?.menu) {
+            this.#panel.menu.toggle();
+            return;
+        }
+        this.#pendingControlCenterToggle = !this.#pendingControlCenterToggle;
+    }
+
+    #scheduleDeferredStartup() {
+        if (this.#deferredStartupId)
+            return;
+
+        this.#deferredStartupId = GLib.idle_add(GLib.PRIORITY_LOW, () => {
+            this.#deferredStartupId = 0;
+            if (!this.#panel)
+                return GLib.SOURCE_REMOVE;
+
+            try {
+                this.#spotlight = new Spotlight(this);
+                if (this.#pendingSpotlightToggle) {
+                    this.#pendingSpotlightToggle = false;
+                    this.#spotlight.toggle();
+                }
+            } catch (e) {
+                console.error(`macos-control-center: Spotlight failed to start: ${e.message}`);
+                this.#spotlight = null;
+                this.#pendingSpotlightToggle = false;
+            }
+
+            // Dock discovery is independent of the panel and can happen after
+            // the first interaction without delaying menu or shortcut setup.
+            try {
+                this.#docks = new DockWatcher(this.path);
+                this.#docks.start();
+            } catch (e) {
+                console.error(`macos-control-center: dock glass failed to start: ${e.message}`);
+                this.#docks = null;
+            }
+
+            return GLib.SOURCE_REMOVE;
+        });
     }
 
     #clearShortcuts() {
@@ -540,6 +577,7 @@ export default class ControlCenterExtension extends Extension {
         if (this.#quickToggleIndicators.has(item))
             return;
 
+<<<<<<< Updated upstream
         const title = (item.title ?? '').trim().toLocaleLowerCase();
         const iconName = String(item.icon_name ?? '').toLocaleLowerCase();
         // These have dedicated locations or should stay in their own menus.
@@ -556,6 +594,16 @@ export default class ControlCenterExtension extends Extension {
                 .map(label => this.#panel._gettext(label).toLocaleLowerCase()),
         ]);
         if (!title || builtInTitles.has(title) || /power-profile|iphone-mirroring/.test(iconName))
+=======
+        const normalize = value => String(value ?? '').toLocaleLowerCase()
+            .normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        const caffeineOnly = [item.title, item.icon_name, item.gicon?.to_string?.()]
+            .some(value => /caffeine|cafeina|coffee|hot-beverage/.test(normalize(value)));
+        // Keep only the requested Caffeine marker in the panel. Mirroring every
+        // active third-party toggle creates stray icons (including wired-mode
+        // controls) beside the dedicated Wi-Fi/Ethernet indicator.
+        if (!caffeineOnly || isPowerProfileItem(item))
+>>>>>>> Stashed changes
             return;
 
         const sequence = ++this.#quickToggleSequence;
@@ -687,15 +735,52 @@ export default class ControlCenterExtension extends Extension {
             clock,
         ];
 
+<<<<<<< Updated upstream
+=======
+        if (this.#isLockScreen()) {
+            for (const actor of group) {
+                if (!actor)
+                    continue;
+                this.#placeStatusActor(rightBox, actor);
+            }
+            return;
+        }
+
+        if (!Main.sessionMode?.isPrimary)
+            return;
+
+        const clock = Main.panel.statusArea.dateMenu?.container ?? null;
+
+        // Where the clock came from, so disable() can hand it back. Clutter has
+        // no index getter, so the index comes from the parent's children.
+        if (clock && !this.#clockHome) {
+            const home = clock.get_parent();
+            if (home)
+                this.#clockHome = [home, home.get_children().indexOf(clock)];
+        }
+
+        group.push(clock);
+
+>>>>>>> Stashed changes
         for (const actor of group) {
             if (!actor)
                 continue;
+            this.#placeStatusActor(rightBox, actor);
+        }
+    }
 
-            // A reparent has to go through remove_child(), and appending in this
-            // order is what establishes the arrangement.
+    /** Reorder a panel item without detaching its menu or gesture actions. */
+    #placeStatusActor(rightBox, actor) {
+        if (actor.get_parent() !== rightBox) {
             actor.get_parent()?.remove_child(actor);
             rightBox.add_child(actor);
+            return;
         }
+
+        const children = rightBox.get_children();
+        const lastChild = children[children.length - 1];
+        if (lastChild && lastChild !== actor)
+            rightBox.set_child_above_sibling(actor, lastChild);
     }
 
     /** Gives the clock back to the box it was in before the first arrange. */

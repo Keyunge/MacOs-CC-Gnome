@@ -211,12 +211,12 @@ export function chosenSmoothing() {
 
 /** The default look: a fairly strong white tint, for a bright glass. */
 const DEFAULT_MATERIAL = {
-    tint: [1, 1, 1],
-    tintStrength: 0.36,
+    tint: [0.5, 0.5, 0.5],
+    tintStrength: 0,
     cornerRadius: 18,
     blurRadius: 8,
     brightness: 1.0,
-    saturation: 1.5,
+    saturation: 1.0,
     contrast: 1.0,
 };
 

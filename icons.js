@@ -18,6 +18,8 @@ const PREFIX = 'ext:';
 // macOS glyphs bundled with the extension. Controls without a matching asset
 // continue to use their semantically correct GNOME symbolic icon.
 const SF_SYMBOL_FILES = {
+    'ethernet': 'ethernet-symbolic.svg',
+    'ethernet-black': 'ethernet-symbolic-black.svg',
     'battery-0': 'battery-panel-menu-hd-0.png',
     'battery-0-charging': 'battery-panel-menu-hd-0-charging.png',
     'battery-25': 'battery-panel-menu-hd-25.png',
@@ -42,6 +44,11 @@ const SF_SYMBOL_FILES = {
     'wifi-2': 'wifi.medium.svg',
     'wifi-3': 'wifi.svg',
     'wifi-blue': 'wifi-blue.svg',
+<<<<<<< Updated upstream
+=======
+    'wifi-white': 'wifi.svg',
+    'wifi-white-black': 'wifi.black.svg',
+>>>>>>> Stashed changes
     'wifi-error': 'wifi.exclamationmark.svg',
     'wifi-disabled': 'wifi.slash.svg',
     'wifi-1-black': 'wifi.weak.black.svg',
@@ -53,9 +60,16 @@ const SF_SYMBOL_FILES = {
     'spotlight-panel-black': 'spotlight-panel-black.svg',
     'bluetooth': 'icons8-bluetooth-48.png',
     'bluetooth-black': 'icons8-bluetooth-black.png',
+    'bluetooth-white-black': 'icons8-bluetooth-black.png',
     'bluetooth-blue': 'icons8-bluetooth-blue-48.png',
     'bluetooth-connected': 'icons8-bluetooth-connected-48.png',
     'airdrop': 'airdrop.svg',
+<<<<<<< Updated upstream
+=======
+    'airdrop-white': 'airdrop.svg',
+    'airdrop-white-black': 'airdrop-black.svg',
+    'airdrop-black': 'airdrop-black.svg',
+>>>>>>> Stashed changes
     'airdrop-blue': 'airdrop-blue.svg',
     'airplay-audio': 'airplay-audio.svg',
     'caffeine': 'caffeine-symbolic.svg',
@@ -106,6 +120,7 @@ function fallbackFor(key) {
         return 'view-app-grid-symbolic';
 
     return {
+        'ethernet': 'network-wired-symbolic',
         'wifi-1': 'network-wireless-signal-weak-symbolic',
         'wifi-2': 'network-wireless-signal-ok-symbolic',
         'wifi-3': 'network-wireless-signal-excellent-symbolic',
@@ -185,6 +200,7 @@ const PANEL_DARK_VARIANTS = new Set([
     'ext:wifi-1', 'ext:wifi-2', 'ext:wifi-3',
     'ext:wifi-error', 'ext:wifi-disabled',
     'ext:bluetooth',
+    'ext:ethernet',
     'ext:spotlight-panel',
     'ext:dark-mode', 'ext:mirror', 'ext:screenshot', 'ext:caffeine',
 ]);

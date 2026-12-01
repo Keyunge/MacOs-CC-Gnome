@@ -79,7 +79,7 @@
 .cc-status-indicator:active,
 .cc-status-indicator:focus,
 .cc-status-indicator:checked {
-    background-color: rgba(255, 255, 255, 0.22);
+    background-color: transparent;
     border-radius: 7px;
 }
 
@@ -191,8 +191,8 @@
 .cc-bubbles.cc-menu .cc-custom-grid .quick-toggle {
     background-color: rgba(40, 40, 46, 0.50);
     background-gradient-direction: vertical;
-    background-gradient-start: rgba(90, 90, 100, 0.55);
-    background-gradient-end: rgba(30, 30, 36, 0.50);
+    background-gradient-start: rgba(90, 90, 90, 0.55);
+    background-gradient-end: rgba(30, 30, 30, 0.50);
     border: 1px solid rgba(255, 255, 255, 0.26);
     box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.35);
 }
@@ -365,6 +365,25 @@
 }
 
 .cc-custom-grid .quick-toggle:checked .quick-toggle-icon {
+    background-color: #ffffff;
+    color: #0a84ff;
+}
+
+/* Quick Toggles use symbolic glyphs from GNOME and third-party extensions.
+ * Give every toggle the same adaptive foreground as the built-in controls;
+ * the active marker remains blue on its white disc in either backdrop tone. */
+.cc-menu.cc-theme-light .cc-custom-grid .quick-toggle .quick-toggle-icon {
+    background-color: rgba(0, 0, 0, 0.08);
+    color: #1d1d1f;
+}
+
+.cc-menu.cc-theme-dark .cc-custom-grid .quick-toggle .quick-toggle-icon {
+    background-color: rgba(255, 255, 255, 0.18);
+    color: #f5f5f7;
+}
+
+.cc-menu.cc-theme-light .cc-custom-grid .quick-toggle:checked .quick-toggle-icon,
+.cc-menu.cc-theme-dark .cc-custom-grid .quick-toggle:checked .quick-toggle-icon {
     background-color: #ffffff;
     color: #0a84ff;
 }
@@ -909,16 +928,12 @@
     width: 44px;
     height: 44px;
     border-radius: 10px;
-    background-color: rgba(255, 255, 255, 0.16);
+    background-color: rgba(160, 160, 160, 0.26);
     background-size: cover;
     background-position: center;
     background-repeat: no-repeat;
-    border: 1px solid rgba(255, 255, 255, 0.18);
+    border: 1px solid rgba(255, 255, 255, 0.14);
     color: rgba(255, 255, 255, 0.70);
-}
-
-.cc-media-art-icon {
-    icon-size: 26px;
 }
 
 .cc-media-meta {
@@ -1116,45 +1131,6 @@
 
 .cc-bottom-bar {
     spacing: 8px;
-}
-
-.cc-size-picker {
-    width: 124px;
-    padding: 6px;
-    border-radius: 14px;
-    background-color: rgba(242, 241, 238, 0.96);
-    border: 1px solid rgba(255, 255, 255, 0.88);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
-    color: #171719;
-}
-
-.cc-size-picker-content {
-    spacing: 3px;
-}
-
-.cc-size-picker-title {
-    padding: 2px 8px 4px;
-    font-size: 11px;
-    color: rgba(25, 25, 28, 0.58);
-}
-
-.cc-size-picker-option {
-    min-height: 32px;
-    padding: 0 9px;
-    border-radius: 8px;
-    background-color: transparent;
-    color: #171719;
-}
-
-.cc-size-picker-option:hover,
-.cc-size-picker-option:focus {
-    background-color: rgba(0, 0, 0, 0.07);
-}
-
-.cc-size-picker-option.selected {
-    background-color: #0a84ff;
-    color: #ffffff;
-    font-weight: 700;
 }
 
 .cc-bottom-button {
@@ -2160,18 +2136,28 @@
     color: #ffffff;
 }
 
+<<<<<<< Updated upstream
 /* In Follow BMS mode these top-bar popovers use the extension's own rounded
  * blur effect. Keep the tint at the two ends of the palette and every glyph
  * legible against it, regardless of colors inherited from BMS or the Shell. */
 .popup-menu-content.cc-menu.cc-glyph-menu.cc-status-blur-sheet.cc-status-follow-bms.cc-status-theme-light {
     background-color: rgba(255, 255, 255, 0.90);
+=======
+/* Follow BMS supplies the backdrop blur; do not add a second gray wash. */
+.popup-menu-content.cc-menu.cc-glyph-menu.cc-status-blur-sheet.cc-status-follow-bms.cc-status-theme-light {
+    background-color: transparent;
+>>>>>>> Stashed changes
     background-image: none;
     border-color: rgba(255, 255, 255, 0.96);
     color: #000000;
 }
 
 .popup-menu-content.cc-menu.cc-glyph-menu.cc-status-blur-sheet.cc-status-follow-bms.cc-status-theme-dark {
+<<<<<<< Updated upstream
     background-color: rgba(0, 0, 0, 0.90);
+=======
+    background-color: transparent;
+>>>>>>> Stashed changes
     background-image: none;
     border-color: rgba(255, 255, 255, 0.18);
     color: #ffffff;
@@ -2591,7 +2577,7 @@
 
 .bms-popup-background-dark .cc-bubbles.cc-glass-active .bms-popup-blurred,
 .bms-popup-surface-dark .cc-bubbles.cc-glass-active .bms-popup-blurred {
-    background-color: rgba(30, 30, 33, 0.5) !important;
+    background-color: transparent !important;
 }
 
 .bms-popup-background-light .cc-bubbles.cc-glass-active .bms-popup-blurred,
@@ -2602,7 +2588,7 @@
 }
 
 .cc-bubbles.cc-glass-active .bms-popup-blurred:hover {
-    background-color: rgba(52, 52, 56, 0.55) !important;
+    background-color: transparent !important;
 }
 
 .cc-bubbles.cc-glass-active .cc-pill.bms-popup-blurred:checked,
@@ -2627,21 +2613,50 @@
 .bms-popup-background-dark .cc-spot-column.cc-glass-active .cc-spot-circle.bms-popup-blurred:focus,
 .bms-popup-surface-dark .cc-spot-column.cc-glass-active .cc-spot-circle.bms-popup-blurred:hover,
 .bms-popup-surface-dark .cc-spot-column.cc-glass-active .cc-spot-circle.bms-popup-blurred:focus {
+<<<<<<< Updated upstream
     background-color: rgba(52, 52, 56, 0.55) !important;
+=======
+    background-color: transparent !important;
+>>>>>>> Stashed changes
 }
 
 .bms-popup-background-light .cc-spot-column.cc-glass-active .cc-spot-circle.bms-popup-blurred:hover,
 .bms-popup-background-light .cc-spot-column.cc-glass-active .cc-spot-circle.bms-popup-blurred:focus,
 .bms-popup-surface-light .cc-spot-column.cc-glass-active .cc-spot-circle.bms-popup-blurred:hover,
 .bms-popup-surface-light .cc-spot-column.cc-glass-active .cc-spot-circle.bms-popup-blurred:focus {
+<<<<<<< Updated upstream
     background-color: rgba(255, 255, 255, 0.82) !important;
+=======
+    background-color: transparent !important;
+>>>>>>> Stashed changes
 }
 
 .cc-spot-column.cc-glass-active .cc-spot-circle.bms-popup-blurred:hover,
 .cc-spot-column.cc-glass-active .cc-spot-circle.bms-popup-blurred:focus {
-    background-color: rgba(255, 255, 255, 0.22) !important;
+    background-color: transparent !important;
 }
 
+<<<<<<< Updated upstream
+=======
+/*
+ * Under Blur my Shell the blur is the material, and it is painted by an actor
+ * BMS inserts just below the overlay. Do not paint a second gray scrim over it.
+ */
+
+.cc-spot-column.cc-glass-active .cc-spot-panel.bms-popup-blurred,
+.cc-spot-column.cc-glass-active .cc-spot-circle.bms-popup-blurred {
+    background-color: transparent !important;
+    background-gradient-direction: none !important;
+    border: 1px solid rgba(255, 255, 255, 0.26) !important;
+    box-shadow: none !important;
+}
+
+.cc-spot-column.cc-glass-active .cc-spot-panel.cc-spot-dim.bms-popup-blurred,
+.cc-spot-column.cc-glass-active .cc-spot-circle.cc-spot-dim.bms-popup-blurred {
+    border: 1px solid rgba(255, 255, 255, 0.16) !important;
+}
+
+>>>>>>> Stashed changes
 /* Spotlight */
 .cc-spot-column.cc-glass-active .cc-spot-panel,
 .cc-spot-column.cc-glass-active .cc-spot-circle {
@@ -2658,6 +2673,11 @@
 
 .cc-spot-column.cc-glass-active .cc-spot-body {
     border-top-color: rgba(60, 62, 70, 0.14);
+<<<<<<< Updated upstream
+=======
+    background-color: rgba(255, 255, 255, 0.12);
+    border-radius: 0 0 28px 28px;
+>>>>>>> Stashed changes
 }
 
 /* --------------------------------------------------------------------------
@@ -2861,3 +2881,256 @@
     border-color: transparent !important;
     box-shadow: none !important;
 }
+<<<<<<< Updated upstream
+=======
+
+/* --------------------------------------------------------------------------
+ * Adopted Quick Settings and third-party Quick Toggles
+ *
+ * Their glyphs and labels come from the Shell and from other extensions, so
+ * they carry none of our icon names and cannot be paired here. Their symbolic
+ * glyphs can be recolored through CSS, so adopted controls use the same blue
+ * icon marker as extension-built controls regardless of their source.
+ * -------------------------------------------------------------------------- */
+
+/* Third-party toggles use symbolic glyphs, so the shared icon-marker rule
+ * can apply the same blue tint without needing per-extension icon files. */
+.cc-custom-grid .quick-toggle .quick-toggle-icon {
+    -st-icon-style: symbolic;
+}
+
+.cc-theme-light .cc-custom-grid .quick-toggle .quick-toggle-icon,
+.cc-theme-light .cc-custom-grid .quick-toggle StIcon {
+    color: rgba(29, 29, 31, 0.90);
+}
+
+.cc-theme-light .cc-custom-grid .quick-toggle .quick-toggle-title {
+    color: #1d1d1f;
+}
+
+.cc-theme-light .cc-custom-grid .quick-toggle .quick-toggle-subtitle {
+    color: rgba(29, 29, 31, 0.62);
+}
+
+.cc-theme-dark .cc-custom-grid .quick-toggle .quick-toggle-icon,
+.cc-theme-dark .cc-custom-grid .quick-toggle StIcon {
+    color: rgba(245, 245, 247, 0.92);
+}
+
+.cc-theme-dark .cc-custom-grid .quick-toggle .quick-toggle-title {
+    color: #f5f5f7;
+}
+
+.cc-theme-dark .cc-custom-grid .quick-toggle .quick-toggle-subtitle {
+    color: rgba(245, 245, 247, 0.64);
+}
+
+/* The submenu arrow of a Quick Menu Toggle is its own label, so it needs the
+ * same foreground pair as the icon and the text around it. */
+.cc-theme-light .cc-custom-grid .quick-toggle-has-menu .quick-toggle-menu-button {
+    color: rgba(29, 29, 31, 0.72);
+}
+
+.cc-theme-dark .cc-custom-grid .quick-toggle-has-menu .quick-toggle-menu-button {
+    color: rgba(245, 245, 247, 0.72);
+}
+
+/* --------------------------------------------------------------------------
+ * Active functions: a blue icon, not a blue fill
+ *
+ * macOS keeps the cell's material and colours the function itself: the icon
+ * circle turns white with a blue glyph, a list row shows a blue check, and no
+ * blue tile is painted behind the control. One rule set for every material
+ * (native glass, Blur my Shell, Liquid Glass, or the fallback cards).
+ * Recording keeps its red; Done buttons stay blue because they are actions,
+ * not switched-on functions.
+ * -------------------------------------------------------------------------- */
+
+/* No blue tile under any checked control, in any material. The neutral fill of
+ * the base rules (or Blur my Shell's own) is what stays. */
+.cc-menu.cc-bubbles .cc-pill:checked,
+.cc-menu.cc-bubbles .cc-pill.bms-popup-blurred:checked,
+.cc-menu.cc-bubbles .cc-icon-button:checked,
+.cc-menu.cc-bubbles .cc-icon-button.bms-popup-blurred:checked,
+.cc-menu.cc-bubbles .cc-segment-button:checked,
+.cc-menu.cc-bubbles .cc-segment-button.bms-popup-blurred:checked,
+.cc-menu.cc-bubbles .cc-gallery-row:checked,
+.cc-menu.cc-bubbles .cc-gallery-row.bms-popup-blurred:checked,
+.cc-menu.cc-bubbles .cc-custom-grid .quick-toggle:checked,
+.cc-menu.cc-bubbles .cc-custom-grid .quick-toggle-has-menu:checked,
+.cc-menu.cc-bubbles .cc-custom-grid .quick-toggle.bms-popup-blurred:checked,
+.cc-menu.cc-bubbles .cc-custom-grid .quick-toggle-has-menu.bms-popup-blurred:checked {
+    border-color: transparent !important;
+    box-shadow: none !important;
+}
+
+/* The accent is the glyph. A wide pill's glyph lives in its white circle
+ * (base rules), a Quick Toggle's in its own icon disc; the round button and
+ * the list row carry it directly. */
+.cc-menu.cc-bubbles .cc-icon-button:checked .cc-icon-button-icon,
+.cc-menu.cc-bubbles .cc-icon-button.bms-popup-blurred:checked .cc-icon-button-icon,
+.cc-menu.cc-bubbles .cc-gallery-row:checked .cc-gallery-row-icon,
+.cc-menu.cc-bubbles .cc-gallery-row.bms-popup-blurred:checked .cc-gallery-row-icon,
+.cc-menu.cc-bubbles .cc-gallery-row:checked .cc-gallery-row-check,
+.cc-menu.cc-bubbles .cc-gallery-row.bms-popup-blurred:checked .cc-gallery-row-check {
+    color: #0a84ff !important;
+}
+
+/* A checked Quick Toggle keeps its neutral tile and takes the accent on the
+ * icon disc, like every other function. */
+.cc-menu.cc-bubbles .cc-custom-grid .quick-toggle:checked .quick-toggle-icon,
+.cc-menu.cc-bubbles .cc-custom-grid .quick-toggle-has-menu:checked .quick-toggle-icon {
+    background-color: #ffffff !important;
+    color: #0a84ff !important;
+}
+
+/* Keep Blur my Shell's backdrop blur without an extra surface tint. Active icon
+ * discs retain their explicit colours. */
+.cc-menu.cc-bubbles .bms-popup-blurred,
+.cc-menu.cc-bubbles .bms-popup-blurred:hover,
+.cc-menu.cc-bubbles .bms-popup-blurred:focus {
+    background-color: transparent !important;
+    background-image: none !important;
+    background-gradient-direction: none !important;
+}
+
+.cc-status-blur-sheet.cc-status-follow-bms.bms-popup-blur-target {
+    background-color: transparent !important;
+    background-image: none !important;
+    background-gradient-direction: none !important;
+    border-color: rgba(255, 255, 255, 0.20) !important;
+}
+
+/* A Liquid Glass host adds its fill on this child layer. When BMS owns the
+ * blur, clear that second layer too so the same tile is not tinted twice. */
+.cc-menu.cc-bubbles .bms-popup-blurred .cc-tile-tint {
+    background-color: transparent !important;
+    background-image: none !important;
+    background-gradient-direction: none !important;
+    background-gradient-start: transparent !important;
+    background-gradient-end: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+}
+
+/* Spotlight bubbles are also BMS targets. Override its opaque theme veil even
+ * when the native glass renderer is unavailable; the blur itself remains BMS's. */
+.cc-spot-column .cc-spot-panel.bms-popup-blurred,
+.cc-spot-column .cc-spot-circle.bms-popup-blurred {
+    background-color: transparent !important;
+    background-image: none !important;
+    background-gradient-direction: none !important;
+}
+
+/* The wide pill's accent circle: white disc, blue glyph. */
+.cc-menu.cc-bubbles .cc-pill:checked .cc-pill-icon-circle,
+.cc-menu.cc-bubbles .cc-pill.bms-popup-blurred:checked .cc-pill-icon-circle {
+    background-color: #ffffff !important;
+    color: #0a84ff !important;
+}
+
+/* Recording is the one function that is not blue. */
+.cc-menu.cc-bubbles .cc-record-button.cc-recording,
+.cc-menu.cc-bubbles .cc-record-button.cc-recording.bms-popup-blurred {
+    background-color: rgba(255, 69, 58, 0.92) !important;
+    border-color: rgba(255, 69, 58, 0.95) !important;
+    color: #ffffff !important;
+}
+
+/* --------------------------------------------------------------------------
+ * Liquid Glass paints the fill of our tiles on the tint layer, because it
+ * clears the background of every StButton. That layer stays neutral on a
+ * switched-on control: the accent is the glyph, not a blue tile.
+ * -------------------------------------------------------------------------- */
+
+/* An adopted toggle is a plain StButton with no tile layer of ours, so Liquid
+ * Glass clears any fill away. Its icon disc still carries the blue glyph; the
+ * white disc is what the accent needs to read against the glass. */
+.cc-menu.cc-glass-host .cc-custom-grid .quick-toggle:checked .quick-toggle-icon,
+.cc-menu.cc-glass-host .cc-custom-grid .quick-toggle-has-menu:checked .quick-toggle-icon {
+    background-color: #ffffff !important;
+    color: #0a84ff !important;
+}
+
+
+/* State treatment shared by extension pills, native Quick Settings and
+ * third-party Quick Toggles. Off uses a translucent marker and white glyph;
+ * on uses a white marker and blue glyph. */
+.cc-menu.cc-bubbles .cc-pill .cc-pill-icon-circle {
+    background-color: rgba(255, 255, 255, 0.18) !important;
+    color: #ffffff !important;
+}
+
+.cc-menu.cc-bubbles .cc-pill:checked .cc-pill-icon-circle,
+.cc-menu.cc-bubbles .cc-pill.bms-popup-blurred:checked .cc-pill-icon-circle {
+    background-color: #ffffff !important;
+    color: #0a84ff !important;
+}
+
+/* Wi-Fi's connected pseudo-class is more specific than the shared state; keep
+ * its disc white too, so the blue mark never turns into a blue button. */
+.cc-menu.cc-bubbles .cc-wifi-pill:checked:not(.cc-connected) .cc-pill-icon-circle,
+.cc-menu.cc-bubbles .cc-wifi-pill.bms-popup-blurred:checked:not(.cc-connected) .cc-pill-icon-circle,
+.cc-menu.cc-bubbles .cc-wifi-pill.cc-connected .cc-pill-icon-circle,
+.cc-menu.cc-bubbles .cc-wifi-pill.bms-popup-blurred.cc-connected .cc-pill-icon-circle {
+    background-color: #ffffff !important;
+    color: #0a84ff !important;
+}
+
+/* Every active round control uses a white disc and blue glyph. Dark Mode is
+ * the exception: its black glyph shows that the dark appearance is selected. */
+.cc-menu.cc-bubbles .cc-icon-button:checked,
+.cc-menu.cc-bubbles .cc-icon-button.bms-popup-blurred:checked {
+    background-color: #ffffff !important;
+    color: #0a84ff !important;
+}
+
+.cc-menu.cc-bubbles .cc-icon-button:checked .cc-icon-button-icon,
+.cc-menu.cc-bubbles .cc-icon-button.bms-popup-blurred:checked .cc-icon-button-icon {
+    color: #0a84ff !important;
+}
+
+.cc-menu.cc-bubbles .cc-darkmode-button:checked,
+.cc-menu.cc-bubbles .cc-darkmode-button.bms-popup-blurred:checked {
+    background-color: #ffffff !important;
+    color: #111111 !important;
+}
+
+.cc-menu.cc-bubbles .cc-darkmode-button:checked .cc-icon-button-icon,
+.cc-menu.cc-bubbles .cc-darkmode-button.bms-popup-blurred:checked .cc-icon-button-icon {
+    color: #111111 !important;
+}
+
+/* Liquid Glass clears the button's own fill, so paint the active white disc on
+ * its dedicated tint layer as well. */
+.cc-bubbles.cc-glass-active .cc-icon-button:checked .cc-tile-tint,
+.cc-menu.cc-glass-host .cc-icon-button:checked .cc-tile-tint {
+    background-color: #ffffff !important;
+    background-gradient-direction: none !important;
+    background-gradient-start: #ffffff !important;
+    background-gradient-end: #ffffff !important;
+    border-color: transparent !important;
+    box-shadow: none !important;
+}
+
+/* Caffeine and all adopted Quick Settings share GNOME's Quick Toggle icon. */
+.cc-menu.cc-bubbles .cc-custom-grid .quick-toggle .quick-toggle-icon,
+.cc-menu.cc-bubbles .cc-custom-grid .quick-toggle-has-menu .quick-toggle-icon {
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border-radius: 999px;
+    background-color: rgba(255, 255, 255, 0.18) !important;
+    color: #ffffff !important;
+    icon-size: 18px;
+    -st-icon-style: symbolic;
+}
+
+.cc-menu.cc-bubbles .cc-custom-grid .quick-toggle:checked .quick-toggle-icon,
+.cc-menu.cc-bubbles .cc-custom-grid .quick-toggle.bms-popup-blurred:checked .quick-toggle-icon,
+.cc-menu.cc-bubbles .cc-custom-grid .quick-toggle-has-menu:checked .quick-toggle-icon,
+.cc-menu.cc-bubbles .cc-custom-grid .quick-toggle-has-menu.bms-popup-blurred:checked .quick-toggle-icon {
+    background-color: #ffffff !important;
+    color: #0a84ff !important;
+}
+>>>>>>> Stashed changes

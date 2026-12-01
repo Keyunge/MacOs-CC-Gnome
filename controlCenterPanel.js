@@ -396,7 +396,6 @@ const HIDDEN_BUILTINS_KEY = 'hidden-builtins';
 const BUILTIN_SIZES_KEY = 'builtin-control-sizes';
 const CUSTOM_LAYOUT_SIZE_VERSION = 2;
 const BUILTIN_SIZES = new Set(['small', 'medium', 'large']);
-const BUILTIN_SIZE_LABELS = ['small', 'medium', 'large'];
 
 // The custom grid. Items are placed in cells of a four-column grid, two columns
 // wide and one row tall by default.
@@ -711,12 +710,12 @@ function glassRadiusOf(actor) {
 
 /** What the glass behind a menu is made of: dark and smoked, under white text. */
 const MENU_GLASS = {
-    tint: [0.10, 0.10, 0.14],
-    tintStrength: 0.30,
+    tint: [0.5, 0.5, 0.5],
+    tintStrength: 0,
     cornerRadius: 30,
     blurRadius: 10,
     brightness: 1.0,
-    saturation: 1.4,
+    saturation: 1.0,
 };
 
 /** Status sheets keep compositor glass blur and tint to the active Shell theme. */
@@ -771,6 +770,15 @@ function addPressFeedback(button, connectionOwner = null) {
         if (!button.pressed)
             syncScale();
     });
+}
+
+/** Suppress secondary-click context menus on controls owned by the panel. */
+function suppressContextMenu(actor, connectionOwner) {
+    actor.connectObject('button-press-event', (_actor, event) => {
+        if (event.get_button() === 3)
+            return Clutter.EVENT_STOP;
+        return Clutter.EVENT_PROPAGATE;
+    }, connectionOwner);
 }
 
 /** Find a styled child inside a Shell control without depending on its layout. */
@@ -1669,11 +1677,6 @@ export class ControlCenterPanel extends PanelMenu.Button {
         // panel. Filled in by `_buildToggleGrid()`.
         this._builtInModules = [];
         this._builtInSizes = new Map();
-        this._builtInSizeMenus = new Map();
-        this._sizePickerActor = null;
-        this._sizePickerItems = new Map();
-        this._sizePickerModuleId = null;
-        this._sizePickerCaptureId = 0;
         this._hiddenBuiltIns = new Set();
         this._drag = null;
         this._stageMotionId = 0;
@@ -1766,7 +1769,11 @@ export class ControlCenterPanel extends PanelMenu.Button {
         this.menu.connectObject('open-state-changed', (_menu, isOpen) => {
             // The stage-level drag listeners must not outlive the popup.
             if (!isOpen) {
+<<<<<<< Updated upstream
                 this._closeBuiltInSizePicker();
+=======
+                this._cancelAdaptiveTheme();
+>>>>>>> Stashed changes
                 this._endDrag();
                 this._freezeBubbles();
                 return;
@@ -1885,6 +1892,23 @@ export class ControlCenterPanel extends PanelMenu.Button {
             } catch {
                 // The actor was destroyed while the menu was closing.
             }
+        }
+    }
+
+    /** Drop an adopted toggle from the animation list before it is disposed. */
+    _forgetAnimatedBubble(actor, restore = true) {
+        if (!actor || !this._animatedBubbles)
+            return;
+
+        this._animatedBubbles = this._animatedBubbles.filter(item => item !== actor);
+        if (!restore)
+            return;
+
+        try {
+            actor.remove_all_transitions();
+            actor.set({opacity: 255, scale_x: 1, scale_y: 1, translation_y: 0});
+        } catch {
+            // The Quick Toggle is already being disposed by its extension.
         }
     }
 
@@ -2067,6 +2091,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
         for (const module of this._builtInModules) {
             module.size = this._builtInSizes.get(module.id) ?? module.size;
             module.widget.add_style_class_name(`cc-size-${module.size}`);
+            suppressContextMenu(module.widget, this);
             module.frame = new St.Widget({
                 style_class: 'cc-built-in-frame',
                 layout_manager: new Clutter.BinLayout(),
@@ -2078,7 +2103,6 @@ export class ControlCenterPanel extends PanelMenu.Button {
             });
             module.frame.add_child(module.widget);
             this._applyBuiltInSizePresentation(module);
-            this._createBuiltInSizeMenu(module);
         }
 
         const frameOf = id => this._builtInModules.find(module => module.id === id).frame;
@@ -2099,8 +2123,8 @@ export class ControlCenterPanel extends PanelMenu.Button {
         this._toggleGrid.add_child(this._airdropRow);
         this._toggleGrid.add_child(this._actionRow);
 
-        // Built-in modules keep their fixed order and can still be resized from
-        // their own Control-click menu; arrange mode only dims them for removal.
+        // Built-in modules keep their fixed order; arrange mode only dims them
+        // for removal.
         this._builtInButtons = [
             this._wifiPill, this._bluetoothPill, this._airdropPill, this._focusPill,
             this._displayButton, this._screenshotButton,
@@ -2135,134 +2159,6 @@ export class ControlCenterPanel extends PanelMenu.Button {
         this._airdropRow.visible = hasAirDropRow;
         this._actionRow.visible = hasActions;
         this._toggleGrid.visible = hasHero || hasAirDropRow || hasActions;
-    }
-
-    /** Open the macOS-style size picker with Control-click or right-click. */
-    _createBuiltInSizeMenu(module) {
-        const pressId = module.widget.connect('button-press-event', (_widget, event) => {
-            const button = event.get_button();
-            const state = event.get_state();
-            const controlClick = (state & Clutter.ModifierType.CONTROL_MASK) !== 0 && button === 1;
-            if (button !== 3 && !controlClick)
-                return Clutter.EVENT_PROPAGATE;
-
-            this._openBuiltInSizePicker(module);
-            return Clutter.EVENT_STOP;
-        });
-        this._builtInSizeMenus.set(module.id, {widget: module.widget, pressId});
-    }
-
-    _openBuiltInSizePicker(module) {
-        this._closeBuiltInSizePicker();
-        if (!this._sizePickerActor) {
-            const content = new St.BoxLayout({
-                style_class: 'cc-size-picker-content',
-                orientation: Clutter.Orientation.VERTICAL,
-            });
-            content.add_child(new St.Label({
-                text: this._gettext('Size'),
-                style_class: 'cc-size-picker-title',
-            }));
-
-            for (const size of BUILTIN_SIZE_LABELS) {
-                const button = new St.Button({
-                    style_class: 'cc-size-picker-option',
-                    can_focus: true,
-                    reactive: true,
-                    child: new St.Label({
-                        text: this._gettext(size[0].toUpperCase() + size.slice(1)),
-                    }),
-                });
-                button.connect('clicked', () => {
-                    if (this._sizePickerModuleId)
-                        this._setBuiltInSize(this._sizePickerModuleId, size);
-                    this._closeBuiltInSizePicker();
-                });
-                content.add_child(button);
-                this._sizePickerItems.set(size, button);
-            }
-
-            this._sizePickerActor = new St.Widget({
-                style_class: 'cc-size-picker',
-                layout_manager: new Clutter.BinLayout(),
-                reactive: true,
-            });
-            this._sizePickerActor.add_child(content);
-            Main.uiGroup.add_child(this._sizePickerActor);
-            this._sizePickerActor.hide();
-        }
-
-        this._sizePickerModuleId = module.id;
-        this._syncBuiltInSizePicker(module);
-        const [x, y] = module.widget.get_transformed_position();
-        const [width, height] = module.widget.get_transformed_size();
-        const pickerWidth = 124;
-        const pickerHeight = 142;
-        let left = Math.clamp(x + width / 2 - pickerWidth / 2,
-            8, Math.max(8, global.stage.width - pickerWidth - 8));
-        let top = y + height + 6;
-        if (top + pickerHeight > global.stage.height - 8)
-            top = Math.max(8, y - pickerHeight - 6);
-
-        this._sizePickerActor.set_position(left, top);
-        this._sizePickerActor.show();
-        this._sizePickerActor.raise_top();
-        this._sizePickerCaptureId = global.stage.connect('captured-event', (_stage, event) => {
-            if (event.type() === Clutter.EventType.KEY_PRESS &&
-                event.get_key_symbol() === Clutter.KEY_Escape) {
-                this._closeBuiltInSizePicker();
-                return Clutter.EVENT_STOP;
-            }
-            if (event.type() !== Clutter.EventType.BUTTON_PRESS &&
-                event.type() !== Clutter.EventType.TOUCH_BEGIN)
-                return Clutter.EVENT_PROPAGATE;
-
-            const target = global.stage.get_event_actor(event);
-            if (!target || !this._sizePickerActor.contains(target))
-                this._closeBuiltInSizePicker();
-            return Clutter.EVENT_PROPAGATE;
-        });
-    }
-
-    _syncBuiltInSizePicker(module) {
-        for (const size of BUILTIN_SIZE_LABELS) {
-            const button = this._sizePickerItems.get(size);
-            if (!button)
-                continue;
-
-            if (module.size === size)
-                button.add_style_class_name('selected');
-            else
-                button.remove_style_class_name('selected');
-        }
-    }
-
-    _closeBuiltInSizePicker() {
-        this._sizePickerActor?.hide();
-        this._sizePickerModuleId = null;
-        if (this._sizePickerCaptureId) {
-            global.stage.disconnect(this._sizePickerCaptureId);
-            this._sizePickerCaptureId = 0;
-        }
-    }
-
-    /** Persist a built-in tile size and update its row presentation. */
-    _setBuiltInSize(id, size) {
-        const module = this._builtInModules.find(candidate => candidate.id === id);
-        if (!module || !BUILTIN_SIZES.has(size) || module.size === size)
-            return;
-
-        module.size = size;
-        for (const value of BUILTIN_SIZE_LABELS)
-            module.widget.remove_style_class_name(`cc-size-${value}`);
-        module.widget.add_style_class_name(`cc-size-${size}`);
-        this._applyBuiltInSizePresentation(module);
-        this._builtInSizes.set(id, size);
-        this._saveBuiltInSizes();
-        this._relayoutBuiltInGrid();
-
-        if (this._sizePickerModuleId === id)
-            this._syncBuiltInSizePicker(module);
     }
 
     _applyBuiltInSizePresentation(module) {
@@ -2319,8 +2215,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
 
     /**
      * One edit frame per visible built-in module, in arrange mode only. Built-ins
-     * keep their order and can resize through the contextual picker,
-     * so their arrange frame only needs the "−" badge.
+     * keep their order, so their arrange frame only needs the "−" badge.
      */
     _syncBuiltInOverlays() {
         for (const module of this._builtInModules) {
@@ -2370,13 +2265,8 @@ export class ControlCenterPanel extends PanelMenu.Button {
         });
         attachBlur(card, {sigma: 22, radius: 28});
 
-        this._mediaArtIcon = new St.Icon({
-            icon_name: 'audio-x-generic-symbolic',
-            style_class: 'cc-media-art-icon',
-        });
         this._mediaArt = new St.Bin({
             style_class: 'cc-media-art',
-            child: this._mediaArtIcon,
             x_align: Clutter.ActorAlign.START,
             y_align: Clutter.ActorAlign.CENTER,
         });
@@ -2965,6 +2855,23 @@ export class ControlCenterPanel extends PanelMenu.Button {
         if (this._adopted.has(identifier))
             return;
 
+        // Caffeine extensions often ship a white file icon instead of a
+        // symbolic icon, which cannot follow the menu's adaptive foreground.
+        // Use the bundled white/black pair so the Quick Toggle stays legible
+        // when the live backdrop changes. refreshIconTone() updates this icon
+        // whenever the Control Center flips between its light and dark tone.
+        const normalizeHint = value => String(value ?? '').toLocaleLowerCase()
+            .normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        const hint = [item.title, item.icon_name, item.gicon?.to_string?.()]
+            .map(normalizeHint).join(' ');
+        const quickToggleIcon = findChildWithStyle(item, 'quick-toggle-icon');
+        const originalIconName = quickToggleIcon?.icon_name ?? null;
+        const originalIconGicon = quickToggleIcon?.gicon ?? null;
+        if (/caffeine|cafeina|coffee|hot-beverage/.test(hint)) {
+            if (quickToggleIcon)
+                setIcon(quickToggleIcon, 'ext:caffeine');
+        }
+
         const parent = item.get_parent();
         let index = -1;
         let span = 1;
@@ -2989,14 +2896,18 @@ export class ControlCenterPanel extends PanelMenu.Button {
         // Adopted Shell and extension toggles get the same small tactile
         // response as the built-in tiles. Use this panel as the connection
         // owner so detach/re-adopt cannot stack handlers on the same actor.
+        suppressContextMenu(item, this);
         addPressFeedback(item, this);
         const submenuButton = findChildWithStyle(item, 'quick-toggle-menu-button');
-        if (submenuButton)
+        if (submenuButton) {
+            suppressContextMenu(submenuButton, this);
             addPressFeedback(submenuButton, this);
+        }
         item.connectObject('notify::checked', () => this._pulseAdoptedToggle(item), this);
 
         this._adopted.set(identifier, {
             item, parent, index, span, menuEnabled,
+            quickToggleIcon, originalIconName, originalIconGicon,
         });
 
         if (!this._layout.has(identifier))
@@ -3006,6 +2917,9 @@ export class ControlCenterPanel extends PanelMenu.Button {
 
         try {
             this._relayoutCustomGrid();
+            // The toggle has now been moved under the adaptive menu root;
+            // choose the correct explicit-colour variant for the opening tone.
+            refreshIconTone(item);
             // A control added from the gallery while the panel is already in
             // arrange mode has to be rearrangeable straight away.
             if (this._editMode)
@@ -3026,9 +2940,11 @@ export class ControlCenterPanel extends PanelMenu.Button {
         this._adopted.delete(identifier);
         this._removeEditOverlay(identifier);
 
-        const {item, parent, index, span, menuEnabled} = record;
+        const {item, parent, index, span, menuEnabled,
+            quickToggleIcon, originalIconName, originalIconGicon} = record;
         const submenuButton = findChildWithStyle(item, 'quick-toggle-menu-button');
         const icon = findChildWithStyle(item, 'quick-toggle-icon');
+        this._forgetAnimatedBubble(item);
         item.disconnectObject(this);
         submenuButton?.disconnectObject(this);
 
@@ -3037,6 +2953,17 @@ export class ControlCenterPanel extends PanelMenu.Button {
                 continue;
             actor.remove_all_transitions();
             actor.set({scale_x: 1, scale_y: 1});
+        }
+
+        if (quickToggleIcon) {
+            delete quickToggleIcon._ccIconName;
+            if (originalIconGicon) {
+                quickToggleIcon.icon_name = null;
+                quickToggleIcon.gicon = originalIconGicon;
+            } else {
+                quickToggleIcon.gicon = null;
+                quickToggleIcon.icon_name = originalIconName;
+            }
         }
 
         const currentParent = item.get_parent();
@@ -3080,6 +3007,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
         if (!record)
             return;
 
+        this._forgetAnimatedBubble(record.item, false);
         this._adopted.delete(identifier);
         this._removeEditOverlay(identifier);
         this._relayoutCustomGrid();
@@ -3398,7 +3326,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
             this._layout = this._loadLayout();
         } catch (e) {
             // No schema installed (e.g. running straight from a checkout):
-            // the picker still works, it just does not survive a restart.
+            // controls keep their defaults and adoptions do not persist.
             console.warn(`${LOG_PREFIX} settings unavailable, adoptions will not persist: ${e.message}`);
             this._settings = null;
             return;
@@ -3483,15 +3411,6 @@ export class ControlCenterPanel extends PanelMenu.Button {
         this._settings.set_strv(HIDDEN_BUILTINS_KEY, this._builtInModules
             .filter(module => this._hiddenBuiltIns.has(module.id))
             .map(module => module.id));
-    }
-
-    _saveBuiltInSizes() {
-        if (!this._settings)
-            return;
-
-        this._settings.set_strv(BUILTIN_SIZES_KEY, this._builtInModules
-            .filter(module => this._builtInSizes.has(module.id))
-            .map(module => JSON.stringify({t: module.id, s: module.size})));
     }
 
     _saveLayout() {
@@ -3646,9 +3565,20 @@ export class ControlCenterPanel extends PanelMenu.Button {
         this._syncWifiPill();
     }
 
-    _onWifiClicked() {
-        setDBusProperty(this._wifiProxy, NM_IFACE, 'WirelessEnabled',
-            new GLib.Variant('b', this._wifiPill.checked));
+    async _onWifiClicked() {
+        const current = this._wifiProxy?.get_cached_property('WirelessEnabled')?.unpack() ?? false;
+        // St.Button may deliver `clicked` before it flips `checked`. Compare
+        // with NetworkManager so the control always requests the opposite of
+        // the real radio state, then let the proxy confirm the result.
+        const enabled = this._wifiPill.checked === current
+            ? !current
+            : this._wifiPill.checked;
+        this._wifiPill.checked = enabled;
+        setIcon(this._wifiPill.icon, enabled ? 'ext:wifi-blue' : 'ext:wifi-white');
+
+        if (!await setDBusProperty(this._wifiProxy, NM_IFACE, 'WirelessEnabled',
+            new GLib.Variant('b', enabled)))
+            this._syncWifiPill();
     }
 
     /* --------------------------------------------------------- bluetooth */
@@ -3751,6 +3681,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
     }
 
     async _onBluetoothClicked() {
+<<<<<<< Updated upstream
         const powered = this._bluetoothPill.checked;
 
         // BlueZ refuses to power the adapter off while it is discoverable, so
@@ -3762,6 +3693,18 @@ export class ControlCenterPanel extends PanelMenu.Button {
 
         await setDBusProperty(this._adapterProxy, BLUEZ_ADAPTER_IFACE, 'Powered',
             new GLib.Variant('b', powered));
+=======
+        const current = this._adapterProxy?.get_cached_property('Powered')?.unpack() ?? false;
+        const powered = this._bluetoothPill.checked === current
+            ? !current
+            : this._bluetoothPill.checked;
+        this._bluetoothPill.checked = powered;
+        setIcon(this._bluetoothPill.icon,
+            powered ? 'ext:bluetooth-blue' : 'ext:bluetooth-white');
+
+        if (!await setBluetoothAdapterPowered(this._adapterProxy, powered))
+            this._syncBluetoothButtons();
+>>>>>>> Stashed changes
     }
 
     _onAirDropClicked() {
@@ -4253,7 +4196,11 @@ export class ControlCenterPanel extends PanelMenu.Button {
         else
             this._mediaCard.remove_style_class_name('cc-media-playing');
 
-        this._loadMediaArtwork(artUrl, ++this._mediaArtGeneration);
+        const artworkGeneration = ++this._mediaArtGeneration;
+        if (hasTitle)
+            this._loadMediaArtwork(artUrl, artworkGeneration);
+        else
+            this._resetMediaArtwork();
 
         setIcon(this._playPauseButton.icon,
             playing ? 'ext:media-pause' : 'ext:media-play');
@@ -4338,16 +4285,13 @@ export class ControlCenterPanel extends PanelMenu.Button {
         this._mediaArt.set_style(
             `background-image: url("${uri}"); background-size: cover; ` +
             'background-position: center; background-repeat: no-repeat;');
-        this._mediaArtIcon.hide();
     }
 
     _resetMediaArtwork() {
-        if (!this._mediaArt || !this._mediaArtIcon)
+        if (!this._mediaArt)
             return;
 
         this._mediaArt.set_style('');
-        this._mediaArtIcon.icon_name = 'audio-x-generic-symbolic';
-        this._mediaArtIcon.show();
     }
 
     /* ------------------------------------------------------------ utilities */
@@ -4630,18 +4574,6 @@ export class ControlCenterPanel extends PanelMenu.Button {
     destroy() {
         this._menuGlass?.destroy();
         this._menuGlass = null;
-
-        for (const {widget, pressId} of this._builtInSizeMenus.values()) {
-            try {
-                widget.disconnect(pressId);
-            } catch {
-                // The widget may already have been disposed with the menu.
-            }
-        }
-        this._builtInSizeMenus.clear();
-        this._closeBuiltInSizePicker();
-        this._sizePickerActor?.destroy();
-        this._sizePickerActor = null;
 
         this._screenDialog?.close();
         this._screenDialog = null;
@@ -4949,6 +4881,11 @@ class CCStatusIndicator extends PanelMenu.Button {
             () => this._syncPanelGlyphTone());
         this._syncPanelGlyphTone();
 
+        // Keep PanelMenu.Button's native ClickGesture and keyboard handling.
+        // Main.panel registers this menu with menuManager when it adopts the
+        // button; pointer input must land on this actor, not its St.Bin wrapper.
+        suppressContextMenu(this, this);
+
         // ---- the sheet -----------------------------------------------------
         // All three status menus share one blur sheet rather than nested glass
         // bubbles, keeping the Wi-Fi, Bluetooth and battery popovers consistent.
@@ -5040,17 +4977,29 @@ class CCStatusIndicator extends PanelMenu.Button {
 
     /* --------------------------------------------------------------- menu */
 
+    _ensureMenuBuilt() {
+        if (this._destroyed || this._menuBuilt)
+            return;
+
+        this._menuBuilt = true;
+        try {
+            this._buildMenu();
+        } catch (e) {
+            this._menuBuilt = false;
+            console.error(`${LOG_PREFIX} ${this.constructor.name} menu failed to build: ${e.message}`);
+            return;
+        }
+
+        if (!this._blurOnlyMenu)
+            offerToBlurMyShell(collectBubbles(this.menu.box));
+    }
+
     /** Builds the sheet the first time it is opened, then brings it up to date. */
     _onMenuOpened() {
         if (this._destroyed)
             return;
 
-        if (!this._menuBuilt) {
-            this._menuBuilt = true;
-            this._buildMenu();
-            if (!this._blurOnlyMenu)
-                offerToBlurMyShell(collectBubbles(this.menu.box));
-        }
+        this._ensureMenuBuilt();
 
         // If the GPU glass shader cannot become ready on this machine, keep a
         // conventional background blur behind the same translucent sheet.
@@ -5177,6 +5126,9 @@ class CCStatusIndicator extends PanelMenu.Button {
      *   hides its glyph entirely.
      */
     _setGlyph(iconName, available) {
+        if (this._destroyed)
+            return;
+
         this._glyphName = iconName;
         this._syncPanelGlyphTone();
 
@@ -5190,7 +5142,7 @@ class CCStatusIndicator extends PanelMenu.Button {
     }
 
     _syncPanelGlyphTone() {
-        if (!this._icon || !this._glyphName)
+        if (this._destroyed || !this._icon || !this._glyphName)
             return;
 
         const darkText = Main.panel.has_style_class_name('kiwi-panel-dark-text');
@@ -5370,9 +5322,10 @@ class CCStatusIndicator extends PanelMenu.Button {
      * have to permit the icon to be shown.
      */
     _applyVisibility() {
-        // Keep the menu's anchor alive until its open menu is closed, so a
-        // radio switched off in its own menu can be switched back on there.
-        this.container.visible = this._panelEnabled && (this._available || this.menu?.isOpen);
+        if (this._destroyed || !this.container || !this._icon)
+            return;
+
+        this.container.visible = this._panelEnabled && this._available;
         this._icon.visible = this._available;
     }
 
@@ -5512,6 +5465,9 @@ class CCStatusIndicator extends PanelMenu.Button {
             disposeProxy(proxy);
         this._proxies = [];
 
+        // A D-Bus update may already be queued while teardown starts.
+        this._icon = null;
+
         // PanelMenu.Button._onDestroy() destroys this.menu for us.
         super.destroy();
     }
@@ -5590,6 +5546,10 @@ export class WifiStatusIndicator extends CCStatusIndicator {
                 if (changed.lookup_value('Devices', null))
                     this._selectDevice();
                 if (changed.lookup_value('ActiveConnections', null)) {
+                    this._refreshEthernetConnection();
+                    this._syncConnectionInfo();
+                }
+                if (changed.lookup_value('PrimaryConnection', null)) {
                     this._refreshEthernetConnection();
                     this._syncConnectionInfo();
                 }
@@ -5740,8 +5700,8 @@ export class WifiStatusIndicator extends CCStatusIndicator {
         const enabled = this._nm?.get_cached_property('WirelessEnabled')?.unpack() ?? false;
         const hardwareEnabled =
             this._nm?.get_cached_property('WirelessHardwareEnabled')?.unpack() ?? true;
-        // Match Bluetooth: hide the status glyph while its radio is off. A
-        // wired connection still has its own Ethernet glyph and remains visible.
+        // Hide disabled radios from the panel. A connected wired network still
+        // uses this slot even when Wi-Fi is unavailable or switched off.
         const available = Boolean(this._nm) &&
             (ethernetConnected || (this._hasAdapter && enabled && hardwareEnabled));
 
@@ -5751,7 +5711,7 @@ export class WifiStatusIndicator extends CCStatusIndicator {
             ? this._gettext('Ethernet')
             : this._gettext('Wi-Fi');
         if (ethernetConnected)
-            iconName = 'network-wired-symbolic';
+            iconName = 'ext:ethernet';
         else if (!hardwareEnabled || !enabled)
             iconName = 'ext:wifi-disabled';
         else if (this._accessPoint) {
@@ -6251,8 +6211,8 @@ export class WifiStatusIndicator extends CCStatusIndicator {
 /* ------------------------------------------------------------------------ */
 
 /**
- * BlueZ on the system bus. The reference shows the Bluetooth glyph only while
- * the radio is on, so that is the availability rule: the adapter is powered.
+ * BlueZ on the system bus. Keep the menu-bar anchor visible whenever an
+ * adapter exists, including while the radio is off, so it can be enabled again.
  * BlueZ refuses to power an adapter off while it is discoverable, which is why
  * the switch below clears discoverability first — exactly like the panel does.
  */
@@ -6385,7 +6345,8 @@ export class BluetoothStatusIndicator extends CCStatusIndicator {
     _sync() {
         const powered = this._adapter?.get_cached_property('Powered')?.unpack() ?? false;
 
-        // "When Bluetooth is enabled": no radio, no glyph.
+        // The Control Center remains the place to switch Bluetooth back on;
+        // keep its panel glyph out of the bar while the radio is off.
         this._setGlyph('ext:bluetooth', powered);
 
         if (!this._menuBuilt)

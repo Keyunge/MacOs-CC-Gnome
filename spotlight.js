@@ -64,14 +64,14 @@ import {
 
 const LOG_PREFIX = '[macos-control-center/spotlight]';
 
-// A bright glass, under dark text.
+// Neutral glass. Contrast follows each backdrop; keep its colour and saturation.
 const SPOTLIGHT_GLASS = {
-    tint: [1, 1, 1],
-    tintStrength: 0.55,
+    tint: [0.5, 0.5, 0.5],
+    tintStrength: 0,
     cornerRadius: 28,
     blurRadius: 14,
-    brightness: 1.12,
-    saturation: 1.4,
+    brightness: 1.0,
+    saturation: 1.0,
 };
 
 // Corner radii of the glass: a capsule when only the field shows, a panel after.
@@ -1343,8 +1343,52 @@ export class Spotlight {
     }
 
     /**
+<<<<<<< Updated upstream
      * Under Blur my Shell's blur there is no backdrop copy to measure, so the
      * text follows its fill instead: light on its dark one, dark otherwise.
+=======
+     * Blur my Shell paints each surface with an actor of its own that it inserts
+     * just below the overlay root, so the surface above it has to stay clear for
+     * the blur to be seen, and an actor it placed above the overlay would paint
+     * over the whole Spotlight. One line per open in the journal tells a tint
+     * problem (surfaces marked, blur actors under the overlay) from a stacking
+     * one (nothing marked, or the actors somewhere else).
+     *
+     * @param {number} blurred how many surfaces carry Blur my Shell's mark
+     * @param {number} total how many surfaces were offered
+     */
+    #reportBlurMyShell(blurred, total) {
+        if (this.#bmsReported === `${blurred}/${total}`)
+            return;
+        this.#bmsReported = `${blurred}/${total}`;
+
+        let below = 0;
+        let elsewhere = 0;
+        const parent = this.#backdrop?.get_parent();
+        if (parent) {
+            const children = parent.get_children();
+            const index = children.indexOf(this.#backdrop);
+            for (let i = 0; i < children.length; i++) {
+                const child = children[i];
+                if (typeof child?.has_style_class_name !== 'function' ||
+                    !child.has_style_class_name('bms-popup-blurred-widget'))
+                    continue;
+                if (i < index)
+                    below++;
+                else
+                    elsewhere++;
+            }
+        }
+
+        console.log(`${LOG_PREFIX} Blur my Shell blurs ${blurred} of ${total} surfaces; ` +
+            `${below} blur actors below this overlay, ${elsewhere} elsewhere`);
+    }
+
+    /**
+     * Blur my Shell draws the material under some of the surfaces; their fill
+     * and the colour of their text are ours (stylesheet.css, #adapt()). Without
+     * the glass renderer there is no backdrop to measure, so its palette decides.
+>>>>>>> Stashed changes
      *
      * @param {boolean} blurred
      */

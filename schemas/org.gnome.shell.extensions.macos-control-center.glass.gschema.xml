@@ -9,7 +9,7 @@
     <key name="follow-bms" type="b">
       <default>false</default>
       <summary>Follow Blur My Shell</summary>
-      <description>Use Blur My Shell for the extension's surfaces and pause its native Liquid Glass shader while enabled.</description>
+      <description>Use Blur My Shell for supported surfaces and remove the extension's own glass while enabled.</description>
     </key>
     <key name="menu-blur" type="d">
       <range min="1.0" max="40.0"/>
@@ -19,7 +19,7 @@
     </key>
     <key name="menu-tint" type="d">
       <range min="0.0" max="1.0"/>
-      <default>0.30</default>
+      <default>0.0</default>
       <summary>Menu tint</summary>
       <description>How much of the glass colour is mixed into the blurred backdrop.</description>
     </key>
@@ -31,7 +31,7 @@
     </key>
     <key name="menu-saturation" type="d">
       <range min="0.0" max="2.5"/>
-      <default>1.4</default>
+      <default>1.0</default>
       <summary>Menu saturation</summary>
       <description>1 leaves the colours of the backdrop as they are, above 1 makes them richer.</description>
     </key>
@@ -45,19 +45,19 @@
     </key>
     <key name="spot-tint" type="d">
       <range min="0.0" max="1.0"/>
-      <default>0.55</default>
+      <default>0.0</default>
       <summary>Spotlight tint</summary>
-      <description>How much white is mixed into the blurred backdrop. Spotlight uses dark text, so keep it fairly high.</description>
+      <description>How much tint is mixed into the blurred backdrop. Spotlight adapts text contrast automatically, so zero keeps backdrop colours neutral.</description>
     </key>
     <key name="spot-brightness" type="d">
       <range min="0.5" max="1.5"/>
-      <default>1.12</default>
+      <default>1.0</default>
       <summary>Spotlight brightness</summary>
       <description>1 leaves the backdrop as it is, below 1 darkens it, above 1 brightens it.</description>
     </key>
     <key name="spot-saturation" type="d">
       <range min="0.0" max="2.5"/>
-      <default>1.4</default>
+      <default>1.0</default>
       <summary>Spotlight saturation</summary>
       <description>1 leaves the colours of the backdrop as they are, above 1 makes them richer.</description>
     </key>
