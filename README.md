@@ -53,7 +53,7 @@ curl -fL https://github.com/Keyunge/MacOs-CC-Gnome/releases/latest/download/inst
 bash install.sh
 ```
 
-To install a specific stable version, pass its tag to the installer, for example `bash install.sh v5.0.5`. The installer downloads and verifies the extension bundle, installs it with `gnome-extensions`, and enables it. Sign out and back in on Wayland to load the updated extension.
+To install a specific stable version, pass its tag to the installer, for example `bash install.sh v6.0.0`. The installer downloads and verifies the extension bundle, installs it with `gnome-extensions`, and enables it. Sign out and back in on Wayland to load the updated extension.
 
 ## Configure
 

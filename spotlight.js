@@ -28,7 +28,7 @@
 //
 // Layout tree (every node carries a style class for CSS targeting):
 //
-//   .cc-spot-backdrop                    full-monitor modal layer; a click on it closes
+//   .cc-spot-backdrop                    inert full-monitor backdrop; outside clicks dismiss
 //   ├── (the glass surface)              under everything, when the renderer is there
 //   └── .cc-spot-column                  everything, laid out top to bottom
 //       └── .cc-spot-top                 one row
@@ -850,8 +850,12 @@ export class Spotlight {
     #circleIcons = new Map();
 
     // state
-    #grab = null;
     #isOpen = false;
+    #outsideEventId = 0;
+    #focusChangedId = 0;
+    #focusRestoreId = 0;
+    #focusBeforeOpen = null;
+    #panelMenuWatches = [];
     #closeCleanupId = 0;
     #mode = MODE_SEARCH;
     #expanded = false;
@@ -910,17 +914,8 @@ export class Spotlight {
         this.#backdrop = new St.Widget({
             style_class: 'cc-spot-backdrop',
             reactive: false,
+            can_focus: false,
             visible: false,
-        });
-        this.#backdrop.connect('button-press-event', (_actor, event) => {
-            return this.#dismissOutsideEvent(event);
-        });
-        this.#backdrop.connect('touch-event', (_actor, event) => {
-            // Dismiss on the initial tap, without waiting for the touch to end.
-            if (event.type() !== Clutter.EventType.TOUCH_BEGIN)
-                return Clutter.EVENT_PROPAGATE;
-
-            return this.#dismissOutsideEvent(event);
         });
         this.#backdrop.connect('key-press-event', (_actor, event) => {
             if (event.get_key_symbol() === Clutter.KEY_Escape) {
@@ -970,6 +965,7 @@ export class Spotlight {
         this.#glassLoop = new FrameLoop(() => this.#syncGlass());
 
         this.#backdrop.add_child(this.#column);
+        this.#setPickableSubtree(this.#backdrop, false);
         // Offered before Blur my Shell first looks at the backdrop.
         offerToBlurMyShell([this.#panel, ...this.#circles.values()]);
         Main.uiGroup.add_child(this.#backdrop);
@@ -1674,9 +1670,7 @@ export class Spotlight {
             return Clutter.EVENT_PROPAGATE;
 
         // Keep clicks on the search panel and visible category buttons inside
-        // Spotlight. Some Shell versions report the modal backdrop as the
-        // event source even when a child actor was clicked, so also check the
-        // pointer against those controls' transformed bounds.
+        // Spotlight, even when the stage reports an ancestor as the event source.
         const source = event.get_source();
         for (let actor = source; actor; actor = actor.get_parent()) {
             if (actor === this.#column)
@@ -1700,8 +1694,106 @@ export class Spotlight {
             // coordinates (for example, on an unusual input device).
         }
 
+        // Let the panel menu or application beneath the overlay receive the
+        // same click; close() restores prior focus only if nothing else took it.
         this.close();
-        return Clutter.EVENT_STOP;
+        return Clutter.EVENT_PROPAGATE;
+    }
+
+    #startOutsideEventWatch() {
+        if (this.#outsideEventId)
+            return;
+
+        // Avoid a global modal grab: a full-screen modal can starve other
+        // extensions' panel menus when their popup lifecycles overlap.
+        this.#outsideEventId = global.stage.connect('captured-event', (_stage, event) => {
+            const type = event.type();
+            if (type !== Clutter.EventType.BUTTON_PRESS &&
+                type !== Clutter.EventType.TOUCH_BEGIN)
+                return Clutter.EVENT_PROPAGATE;
+
+            return this.#dismissOutsideEvent(event);
+        });
+    }
+
+    #stopOutsideEventWatch() {
+        if (!this.#outsideEventId)
+            return;
+
+        global.stage.disconnect(this.#outsideEventId);
+        this.#outsideEventId = 0;
+    }
+
+    #setPickableSubtree(actor, pickable) {
+        Shell.util_set_hidden_from_pick(actor, !pickable);
+        for (const child of actor.get_children())
+            this.#setPickableSubtree(child, pickable);
+    }
+
+    #isInSubtree(actor, root) {
+        for (let current = actor; current; current = current.get_parent()) {
+            if (current === root)
+                return true;
+        }
+
+        return false;
+    }
+
+    #closeOpenPanelMenus() {
+        for (const indicator of Object.values(Main.panel.statusArea ?? {})) {
+            const menu = indicator?.menu;
+            if (menu?.isOpen)
+                menu.close();
+        }
+    }
+
+    #watchPanelMenus() {
+        for (const indicator of Object.values(Main.panel.statusArea ?? {})) {
+            const menu = indicator?.menu;
+            if (!menu?.connectObject)
+                continue;
+
+            menu.connectObject('open-state-changed', (_menu, isOpen) => {
+                if (isOpen && this.#isOpen)
+                    this.close();
+            }, this.#backdrop);
+            this.#panelMenuWatches.push(menu);
+        }
+    }
+
+    #stopWatchingPanelMenus() {
+        for (const menu of this.#panelMenuWatches)
+            menu.disconnectObject(this.#backdrop);
+        this.#panelMenuWatches = [];
+    }
+
+    #watchFocus() {
+        if (this.#focusChangedId)
+            return;
+
+        this.#focusChangedId = global.stage.connect('notify::key-focus', () => {
+            if (!this.#isOpen)
+                return;
+
+            const focus = global.stage.get_key_focus();
+            if (focus && !this.#isInSubtree(focus, this.#backdrop))
+                this.close(false);
+        });
+    }
+
+    #stopWatchingFocus() {
+        if (!this.#focusChangedId)
+            return;
+
+        global.stage.disconnect(this.#focusChangedId);
+        this.#focusChangedId = 0;
+    }
+
+    #cancelFocusRestore() {
+        if (this.#focusRestoreId) {
+            GLib.source_remove(this.#focusRestoreId);
+            this.#focusRestoreId = 0;
+        }
     }
 
     open() {
@@ -1713,10 +1805,22 @@ export class Spotlight {
         if (!monitor)
             return;
 
+        this.#cancelFocusRestore();
+        this.#closeOpenPanelMenus();
+        const currentFocus = global.stage.get_key_focus();
+        this.#focusBeforeOpen = currentFocus &&
+            !this.#isInSubtree(currentFocus, this.#backdrop) &&
+            currentFocus.get_stage() === global.stage &&
+            currentFocus.visible && currentFocus.mapped
+            ? currentFocus : null;
+
         if (this.#closeCleanupId) {
             GLib.source_remove(this.#closeCleanupId);
             this.#closeCleanupId = 0;
         }
+
+        if (!this.#backdrop.get_parent())
+            Main.uiGroup.add_child(this.#backdrop);
 
         this.#monitor = monitor;
         this.#backdrop.set_position(monitor.x, monitor.y);
@@ -1732,21 +1836,16 @@ export class Spotlight {
             Math.round(monitor.height * 0.16));
 
         this.#resetState();
-        this.#backdrop.reactive = true;
+        this.#setPickableSubtree(this.#backdrop, true);
+        this.#backdrop.reactive = false;
         this.#backdrop.show();
 
         if (glassSetting('follow-bms', false))
             offerToBlurMyShell([this.#panel, ...this.#circles.values()]);
 
-        const grab = Main.pushModal(this.#backdrop, {actionMode: Shell.ActionMode.POPUP});
-        if (!grab) {
-            this.#backdrop.reactive = false;
-            this.#backdrop.hide();
-            return;
-        }
-
-        this.#grab = grab;
         this.#isOpen = true;
+        this.#startOutsideEventWatch();
+        this.#watchPanelMenus();
         if (glassSetting('follow-bms', false))
             this.#scheduleBmsRescan();
 
@@ -1770,13 +1869,20 @@ export class Spotlight {
         this.#glassLoop?.start();
         this.#startAdapting();
         this.#entry.grab_key_focus();
+        this.#watchFocus();
     }
 
-    close() {
-        if (!this.#isOpen)
+    close(restoreFocus = true) {
+        if (!this.#isOpen) {
+            this.#finishClose();
             return;
+        }
 
         this.#isOpen = false;
+        this.#stopOutsideEventWatch();
+        this.#stopWatchingPanelMenus();
+        this.#stopWatchingFocus();
+        this.#setPickableSubtree(this.#backdrop, false);
         this.#backdrop.reactive = false;
         this.#glassLoop?.stop();
         this.#stopAdapting();
@@ -1786,9 +1892,23 @@ export class Spotlight {
         }
         this.#cancelSearch();
 
-        if (this.#grab) {
-            Main.popModal(this.#grab);
-            this.#grab = null;
+        const focusBeforeClose = restoreFocus ? this.#focusBeforeOpen : null;
+        if (restoreFocus && focusBeforeClose) {
+            this.#cancelFocusRestore();
+            this.#focusRestoreId = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+                this.#focusRestoreId = 0;
+                const focus = global.stage.get_key_focus();
+                if (focus && this.#isInSubtree(focus, this.#backdrop) &&
+                    focusBeforeClose.get_stage() === global.stage &&
+                    focusBeforeClose.visible && focusBeforeClose.mapped) {
+                    focusBeforeClose.grab_key_focus();
+                }
+                if (this.#focusBeforeOpen === focusBeforeClose)
+                    this.#focusBeforeOpen = null;
+                return GLib.SOURCE_REMOVE;
+            });
+        } else {
+            this.#focusBeforeOpen = null;
         }
 
         this.#column.remove_all_transitions();
@@ -1812,6 +1932,11 @@ export class Spotlight {
         if (this.#isOpen)
             return;
 
+        this.#stopOutsideEventWatch();
+        this.#stopWatchingPanelMenus();
+        this.#stopWatchingFocus();
+        if (this.#backdrop)
+            this.#setPickableSubtree(this.#backdrop, false);
         if (this.#closeCleanupId) {
             GLib.source_remove(this.#closeCleanupId);
             this.#closeCleanupId = 0;
@@ -1819,7 +1944,12 @@ export class Spotlight {
         this.#glassLoop?.stop();
         this.#stopAdapting();
         this.#glass?.hide?.();
-        this.#backdrop?.hide?.();
+        if (this.#backdrop) {
+            Shell.util_set_hidden_from_pick(this.#backdrop, true);
+            this.#backdrop.reactive = false;
+            this.#backdrop.hide();
+            this.#backdrop.get_parent()?.remove_child(this.#backdrop);
+        }
     }
 
     #resetState() {
@@ -2976,8 +3106,8 @@ export class Spotlight {
     /** @param {{group: object, meta: object}} item */
     #activate(item) {
         const terms = this.#terms;
-        // Closing first hands the focus back before the result takes it.
-        this.close();
+        // The activated result, not the previously focused widget, takes focus.
+        this.close(false);
 
         try {
             item.group.provider.activateResult(item.meta.id, terms);
@@ -2998,6 +3128,10 @@ export class Spotlight {
             GLib.source_remove(this.#bmsRescanId);
             this.#bmsRescanId = 0;
         }
+        this.#cancelFocusRestore();
+        this.#focusBeforeOpen = null;
+        this.#stopWatchingPanelMenus();
+        this.#stopWatchingFocus();
 
         if (this.#searchSettings) {
             for (const id of this.#searchSettingsIds)
@@ -3011,13 +3145,12 @@ export class Spotlight {
         this.#files.destroy();
         this.#clipboard.destroy();
 
-        if (this.#grab) {
-            Main.popModal(this.#grab);
-            this.#grab = null;
-        }
         this.#isOpen = false;
-        if (this.#backdrop)
+        this.#stopOutsideEventWatch();
+        if (this.#backdrop) {
+            this.#setPickableSubtree(this.#backdrop, false);
             this.#backdrop.reactive = false;
+        }
 
         this.#column?.remove_all_transitions();
 

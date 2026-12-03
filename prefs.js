@@ -94,16 +94,31 @@ export default class ControlCenterPreferences extends ExtensionPreferences {
             description: _('Choose the language and 12-hour or 24-hour clock shown in the top panel.'),
         });
 
+        const clockLanguages = [
+            ['en', 'English'],
+            ['es', 'Español'],
+            ['zh-CN', '中文'],
+            ['ja', '日本語'],
+            ['ko', '한국어'],
+            ['hi', 'हिन्दी'],
+            ['ru', 'Русский'],
+            ['pt', 'Português'],
+        ];
+        const selectedLanguage = clockSettings.get_string('clock-language');
         const languageRow = new Adw.ComboRow({
             title: _('Language'),
-            model: Gtk.StringList.new([_('English'), _('Spanish')]),
-            selected: clockSettings.get_string('clock-language') === 'es' ? 1 : 0,
+            model: Gtk.StringList.new(clockLanguages.map(([, name]) => name)),
+            selected: Math.max(0, clockLanguages.findIndex(([locale]) => locale === selectedLanguage)),
         });
         languageRow.connect('notify::selected', () => {
-            clockSettings.set_string('clock-language', languageRow.selected === 1 ? 'es' : 'en');
+            const language = clockLanguages[languageRow.selected];
+            if (language)
+                clockSettings.set_string('clock-language', language[0]);
         });
         clockSettings.connect('changed::clock-language', () => {
-            languageRow.selected = clockSettings.get_string('clock-language') === 'es' ? 1 : 0;
+            const selected = clockLanguages.findIndex(
+                ([locale]) => locale === clockSettings.get_string('clock-language'));
+            languageRow.selected = Math.max(0, selected);
         });
         clockGroup.add(languageRow);
 

@@ -99,6 +99,13 @@ const SF_SYMBOL_FILES = {
     'speaker-low-black': 'speaker-low-symbolic-black.svg',
     'speaker-high': 'speaker-high-symbolic.svg',
     'speaker-high-black': 'speaker-high-symbolic-black.svg',
+    'record': 'record-symbolic.svg',
+    'record-black': 'record-symbolic-black.svg',
+    'record-red': 'record-symbolic-red.svg',
+    'timer': 'timer-symbolic.svg',
+    'timer-black': 'timer-symbolic-black.svg',
+    'calculator': 'calculator-symbolic.svg',
+    'calculator-black': 'calculator-symbolic-black.svg',
 };
 
 let iconsPath = null;

@@ -73,6 +73,7 @@ class GlassRim extends St.DrawingArea {
         super._init({
             style_class: 'cc-glass-rim',
             reactive: false,
+            can_focus: false,
             x_expand: true,
             y_expand: true,
         });

@@ -6,16 +6,9 @@
 //
 //   .cc-menu                              (PopupMenu content box)
 //   └── .macos-control-center             (St.BoxLayout, vertical)
-//       ├── .cc-toggle-grid               vertical stack of measured rows
-//       │   ├── .cc-hero-row               Wi-Fi + Bluetooth (2 slots each), media
-//       │   ├── .cc-airdrop-row            AirDrop + Screenshot + Screen Mirroring
-//       │   └── .cc-action-row             Dark Mode + Record + Focus
-//       │   └── .cc-edit-overlay           (arrange mode only, one per module:
-//       │                                   remove badge, no drag frame)
-//       ├── .cc-custom-grid               Clutter.GridLayout, 4 cols, free rows
-//       │   ├── adopted QuickToggle / QuickMenuToggle actors
-//       │   └── .cc-edit-overlay          (arrange mode only, one per item:
-//       │                                   remove badge + resize grip)
+//       ├── .cc-toggle-grid.cc-custom-grid Clutter.GridLayout, 4 cols
+//       │   ├── built-in controls and adopted QuickToggle / QuickMenuToggle
+//       │   └── .cc-edit-overlay           (arrange mode only)
 //       ├── .cc-card.cc-slider-card       "Display" label + brightness slider
 //       ├── .cc-card.cc-slider-card       "Sound" label + volume slider
 //       └── .cc-bottom-bar                centered: Edit / + Add / Done
@@ -122,7 +115,6 @@ import {
     glassSetting,
     MenuGlass,
     offerToBlurMyShell,
-    refreshBlurMyShell,
     sampleScreenLuminance,
     screenRect,
 } from './glassSurface.js';
@@ -423,15 +415,16 @@ const ADOPTED_TOGGLES_KEY = 'adopted-toggles';
 const CUSTOM_LAYOUT_KEY = 'custom-layout';
 const HIDDEN_BUILTINS_KEY = 'hidden-builtins';
 const BUILTIN_SIZES_KEY = 'builtin-control-sizes';
-const CUSTOM_LAYOUT_SIZE_VERSION = 2;
+const CUSTOM_LAYOUT_SIZE_VERSION = 4;
 const BUILTIN_SIZES = new Set(['small', 'medium', 'large']);
 
-// The custom grid. Items are placed in cells of a four-column grid, two columns
-// wide and one row tall by default.
+// Built-in and adopted controls share a four-column grid. Adopted toggles use
+// a fixed two-column capsule, with their first default slot after Calculator.
 const CUSTOM_COLUMNS = 4;
 const CUSTOM_SPACING = 9;
 const DEFAULT_SPAN_W = 2;
 const DEFAULT_SPAN_H = 1;
+const BUILTIN_GRID_BASE_ROWS = 5;
 
 /* ------------------------------------------------------------------------ */
 /* D-Bus helpers                                                            */
@@ -601,6 +594,7 @@ function createTileTint(fill = false) {
     const tint = new St.Widget({
         style_class: 'cc-tile-tint',
         reactive: false,
+        can_focus: false,
     });
 
     if (fill) {
@@ -1389,8 +1383,7 @@ class CCGalleryRow extends St.Button {
 /**
  * The frame a control is edited with in arrange mode: a "−" badge in the
  * top-left corner that removes the control, plus — for a control adopted from
- * the Shell, which can also be moved and resized — a grip in the bottom-right
- * corner.
+ * the Shell — a move target. Its capsule dimensions remain fixed.
  *
  * This is a plain St.Widget on purpose: the Liquid Glass stylesheet forces every
  * StButton background to transparent, and a StButton frame would therefore
@@ -1407,9 +1400,10 @@ const CCEditOverlay = GObject.registerClass({
     /**
      * @param {object} [params]
      * @param {boolean} [params.rearrangeable] whether the control can be moved
-     *   and resized (one adopted from the Shell) or only removed
+     *   or only removed
+     * @param {boolean} [params.resizable] whether the control can be resized
      */
-    _init({rearrangeable = true} = {}) {
+    _init({rearrangeable = true, resizable = rearrangeable} = {}) {
         super._init({
             style_class: rearrangeable
                 ? 'cc-edit-overlay'
@@ -1449,7 +1443,7 @@ const CCEditOverlay = GObject.registerClass({
         });
 
         this._grip = null;
-        if (rearrangeable) {
+        if (rearrangeable && resizable) {
             this._grip = new St.Widget({
                 style_class: 'cc-edit-grip',
                 reactive: true,
@@ -1735,6 +1729,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
         this._adopted = new Map();
         this._layout = new Map();
         this._layoutNeedsSizeMigration = false;
+        this._builtInGridOffset = 0;
         this._galleryRows = [];
 
         // Arrange mode.
@@ -1748,6 +1743,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
         // The panel's own modules in slot order, and the ones kept out of the
         // panel. Filled in by `_buildToggleGrid()`.
         this._builtInModules = [];
+        this._builtInGridRects = [];
         this._builtInSizes = new Map();
         this._hiddenBuiltIns = new Set();
         this._drag = null;
@@ -1785,6 +1781,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
         // unless a glass extension clears them, so it gets a class too.
         this.menu.box.add_style_class_name('cc-bubbles');
         this.menu.actor.add_style_class_name('cc-bubbles-pointer');
+        this.menu.actor.reactive = false;
         // With real (rounded) blur behind them the bubbles are clear glass; without
         // it they stay smoked so the text remains legible.
         if (blurBackend === 'rounded' || blurBackend === 'square')
@@ -1865,6 +1862,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
         // Re-resolve the active MPRIS player, retry any backend that was not up
         // yet and pick up late-registering third-party toggles on every open.
         this.menu.connectObject('open-state-changed', (_menu, isOpen) => {
+            this.menu.actor.reactive = isOpen;
             // The stage-level drag listeners must not outlive the popup.
             if (!isOpen) {
                 this._cancelAdaptiveTheme();
@@ -1913,7 +1911,11 @@ export class ControlCenterPanel extends PanelMenu.Button {
         // PopupMenu emits open-state-changed(false) before BoxPointer finishes
         // its close animation. Restore the child transforms only once it is
         // hidden, or they jump while the parent is still fading out.
-        this.menu.connectObject('menu-closed', () => this._resetBubbles(), this);
+        this.menu.connectObject('menu-closed', () => {
+            if (!this.menu.isOpen)
+                this.menu.actor.reactive = false;
+            this._resetBubbles();
+        }, this);
     }
 
     /* ------------------------------------------------------------- animation */
@@ -2025,8 +2027,6 @@ export class ControlCenterPanel extends PanelMenu.Button {
         });
 
         this._content.add_child(this._buildToggleGrid());
-        this._content.add_child(this._buildCustomGrid());
-
         const brightness = this._buildSliderCard({
             title: this._gettext('Display'),
             // Adwaita only ships one brightness glyph; the "small sun / large
@@ -2066,6 +2066,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
             height: 0,
             visible: false,
             reactive: false,
+            can_focus: false,
         });
         this._content.add_child(this._bmsPopupGuard);
 
@@ -2073,29 +2074,22 @@ export class ControlCenterPanel extends PanelMenu.Button {
     }
 
     _buildToggleGrid() {
-        this._toggleGrid = new St.BoxLayout({
-            style_class: 'cc-grid cc-toggle-grid',
-            orientation: Clutter.Orientation.VERTICAL,
+        this._toggleGrid = new St.Widget({
+            style_class: 'cc-grid cc-toggle-grid cc-custom-grid',
+            layout_manager: new Clutter.GridLayout({
+                orientation: Clutter.Orientation.HORIZONTAL,
+                column_homogeneous: true,
+                row_homogeneous: true,
+                column_spacing: CUSTOM_SPACING,
+                row_spacing: CUSTOM_SPACING,
+            }),
             x_expand: true,
         });
-        this._heroRow = new St.BoxLayout({
-            style_class: 'cc-built-in-row cc-hero-row',
-            orientation: Clutter.Orientation.HORIZONTAL,
-            x_expand: true,
-        });
+        this._customGrid = this._toggleGrid;
+        this._customLayout = this._toggleGrid.layout_manager;
         this._connectivityStack = new St.BoxLayout({
             style_class: 'cc-connectivity-stack',
             orientation: Clutter.Orientation.VERTICAL,
-        });
-        this._actionRow = new St.BoxLayout({
-            style_class: 'cc-built-in-row cc-action-row',
-            orientation: Clutter.Orientation.HORIZONTAL,
-            x_expand: true,
-        });
-        this._airdropRow = new St.BoxLayout({
-            style_class: 'cc-built-in-row cc-airdrop-row',
-            orientation: Clutter.Orientation.HORIZONTAL,
-            x_expand: true,
         });
 
         // --- the modules ----------------------------------------------------
@@ -2154,13 +2148,31 @@ export class ControlCenterPanel extends PanelMenu.Button {
         });
 
         this._recordButton = new CCIconButton({
-            iconName: 'camera-video-symbolic',
+            iconName: 'ext:record',
             styleClass: 'cc-record-button',
             fill: true,
             toggleMode: true,
             accessibleName: this._gettext('Screen Recording'),
         });
         this._recordButton.connect('clicked', () => this._onRecordClicked());
+
+        this._timerButton = new CCIconButton({
+            iconName: 'ext:timer',
+            styleClass: 'cc-timer-button',
+            fill: true,
+            accessibleName: this._gettext('Timer'),
+        });
+        this._timerButton.connect('clicked', () =>
+            this._launchUtilityApp('org.gnome.clocks.desktop', 'Clocks'));
+
+        this._calculatorButton = new CCIconButton({
+            iconName: 'ext:calculator',
+            styleClass: 'cc-calculator-button',
+            fill: true,
+            accessibleName: this._gettext('Calculator'),
+        });
+        this._calculatorButton.connect('clicked', () =>
+            this._launchUtilityApp('org.gnome.Calculator.desktop', 'Calculator'));
 
         this._focusPill = new CCPillButton({
             iconName: 'ext:moon-white',
@@ -2186,9 +2198,13 @@ export class ControlCenterPanel extends PanelMenu.Button {
             {id: 'darkmode', widget: this._darkModeButton, size: 'small',
              title: this._gettext('Dark Mode'), icon: 'ext:dark-mode'},
             {id: 'record', widget: this._recordButton, size: 'small',
-             title: this._gettext('Screen Recording'), icon: 'camera-video-symbolic'},
+             title: this._gettext('Screen Recording'), icon: 'ext:record'},
             {id: 'focus', widget: this._focusPill, size: 'medium',
              title: this._gettext('Focus'), icon: 'ext:moon-white'},
+            {id: 'timer', widget: this._timerButton, size: 'small',
+             title: this._gettext('Timer'), icon: 'ext:timer'},
+            {id: 'calculator', widget: this._calculatorButton, size: 'small',
+             title: this._gettext('Calculator'), icon: 'ext:calculator'},
         ];
 
         for (const module of this._builtInModules) {
@@ -2211,27 +2227,14 @@ export class ControlCenterPanel extends PanelMenu.Button {
         const frameOf = id => this._builtInModules.find(module => module.id === id).frame;
         this._connectivityStack.add_child(frameOf('wifi'));
         this._connectivityStack.add_child(frameOf('bluetooth'));
-        this._heroRow.add_child(this._connectivityStack);
-        this._heroRow.add_child(frameOf('media'));
-
-        this._airdropRow.add_child(frameOf('airdrop'));
-        this._airdropRow.add_child(frameOf('screenshot'));
-        this._airdropRow.add_child(frameOf('display'));
-
-        this._actionRow.add_child(frameOf('darkmode'));
-        this._actionRow.add_child(frameOf('record'));
-        this._actionRow.add_child(frameOf('focus'));
-
-        this._toggleGrid.add_child(this._heroRow);
-        this._toggleGrid.add_child(this._airdropRow);
-        this._toggleGrid.add_child(this._actionRow);
 
         // Built-in modules keep their fixed order; arrange mode only dims them
         // for removal.
         this._builtInButtons = [
             this._wifiPill, this._bluetoothPill, this._airdropPill, this._focusPill,
             this._displayButton, this._screenshotButton,
-            this._darkModeButton, this._recordButton,
+            this._darkModeButton, this._recordButton, this._timerButton,
+            this._calculatorButton,
         ];
 
         this._relayoutBuiltInGrid();
@@ -2240,7 +2243,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
     }
 
     /**
-     * Show or hide the built-in controls while preserving the measured rows.
+     * Place the built-in controls into their reserved grid cells.
      */
     _relayoutBuiltInGrid() {
         for (const module of this._builtInModules) {
@@ -2253,15 +2256,79 @@ export class ControlCenterPanel extends PanelMenu.Button {
             module.widget.opacity = this._editMode && !hidden ? 110 : 255;
         }
 
-        const visible = id => !this._hiddenBuiltIns.has(id);
-        const hasHero = visible('wifi') || visible('bluetooth') || visible('media');
-        const hasAirDropRow = visible('airdrop') || visible('screenshot') || visible('display');
-        const hasActions = visible('darkmode') || visible('record') || visible('focus');
-        this._connectivityStack.visible = visible('wifi') || visible('bluetooth');
-        this._heroRow.visible = hasHero;
-        this._airdropRow.visible = hasAirDropRow;
-        this._actionRow.visible = hasActions;
-        this._toggleGrid.visible = hasHero || hasAirDropRow || hasActions;
+        const occupied = [];
+        const place = (actor, rect) => {
+            this._placeChild(actor, rect, this._toggleGrid, this._customLayout);
+        };
+        const byId = id => this._builtInModules.find(module => module.id === id);
+        const wifiVisible = !this._hiddenBuiltIns.has('wifi');
+        const bluetoothVisible = !this._hiddenBuiltIns.has('bluetooth');
+        const connectivityVisible = wifiVisible || bluetoothVisible;
+        const connectivityHeight = Number(wifiVisible) + Number(bluetoothVisible);
+        this._connectivityStack.visible = connectivityVisible;
+        if (connectivityVisible) {
+            const connectivityRect = {
+                x: 0, y: 0, w: 2, h: connectivityHeight,
+            };
+            place(this._connectivityStack, connectivityRect);
+            occupied.push(connectivityRect);
+        } else
+            this._connectivityStack.get_parent()?.remove_child(this._connectivityStack);
+
+        const media = byId('media');
+        const mediaVisible = media && !this._hiddenBuiltIns.has('media');
+        if (mediaVisible) {
+            const mediaRect = {x: 2, y: 0, w: 2, h: 2};
+            place(media.frame, mediaRect);
+            occupied.push(mediaRect);
+        } else if (media)
+            media.frame.get_parent()?.remove_child(media.frame);
+
+        let nextRow = Math.max(connectivityHeight, mediaVisible ? 2 : 0);
+        const placeModules = ids => {
+            let x = 0;
+            let y = nextRow;
+            let bottom = nextRow;
+
+            for (const id of ids) {
+                const module = byId(id);
+                if (!module)
+                    continue;
+                if (this._hiddenBuiltIns.has(id)) {
+                    module.frame.get_parent()?.remove_child(module.frame);
+                    continue;
+                }
+
+                const width = module.size === 'small' ? 1 : 2;
+                const height = module.size === 'large' ? 2 : 1;
+                if (x + width > CUSTOM_COLUMNS) {
+                    x = 0;
+                    y = bottom;
+                }
+
+                const rect = {x, y, w: width, h: height};
+                place(module.frame, rect);
+                occupied.push(rect);
+                x += width;
+                bottom = Math.max(bottom, y + height);
+            }
+
+            if (bottom > nextRow)
+                nextRow = bottom;
+        };
+
+        placeModules([
+            'airdrop', 'screenshot', 'display',
+            'darkmode', 'record', 'focus',
+            'timer', 'calculator',
+        ]);
+
+        const gridHeight = occupied.reduce((height, rect) =>
+            Math.max(height, rect.y + rect.h), 0);
+        this._builtInGridOffset = gridHeight - BUILTIN_GRID_BASE_ROWS;
+        this._builtInGridRects = occupied;
+        this._toggleGrid.visible = occupied.length > 0 || this._adopted.size > 0;
+        this._relayoutCustomGrid();
     }
 
     _applyBuiltInSizePresentation(module) {
@@ -2269,7 +2336,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
         if (!widget.has_style_class_name('cc-pill'))
             return;
 
-        // Focus and the utility controls keep full pill form in every saved size.
+        // The Focus pill keeps its full form in every saved size.
         const compact = module.size === 'small' &&
             !['focus', 'darkmode', 'record'].includes(module.id);
         const content = widget.get_child();
@@ -2314,6 +2381,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
         this._saveHiddenBuiltIns();
         this._relayoutBuiltInGrid();
         this._syncBuiltInOverlays();
+        this._saveLayout();
     }
 
     /**
@@ -2338,25 +2406,6 @@ export class ControlCenterPanel extends PanelMenu.Button {
             this._overlays.set(key, overlay);
             module.frame.add_child(overlay);
         }
-    }
-
-    /** Grid that hosts toggles adopted from the Shell / other extensions. */
-    _buildCustomGrid() {
-        this._customGrid = new St.Widget({
-            style_class: 'cc-grid cc-custom-grid',
-            layout_manager: new Clutter.GridLayout({
-                orientation: Clutter.Orientation.HORIZONTAL,
-                column_homogeneous: true,
-                row_homogeneous: true,
-                column_spacing: CUSTOM_SPACING,
-                row_spacing: CUSTOM_SPACING,
-            }),
-            x_expand: true,
-            visible: false,
-        });
-        this._customLayout = this._customGrid.layout_manager;
-
-        return this._customGrid;
     }
 
     _buildMediaCard() {
@@ -2729,15 +2778,15 @@ export class ControlCenterPanel extends PanelMenu.Button {
         if (this._overlays.has(identifier) || !this._adopted.has(identifier))
             return;
 
-        const overlay = new CCEditOverlay();
+        const overlay = new CCEditOverlay({resizable: false});
         overlay.connect('move-request', () => this._beginDrag(identifier, 'move'));
         overlay.connect('resize-request', () => this._beginDrag(identifier, 'resize'));
         overlay.connect('remove-request', () => this._removeCustomControl(identifier));
 
         this._overlays.set(identifier, overlay);
-        this._placeChild(overlay, this._layout.get(identifier) ??
-            {x: 0, y: 0, w: DEFAULT_SPAN_W, h: DEFAULT_SPAN_H}, this._customGrid,
-            this._customLayout);
+        const rect = this._layout.get(identifier) ?? this._nextFreeRect();
+        this._placeChild(overlay, this._effectiveCustomRect(rect),
+            this._customGrid, this._customLayout);
     }
 
     /**
@@ -3178,15 +3227,27 @@ export class ControlCenterPanel extends PanelMenu.Button {
     _liveRects() {
         const rects = [];
         for (const identifier of this._adopted.keys()) {
-            const rect = this._layout.get(identifier);
+            const storedRect = this._layout.get(identifier);
+            const rect = storedRect ? this._effectiveCustomRect(storedRect) : null;
             if (rect)
                 rects.push(rect);
         }
         return rects;
     }
 
+    _effectiveCustomRect(rect) {
+        return {...rect, y: Math.max(0, rect.y + this._builtInGridOffset)};
+    }
+
+    _storedCustomRect(rect) {
+        return {...rect, y: Math.max(0, rect.y - this._builtInGridOffset)};
+    }
+
     _nextFreeRect() {
-        return this._firstFreeSlot(this._liveRects(), DEFAULT_SPAN_W, DEFAULT_SPAN_H);
+        const rect = this._firstFreeSlot(
+            [...this._builtInGridRects, ...this._liveRects()],
+            DEFAULT_SPAN_W, DEFAULT_SPAN_H);
+        return this._storedCustomRect(rect);
     }
 
     /**
@@ -3218,28 +3279,27 @@ export class ControlCenterPanel extends PanelMenu.Button {
             order.unshift(priority);
         }
 
-        const occupied = [];
+        const occupied = [...this._builtInGridRects];
 
         for (const identifier of order) {
-            const rect = this._layout.get(identifier);
+            const rect = this._effectiveCustomRect(this._layout.get(identifier));
             if (!occupied.some(other => rectsOverlap(rect, other))) {
                 occupied.push(rect);
                 continue;
             }
 
             const free = this._firstFreeSlot(occupied, rect.w, rect.h);
-            rect.x = free.x;
-            rect.y = free.y;
-            occupied.push(rect);
+            this._layout.set(identifier, this._storedCustomRect(free));
+            occupied.push(free);
         }
     }
 
     /** Number of rows the custom grid currently needs. */
     _rowCount() {
-        let rows = 1;
-        for (const rect of this._liveRects())
+        let rows = 0;
+        for (const rect of [...this._builtInGridRects, ...this._liveRects()])
             rows = Math.max(rows, rect.y + rect.h);
-        return rows;
+        return Math.max(1, rows);
     }
 
     /** Re-places every adopted control (and its edit overlay) in its cell. */
@@ -3247,9 +3307,10 @@ export class ControlCenterPanel extends PanelMenu.Button {
         this._resolveCollisions();
 
         for (const [identifier, record] of this._adopted) {
-            const rect = this._layout.get(identifier);
-            if (!rect)
+            const storedRect = this._layout.get(identifier);
+            if (!storedRect)
                 continue;
+            const rect = this._effectiveCustomRect(storedRect);
 
             this._placeCustomRecord(record, rect);
 
@@ -3258,7 +3319,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
                 this._placeChild(overlay, rect, this._customGrid, this._customLayout);
         }
 
-        this._customGrid.visible = this._adopted.size > 0;
+        this._toggleGrid.visible = this._builtInGridRects.length > 0 || this._adopted.size > 0;
     }
 
     /**
@@ -3315,9 +3376,10 @@ export class ControlCenterPanel extends PanelMenu.Button {
      * @param {'move'|'resize'} mode
      */
     _beginDrag(identifier, mode) {
-        const rect = this._layout.get(identifier);
-        if (!rect || !this._adopted.has(identifier) || this._drag)
+        const storedRect = this._layout.get(identifier);
+        if (!storedRect || !this._adopted.has(identifier) || this._drag)
             return;
+        const rect = this._effectiveCustomRect(storedRect);
 
         const event = Clutter.get_current_event();
         const point = event ? this._gridPoint(event) : null;
@@ -3395,6 +3457,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
         if (!drag)
             return;
 
+        this._layout.set(drag.identifier, this._storedCustomRect(drag.rect));
         this._resolveCollisions(drag.identifier);
         this._relayoutCustomGrid();
         this._saveLayout();
@@ -3472,28 +3535,27 @@ export class ControlCenterPanel extends PanelMenu.Button {
         if (!this._settings)
             return layout;
 
-        for (const raw of this._settings.get_strv(CUSTOM_LAYOUT_KEY)) {
+        const entries = this._settings.get_strv(CUSTOM_LAYOUT_KEY);
+        const migrateDefault = this._desired.size === 1 && entries.length === 1;
+        for (const raw of entries) {
             try {
                 const entry = JSON.parse(raw);
                 if (typeof entry?.t !== 'string')
                     continue;
 
-                // Bring existing tiles to the Wi-Fi pill's 2×1 baseline once.
-                // Later user-resized dimensions carry the current version and
-                // continue to persist normally.
-                const hasCurrentSize = entry.v === CUSTOM_LAYOUT_SIZE_VERSION;
-                if (!hasCurrentSize)
+                const hasBaselineLayout = entry.v === 3 || entry.v === CUSTOM_LAYOUT_SIZE_VERSION;
+                if (entry.v !== CUSTOM_LAYOUT_SIZE_VERSION)
                     this._layoutNeedsSizeMigration = true;
 
+                const isDefaultLayout = migrateDefault && !hasBaselineLayout &&
+                    entry.x === 0 && entry.y === 0;
                 layout.set(entry.t, {
-                    x: Math.max(0, entry.x | 0),
-                    y: Math.max(0, entry.y | 0),
-                    w: hasCurrentSize
-                        ? Math.clamp(entry.w | 0 || DEFAULT_SPAN_W, 1, CUSTOM_COLUMNS)
-                        : DEFAULT_SPAN_W,
-                    h: hasCurrentSize
-                        ? Math.max(1, entry.h | 0 || DEFAULT_SPAN_H)
-                        : DEFAULT_SPAN_H,
+                    x: isDefaultLayout ? 2 : Math.clamp(entry.x | 0, 0,
+                        CUSTOM_COLUMNS - DEFAULT_SPAN_W),
+                    y: isDefaultLayout ? 4 : Math.max(0, entry.y | 0) +
+                        (hasBaselineLayout ? 0 : BUILTIN_GRID_BASE_ROWS),
+                    w: DEFAULT_SPAN_W,
+                    h: DEFAULT_SPAN_H,
                 });
             } catch {
                 // Ignore malformed entries rather than dropping the whole list.
@@ -4747,10 +4809,31 @@ export class ControlCenterPanel extends PanelMenu.Button {
             .catch(e => console.warn(`${LOG_PREFIX} screenshot UI unavailable: ${e.message}`));
     }
 
+    _launchUtilityApp(desktopId, name) {
+        this.menu.close();
+
+        const appInfo = Gio.AppInfo.get_all().find(app => app.get_id() === desktopId);
+        if (!appInfo) {
+            console.warn(`${LOG_PREFIX} ${name} is not installed`);
+            return;
+        }
+
+        try {
+            const launched = appInfo.launch([],
+                global.create_app_launch_context(0, -1));
+            if (!launched)
+                console.warn(`${LOG_PREFIX} could not launch ${name}`);
+        } catch (e) {
+            console.warn(`${LOG_PREFIX} could not launch ${name}: ${e.message}`);
+        }
+    }
+
     /* --------------------------------------------------------- screencast */
 
     _syncRecordingButton() {
         this._recordButton.checked = this._recording;
+        setIcon(this._recordButton.icon,
+            this._recording ? 'ext:record-red' : 'ext:record');
         if (this._recording)
             this._recordButton.add_style_class_name('cc-recording');
         else
@@ -5138,6 +5221,7 @@ class CCStatusIndicator extends PanelMenu.Button {
         // A dropdown, not a grid of bubbles: flat rows on one sheet.
         this.menu.box.add_style_class_name('cc-glyph-menu');
         this.menu.actor.add_style_class_name('cc-bubbles-pointer');
+        this.menu.actor.reactive = false;
 
         // Let BMS claim this popup on its first scan instead of layering a
         // second blur over it after it has already opened.
@@ -5200,6 +5284,7 @@ class CCStatusIndicator extends PanelMenu.Button {
             this._setupGlassDetection();
 
         this.menu.connectObject('open-state-changed', (_menu, isOpen) => {
+            this.menu.actor.reactive = isOpen;
             if (isOpen) {
                 this._onMenuOpened();
             } else {
@@ -5212,8 +5297,10 @@ class CCStatusIndicator extends PanelMenu.Button {
                 this._applyVisibility();
             }
         }, this);
-        this.menu.connectObject('menu-closed',
-            () => this._refreshBmsPopupWhileClosed(), this);
+        this.menu.connectObject('menu-closed', () => {
+            if (!this.menu.isOpen)
+                this.menu.actor.reactive = false;
+        }, this);
 
         this.menu.box.connectObject('notify::style-class', () => {
             if (!this._blurOnlyMenu || !this.menu?.isOpen ||
@@ -5239,7 +5326,6 @@ class CCStatusIndicator extends PanelMenu.Button {
         this._visibilityId = GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
             this._visibilityId = 0;
             this._applyVisibility();
-            this._refreshBmsPopupWhileClosed();
             return GLib.SOURCE_REMOVE;
         });
 
@@ -5301,15 +5387,6 @@ class CCStatusIndicator extends PanelMenu.Button {
             refresh.catch(e => console.warn(
                 `${LOG_PREFIX} ${this.constructor.name} sheet failed to refresh: ${e.message}`));
         }
-    }
-
-    _refreshBmsPopupWhileClosed() {
-        if (this._destroyed || this.menu?.isOpen ||
-            !this._blurOnlyMenu || !glassSetting('follow-bms', false))
-            return;
-
-        // Reparenting an open BoxPointer interrupts PopupMenu's mapped/input state.
-        refreshBlurMyShell(this.menu.actor);
     }
 
     /** Fills `_menuContent`. Called once, on the first open. */
@@ -5558,8 +5635,6 @@ class CCStatusIndicator extends PanelMenu.Button {
                 this._statusBmsActive = blurredByBlurMyShell(this.menu.box);
                 this._statusHasBackdropSample = this._statusBmsActive;
                 this._scheduleStatusBlurFallback();
-            } else {
-                this._refreshBmsPopupWhileClosed();
             }
         } else {
             this.menu.box.remove_style_class_name('cc-status-follow-bms');

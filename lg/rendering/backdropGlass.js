@@ -19,7 +19,11 @@ import { registerGlass, unregisterGlass } from '../diagnostics/glass.js';
  */
 export const GlassActor = GObject.registerClass({ GTypeName: 'MacOsCC_LG_GlassActor' }, class GlassActor extends Clutter.Actor {
     _init(params = {}) {
-        super._init({ name: 'liquid-glass-bg-actor', reactive: false });
+        super._init({
+            name: 'liquid-glass-bg-actor',
+            reactive: false,
+            visible: false,
+        });
         Shell.util_set_hidden_from_pick(this, true);
         this._owner = params.owner ?? '?';
         this._diagOwnerLabel = '';

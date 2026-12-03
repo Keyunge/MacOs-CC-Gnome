@@ -20,7 +20,7 @@ FILES      := metadata.json extension.js prefs.js controlCenterPanel.js spotligh
 JS_FILES   := $(filter %.js,$(FILES))
 # Folders shipped whole: the menu-bar icon, the vendored Liquid Glass renderer (lg/)
 # and its shaders. Each is copied when present.
-ASSET_DIRS := icons lg shaders
+ASSET_DIRS := icons icons-sfsymbols lg shaders
 
 # --- Derived values ---------------------------------------------------------
 
@@ -139,6 +139,34 @@ check:
 	@for f in $(FILES); do \
 		[ -f "$$f" ] || { echo "  FAIL  $$f is listed in FILES but missing"; exit 1; }; \
 	done; echo "  ok    every file in FILES exists"
+	@if grep -Eq 'Main\.(pushModal|popModal)[[:space:]]*\(' spotlight.js; then \
+		echo "  FAIL  Spotlight must not take a global modal grab"; exit 1; \
+	else \
+		echo "  ok    Spotlight leaves global input available to other menus"; \
+	fi
+	@if ! grep -q 'this.#closeOpenPanelMenus();' spotlight.js || \
+		! grep -q "menu.connectObject('open-state-changed'" spotlight.js || \
+		! grep -q "global.stage.connect('notify::key-focus'" spotlight.js; then \
+		echo "  FAIL  Spotlight must hand off panel-menu and keyboard focus"; exit 1; \
+	else \
+		echo "  ok    Spotlight hands off panel-menu and keyboard focus"; \
+	fi
+	@if ! grep -Fq 'if (focus && this.#isInSubtree(focus, this.#backdrop) &&' spotlight.js; then \
+		echo "  FAIL  Spotlight must not restore focus after another actor takes it"; exit 1; \
+	else \
+		echo "  ok    Spotlight restores focus only while its own entry still holds it"; \
+	fi
+	@for f in icons-sfsymbols/record-symbolic.svg icons-sfsymbols/record-symbolic-black.svg \
+		icons-sfsymbols/record-symbolic-red.svg icons-sfsymbols/timer-symbolic.svg \
+		icons-sfsymbols/timer-symbolic-black.svg icons-sfsymbols/calculator-symbolic.svg \
+		icons-sfsymbols/calculator-symbolic-black.svg; do \
+		[ -f "$$f" ] || { echo "  FAIL  missing built-in icon $$f"; exit 1; }; \
+	done; echo "  ok    recording, timer and calculator icon variants are present"
+	@if grep -q 'can_focus' lg/rendering/backdropGlass.js; then \
+		echo "  FAIL  the Clutter glass actor must not use St.Widget-only focus properties"; exit 1; \
+	else \
+		echo "  ok    Clutter glass actor uses supported non-interactive properties"; \
+	fi
 	@for f in $(JS_FILES); do \
 		if grep -q "from '\.\./" "$$f"; then \
 			echo "  FAIL  $$f imports a path outside the extension"; exit 1; \

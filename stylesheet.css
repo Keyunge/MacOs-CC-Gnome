@@ -146,6 +146,21 @@
     -st-icon-style: symbolic;
 }
 
+/* Keep an active Quick Toggle visibly paired with the Control Center action. */
+#panel .panel-button.cc-quick-toggle-panel-button {
+    min-height: 28px;
+    padding: 0 7px;
+    margin: 0 2px;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: 999px;
+    background-color: rgba(255, 255, 255, 0.12);
+}
+
+#panel .panel-button.cc-quick-toggle-panel-button:hover,
+#panel .panel-button.cc-quick-toggle-panel-button:active {
+    background-color: rgba(255, 255, 255, 0.22);
+}
+
 /* --------------------------------------------------------------------------
  * The sheet
  *
@@ -488,14 +503,13 @@
     background-color: transparent;
 }
 
-/* Adopted toggles come from the Shell's Quick Settings grid, whose theme rule
- * pins them to a fixed 12em width. Inside our grid the cell decides the width,
- * so the clamp has to go or a resized control would refuse to change size. */
+/* Adopted toggles use the same fixed two-column capsule as the built-in pills.
+ * The explicit dimensions prevent Shell theme rules from stretching them. */
 .cc-custom-grid .quick-toggle,
 .cc-custom-grid .quick-toggle-has-menu {
-    min-width: 0;
-    max-width: 10000px;
-    /* Match a built-in 2-slot pill: 64px high, 137px wide at default span. */
+    width: 137px;
+    min-width: 137px;
+    max-width: 137px;
     height: 64px;
     min-height: 64px;
     max-height: 64px;
@@ -530,6 +544,7 @@
 }
 
 .cc-custom-grid .quick-toggle-has-menu .quick-toggle-menu-button {
+    min-width: 0;
     min-height: 64px;
     padding: 0 10px;
     border: none;
@@ -673,7 +688,7 @@
 }
 
 .cc-menu.cc-glass-host .cc-record-button.cc-recording .cc-tile-tint {
-    background-color: rgba(255, 69, 58, 0.85);
+    background-color: rgba(255, 255, 255, 0.92);
     background-gradient-direction: none;
 }
 
@@ -960,14 +975,17 @@
 }
 
 .cc-toggle-grid .cc-icon-button-icon {
-    icon-size: 21px;
+    icon-size: 25px;
 }
 
-/* Screen recording: the tile keeps the danger colour through its tint layer and
- * the glyph stays white on top of it. */
+/* Recording uses a red glyph on a pale tile, matching the reference control. */
 .cc-record-button.cc-recording {
-    background-color: rgba(255, 69, 58, 0.85);
-    color: #ffffff;
+    background-color: rgba(255, 255, 255, 0.92);
+    color: #ff453a;
+}
+
+.cc-record-button.cc-recording .cc-icon-button-icon {
+    color: #ff453a;
 }
 
 /* --------------------------------------------------------------------------
@@ -1761,7 +1779,8 @@
 }
 
 .cc-bubbles.cc-blur-active .cc-record-button.cc-recording {
-    background-color: rgba(255, 69, 58, 0.85);
+    background-color: rgba(255, 255, 255, 0.92);
+    color: #ff453a;
     background-gradient-direction: none;
 }
 
@@ -2737,7 +2756,8 @@
 }
 
 .cc-bubbles.cc-glass-active .cc-record-button.cc-recording {
-    background-color: rgba(255, 69, 58, 0.78);
+    background-color: rgba(255, 255, 255, 0.92);
+    color: #ff453a;
 }
 
 .cc-bubbles.cc-glass-active .cc-darkmode-button:checked {
@@ -2784,7 +2804,7 @@
 }
 
 .cc-bubbles.cc-glass-active .cc-record-button.cc-recording.bms-popup-blurred {
-    background-color: rgba(255, 69, 58, 0.78) !important;
+    background-color: rgba(255, 255, 255, 0.92) !important;
 }
 
 /* Spotlight's circles under Blur my Shell's fill. */
@@ -3218,9 +3238,9 @@
 /* Recording is the one function that is not blue. */
 .cc-menu.cc-bubbles .cc-record-button.cc-recording,
 .cc-menu.cc-bubbles .cc-record-button.cc-recording.bms-popup-blurred {
-    background-color: rgba(255, 69, 58, 0.92) !important;
-    border-color: rgba(255, 69, 58, 0.95) !important;
-    color: #ffffff !important;
+    background-color: rgba(255, 255, 255, 0.92) !important;
+    border-color: rgba(0, 0, 0, 0.12) !important;
+    color: #ff453a !important;
 }
 
 /* --------------------------------------------------------------------------

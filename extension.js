@@ -827,7 +827,7 @@ export default class ControlCenterExtension extends Extension {
 
     /**
      * The status area lays its items out in insertion order: core connectivity,
-     * active Quick Settings, Spotlight, Control Center, then the clock at the
+     * Spotlight, active Quick Settings beside Control Center, then the clock at the
      * far right so it stays beside the system indicators.
      *
      * The normal session keeps the native date menu at the far right. On the
@@ -845,9 +845,9 @@ export default class ControlCenterExtension extends Extension {
             battery?.container,
             bluetooth?.container,
             wifi?.container,
+            spotlight?.container,
             ...[...this.#quickToggleIndicators.values()]
                 .map(({indicator}) => indicator.container),
-            spotlight?.container,
             this.#panel?.container,
         ];
 
@@ -960,30 +960,26 @@ export default class ControlCenterExtension extends Extension {
             return;
 
         const now = new Date();
-        const language = this.#clockSettings?.get_string('clock-language') ?? 'en';
-        const isSpanish = language === 'es';
-        const weekdays = isSpanish
-            ? ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb']
-            : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-        const months = isSpanish
-            ? ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun',
-                'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic']
-            : ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-                'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-        const hours24 = now.getHours();
-        const minutes = String(now.getMinutes()).padStart(2, '0');
+        const configuredLanguage = this.#clockSettings?.get_string('clock-language') ?? 'en';
+        const supportedLanguages = ['en', 'es', 'zh-CN', 'ja', 'ko', 'hi', 'ru', 'pt'];
+        const language = supportedLanguages.includes(configuredLanguage)
+            ? configuredLanguage
+            : 'en';
         const timeFormat = this.#clockSettings?.get_string('clock-time-format') ?? '12h';
-        let time;
-        if (timeFormat === '24h') {
-            time = `${String(hours24).padStart(2, '0')}:${minutes}`;
-        } else {
-            const hours12 = hours24 % 12 || 12;
-            const period = hours24 < 12 ? 'AM' : 'PM';
-            time = `${hours12}:${minutes} ${period}`;
-        }
+        const formatPart = options => {
+            const value = new Intl.DateTimeFormat(language, options).format(now);
+            return value ? value[0].toLocaleUpperCase(language) + value.slice(1) : value;
+        };
+        const weekday = formatPart({weekday: 'short'});
+        const month = formatPart({month: 'short'});
+        const day = String(now.getDate());
+        const minutes = String(now.getMinutes()).padStart(2, '0');
+        const hours = timeFormat === '24h'
+            ? String(now.getHours()).padStart(2, '0')
+            : String(now.getHours() % 12 || 12);
+        const period = timeFormat === '24h' ? '' : ` ${now.getHours() < 12 ? 'AM' : 'PM'}`;
 
-        this.#clockDisplay.text =
-            `${weekdays[now.getDay()]} ${months[now.getMonth()]} ${now.getDate()} ${time}`;
+        this.#clockDisplay.text = `${weekday} ${month} ${day} ${hours}:${minutes}${period}`;
     }
 
     /** Keep GNOME's native date menu and clock actor, changing only its label. */

@@ -422,6 +422,7 @@ export class GlassSurface {
         this.#glass = new Lg.BackdropGlass({extensionPath: path, owner});
         this.#glass.set_size(1, 1);
         this.#glass.set_pivot_point(0, 0);
+        this.#glass.reactive = false;
         this.#glass.hide();
 
         this.#glass.setPadding(PADDING);
@@ -502,11 +503,11 @@ export class GlassSurface {
      */
     sync(rects, monitor, origin) {
         const glass = this.#glass;
+        glass.reactive = false;
         const drawable = rects.filter(usable).slice(0, MAX_REGIONS);
 
         if (drawable.length === 0) {
-            if (glass.visible)
-                glass.hide();
+            this.hide();
             return;
         }
 
@@ -584,12 +585,14 @@ export class GlassSurface {
     }
 
     hide() {
+        this.#glass.reactive = false;
         if (this.#glass.visible)
             this.#glass.hide();
     }
 
     destroy() {
         lookListeners.delete(this.#listener);
+        this.hide();
         this.#glass.cleanup();
         this.#glass.destroy();
         this.#glass = null;
@@ -1002,9 +1005,15 @@ export class MenuGlass {
     }
 
     #stop() {
+        if (this.#params.menu.isOpen)
+            return;
+
         this.#loop?.stop();
         this.#surface?.hide();
+        this.#surface?.actor.get_parent()?.remove_child(this.#surface.actor);
+        this.#menuRoot = null;
         this.#setActive(false);
+        this.#setBlurredElsewhere(false);
     }
 
     /**
@@ -1095,6 +1104,8 @@ export class MenuGlass {
         this.#params.menu.disconnectObject(this);
         this.#loop?.stop();
         this.#loop = null;
+        this.#surface?.hide();
+        this.#surface?.actor.get_parent()?.remove_child(this.#surface.actor);
         this.#surface?.destroy();
         this.#surface = null;
         this.#menuRoot = null;
