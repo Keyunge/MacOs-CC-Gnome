@@ -53,7 +53,7 @@ curl -fL https://github.com/Keyunge/MacOs-CC-Gnome/releases/latest/download/inst
 bash install.sh
 ```
 
-To install a specific stable version, pass its tag to the installer, for example `bash install.sh v5.0.4`. The installer downloads and verifies the extension bundle, installs it with `gnome-extensions`, and enables it. Sign out and back in on Wayland to load the updated extension.
+To install a specific stable version, pass its tag to the installer, for example `bash install.sh v5.0.5`. The installer downloads and verifies the extension bundle, installs it with `gnome-extensions`, and enables it. Sign out and back in on Wayland to load the updated extension.
 
 ## Configure
 
@@ -66,8 +66,8 @@ You can arrange supported controls from Control Center's **Edit Controls** view.
 - Refined the Now Playing card: larger album artwork, improved track and artist readability, and transport controls positioned to match the compact card layout.
 - Added rounded, consistent built-in controls and improved interaction feedback and motion.
 - Improved Quick Settings adoption so compatible GNOME and third-party controls can appear in Control Center.
-- Added adaptive light/dark top-panel icons for all active GNOME Quick Settings toggles, including controls supplied by other extensions.
-- Kept Screen Mirroring in Control Center and pinned the clock to the far-right panel position.
+- Kept only the dedicated Wi-Fi and Bluetooth menus plus active Caffeine in the panel; Airplane Mode switches the Wi-Fi glyph without adding another button.
+- Kept GNOME's native clock/date menu at the far-right of the normal panel and Quick Settings hidden while the extension owns the panel.
 - Extended Follow BMS to Spotlight, including switching blur providers while Spotlight is open.
 - Improved native Liquid Glass behavior across Control Center, Spotlight, status menus, and compatible docks.
 - Improved light and dark appearance handling for clearer text, icons, and glass surfaces.

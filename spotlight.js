@@ -852,6 +852,7 @@ export class Spotlight {
     // state
     #grab = null;
     #isOpen = false;
+    #closeCleanupId = 0;
     #mode = MODE_SEARCH;
     #expanded = false;
     #altHeld = false;
@@ -908,7 +909,7 @@ export class Spotlight {
         // Absolute: the column is placed by hand, and the glass surface fills it.
         this.#backdrop = new St.Widget({
             style_class: 'cc-spot-backdrop',
-            reactive: true,
+            reactive: false,
             visible: false,
         });
         this.#backdrop.connect('button-press-event', (_actor, event) => {
@@ -960,8 +961,8 @@ export class Spotlight {
                 group: 'spotlight',
                 material: SPOTLIGHT_GLASS,
             });
+            this.#glass.actor.reactive = false;
             this.#backdrop.add_child(this.#glass.actor);
-
         }
 
         // Also keep this loop when the native renderer is unavailable: Follow
@@ -1712,6 +1713,11 @@ export class Spotlight {
         if (!monitor)
             return;
 
+        if (this.#closeCleanupId) {
+            GLib.source_remove(this.#closeCleanupId);
+            this.#closeCleanupId = 0;
+        }
+
         this.#monitor = monitor;
         this.#backdrop.set_position(monitor.x, monitor.y);
         this.#backdrop.set_size(monitor.width, monitor.height);
@@ -1726,6 +1732,7 @@ export class Spotlight {
             Math.round(monitor.height * 0.16));
 
         this.#resetState();
+        this.#backdrop.reactive = true;
         this.#backdrop.show();
 
         if (glassSetting('follow-bms', false))
@@ -1733,6 +1740,7 @@ export class Spotlight {
 
         const grab = Main.pushModal(this.#backdrop, {actionMode: Shell.ActionMode.POPUP});
         if (!grab) {
+            this.#backdrop.reactive = false;
             this.#backdrop.hide();
             return;
         }
@@ -1769,6 +1777,9 @@ export class Spotlight {
             return;
 
         this.#isOpen = false;
+        this.#backdrop.reactive = false;
+        this.#glassLoop?.stop();
+        this.#stopAdapting();
         if (this.#bmsRescanId) {
             GLib.source_remove(this.#bmsRescanId);
             this.#bmsRescanId = 0;
@@ -1788,19 +1799,27 @@ export class Spotlight {
             translation_y: -8,
             duration: 180,
             mode: Clutter.AnimationMode.EASE_IN_CUBIC,
-            onComplete: () => {
-                if (this.#isOpen)
-                    return;
-                try {
-                    this.#glassLoop?.stop();
-                    this.#stopAdapting?.();
-                    this.#glass?.hide?.();
-                    this.#backdrop?.hide?.();
-                } catch (e) {
-                    // A late close race must not throw.
-                }
-            },
+            onComplete: () => this.#finishClose(),
         });
+        this.#closeCleanupId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 240, () => {
+            this.#closeCleanupId = 0;
+            this.#finishClose();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    #finishClose() {
+        if (this.#isOpen)
+            return;
+
+        if (this.#closeCleanupId) {
+            GLib.source_remove(this.#closeCleanupId);
+            this.#closeCleanupId = 0;
+        }
+        this.#glassLoop?.stop();
+        this.#stopAdapting();
+        this.#glass?.hide?.();
+        this.#backdrop?.hide?.();
     }
 
     #resetState() {
@@ -2971,6 +2990,10 @@ export class Spotlight {
 
     destroy() {
         this.#cancelSearch();
+        if (this.#closeCleanupId) {
+            GLib.source_remove(this.#closeCleanupId);
+            this.#closeCleanupId = 0;
+        }
         if (this.#bmsRescanId) {
             GLib.source_remove(this.#bmsRescanId);
             this.#bmsRescanId = 0;
@@ -2993,6 +3016,8 @@ export class Spotlight {
             this.#grab = null;
         }
         this.#isOpen = false;
+        if (this.#backdrop)
+            this.#backdrop.reactive = false;
 
         this.#column?.remove_all_transitions();
 

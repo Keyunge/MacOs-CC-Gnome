@@ -24,6 +24,8 @@ import {
     BatteryStatusIndicator,
     BluetoothStatusIndicator,
     ControlCenterPanel,
+    isAirplaneModeToggle,
+    isCaffeineToggle,
     WifiStatusIndicator,
 } from './controlCenterPanel.js';
 import {DockWatcher} from './dockGlass.js';
@@ -99,15 +101,6 @@ class QuickTogglePanelIndicator extends PanelMenu.Button {
     _init({gettext, item, onDestroyed}) {
         super._init(0.0, item.title ?? gettext('Quick Setting'));
         this._item = item;
-        const normalizeHint = value => String(value ?? '').toLocaleLowerCase()
-            .normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-        const itemTitle = normalizeHint(item.title);
-        const itemIcon = normalizeHint(item.icon_name);
-        const itemGicon = normalizeHint(item.gicon?.to_string?.());
-        this._isAirplaneMode = /airplane|flight mode|modo avión|modo avion/.test(itemTitle) ||
-            /airplane-mode|airplane-symbolic/.test(itemIcon);
-        this._isCaffeine = [itemTitle, itemIcon, itemGicon].some(hint =>
-            /caffeine|cafeina|coffee|hot-beverage/.test(hint));
         this._onDestroyed = onDestroyed;
         this._active = false;
         this._panelEnabled = true;
@@ -123,8 +116,6 @@ class QuickTogglePanelIndicator extends PanelMenu.Button {
         this.add_style_class_name('cc-panel-button');
         this.add_style_class_name('cc-quick-toggle-panel-button');
         this._panelIcon = new St.Icon({
-            icon_name: item.icon_name || 'application-x-addon-symbolic',
-            gicon: item.gicon ?? null,
             style_class: 'system-status-icon cc-panel-icon',
             x_align: Clutter.ActorAlign.CENTER,
             y_align: Clutter.ActorAlign.CENTER,
@@ -135,8 +126,6 @@ class QuickTogglePanelIndicator extends PanelMenu.Button {
         item.connectObject(
             'notify::checked', () => this.setPanelActive(Boolean(item.checked && item.visible)),
             'notify::visible', () => this.setPanelActive(Boolean(item.checked && item.visible)),
-            'notify::gicon', () => this._syncPanelIcon(),
-            'notify::icon-name', () => this._syncPanelIcon(),
             'destroy', () => this._onDestroyed?.(),
             this);
         this._panelStyleSignal = Main.panel.connect('style-changed',
@@ -153,35 +142,9 @@ class QuickTogglePanelIndicator extends PanelMenu.Button {
         this._panelIcon.remove_style_class_name(oldTone);
         this._panelIcon.add_style_class_name(nextTone);
 
-        if (this._isAirplaneMode) {
-            // Use a theme symbolic glyph so the panel's light/dark foreground
-            // supplies the black/white airplane variant consistently.
-            this._panelIcon.gicon = null;
-            this._panelIcon.icon_name = 'airplane-mode-symbolic';
-            return;
-        }
-        if (this._isCaffeine) {
-            // Caffeine exposes file-backed icons with fixed gray/white fills;
-            // use our monochrome pair so the cup stays visible on either panel.
-            setPanelIcon(this._panelIcon, 'ext:caffeine',
-                darkText);
-            return;
-        }
-
-        const iconName = this._item.icon_name;
-        if (iconName) {
-            this._panelIcon.gicon = null;
-            this._panelIcon.icon_name = iconName;
-        } else {
-            const gicon = this._item.gicon ?? null;
-            if (gicon) {
-                this._panelIcon.icon_name = null;
-                this._panelIcon.gicon = gicon;
-            } else {
-                this._panelIcon.gicon = null;
-                this._panelIcon.icon_name = 'application-x-addon-symbolic';
-            }
-        }
+        // Caffeine is the only Quick Toggle mirrored into the panel. Its
+        // bundled glyph has a matching dark variant for bright panel themes.
+        setPanelIcon(this._panelIcon, 'ext:caffeine', darkText);
         this._panelIcon.opacity = 255;
     }
 
@@ -235,6 +198,9 @@ export default class ControlCenterExtension extends Extension {
     #panel = null;
     #indicators = [];
     #clockHome = null;
+    #clockVisibleInNormalSession = null;
+    #clockVisibleBeforeLockHide = null;
+    #clockHiddenForLockScreen = false;
     #clockDisplay = null;
     #clockObject = null;
     #clockSignalId = 0;
@@ -255,8 +221,11 @@ export default class ControlCenterExtension extends Extension {
     #quickToggleGridSignalIds = [];
     #quickToggleIndicators = new Map();
     #quickToggleSequence = 0;
+    #airplaneModeToggle = null;
     #panelSizingIdle = 0;
     #panelSettings = null;
+    #statusAreaBox = null;
+    #statusAreaArrangeIdle = 0;
     #docks = null;
     #sessionModeConnected = false;
 
@@ -439,7 +408,10 @@ export default class ControlCenterExtension extends Extension {
         this.#clearAdaptivePanelSizing();
 
         this.#removeClockFormat();
-        this.#restoreClock();
+        if (this.#isLockScreen())
+            this.#restoreClockAfterDisable();
+        else
+            this.#restoreClock();
         this.#restoreNativeQuickSettings();
 
         for (const indicator of this.#indicators)
@@ -565,7 +537,30 @@ export default class ControlCenterExtension extends Extension {
             () => this.#scheduleAdaptivePanelSizing(), this);
         Main.layoutManager.connectObject('monitors-changed',
             () => this.#scheduleAdaptivePanelSizing(), this);
+        this.#watchStatusAreaBox();
         this.#scheduleAdaptivePanelSizing();
+    }
+
+    #watchStatusAreaBox(rightBox = Main.panel._rightBox ?? null) {
+        if (rightBox === this.#statusAreaBox)
+            return;
+
+        this.#statusAreaBox?.disconnectObject(this);
+        this.#statusAreaBox = rightBox;
+        this.#statusAreaBox?.connectObject('child-added',
+            () => this.#scheduleStatusAreaArrangement(), this);
+    }
+
+    #scheduleStatusAreaArrangement() {
+        if (this.#statusAreaArrangeIdle)
+            return;
+
+        this.#statusAreaArrangeIdle = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+            this.#statusAreaArrangeIdle = 0;
+            if (this.#panel)
+                this.#arrangeStatusArea();
+            return GLib.SOURCE_REMOVE;
+        });
     }
 
     #scheduleAdaptivePanelSizing() {
@@ -638,8 +633,14 @@ export default class ControlCenterExtension extends Extension {
     #clearAdaptivePanelSizing() {
         Main.panel.disconnectObject(this);
         Main.layoutManager.disconnectObject(this);
+        this.#statusAreaBox?.disconnectObject(this);
+        this.#statusAreaBox = null;
         this.#panelSettings?.disconnectObject(this);
         this.#panelSettings = null;
+        if (this.#statusAreaArrangeIdle) {
+            GLib.source_remove(this.#statusAreaArrangeIdle);
+            this.#statusAreaArrangeIdle = 0;
+        }
         if (this.#panelSizingIdle) {
             GLib.source_remove(this.#panelSizingIdle);
             this.#panelSizingIdle = 0;
@@ -660,14 +661,27 @@ export default class ControlCenterExtension extends Extension {
         this.#quickToggleGridSignalIds = [
             [grid, grid.connect('child-added', (_grid, item) =>
                 this.#addQuickToggleIndicator(item, gettext))],
-            [grid, grid.connect('child-removed', () =>
-                this.#scheduleAdaptivePanelSizing())],
+            [grid, grid.connect('child-removed', (_grid, item) => {
+                this.#untrackAirplaneModeToggle(item);
+                this.#removeQuickToggleIndicator(item);
+                this.#scheduleStatusAreaArrangement();
+                this.#scheduleAdaptivePanelSizing();
+            })],
         ];
     }
 
     #addQuickToggleIndicator(item, gettext) {
         if (!(item instanceof QuickToggle) && !(item instanceof QuickMenuToggle))
             return;
+
+        if (isAirplaneModeToggle(item)) {
+            this.#trackAirplaneModeToggle(item);
+            return;
+        }
+
+        if (!isCaffeineToggle(item))
+            return;
+
         if (this.#quickToggleIndicators.has(item))
             return;
 
@@ -688,6 +702,33 @@ export default class ControlCenterExtension extends Extension {
         this.#scheduleAdaptivePanelSizing();
     }
 
+    #trackAirplaneModeToggle(item) {
+        if (this.#airplaneModeToggle === item)
+            return;
+
+        this.#untrackAirplaneModeToggle();
+        this.#airplaneModeToggle = item;
+        item.connectObject(
+            'notify::checked', () => this.#syncAirplaneModeIndicator(),
+            'destroy', () => this.#untrackAirplaneModeToggle(item),
+            this);
+        this.#syncAirplaneModeIndicator();
+    }
+
+    #untrackAirplaneModeToggle(item = this.#airplaneModeToggle) {
+        if (!item || item !== this.#airplaneModeToggle)
+            return;
+
+        item.disconnectObject(this);
+        this.#airplaneModeToggle = null;
+        this.#syncAirplaneModeIndicator();
+    }
+
+    #syncAirplaneModeIndicator() {
+        const wifi = this.#panelItems.get('wifi')?.button;
+        wifi?.setAirplaneModeActive(Boolean(this.#airplaneModeToggle?.checked));
+    }
+
     #removeQuickToggleIndicator(item) {
         const record = this.#quickToggleIndicators.get(item);
         if (!record)
@@ -701,6 +742,7 @@ export default class ControlCenterExtension extends Extension {
     }
 
     #clearQuickToggleIndicators() {
+        this.#untrackAirplaneModeToggle();
         for (const [grid, id] of this.#quickToggleGridSignalIds) {
             try {
                 grid.disconnect(id);
@@ -788,12 +830,13 @@ export default class ControlCenterExtension extends Extension {
      * active Quick Settings, Spotlight, Control Center, then the clock at the
      * far right so it stays beside the system indicators.
      *
-     * The normal session keeps the clock at the far right. On the lock screen
-     * the Shell keeps its own clock where it put it: only the extension's bar
-     * is laid out, at the right, in place of the native Quick Settings.
+     * The normal session keeps the native date menu at the far right. On the
+     * lock screen its button is hidden and the Shell's lock-screen layout is
+     * left alone; only the extension's bar is laid out there.
      */
     #arrangeStatusArea() {
         const rightBox = Main.panel._rightBox;
+        this.#watchStatusAreaBox(rightBox);
         if (!rightBox)
             return;
 
@@ -809,6 +852,7 @@ export default class ControlCenterExtension extends Extension {
         ];
 
         if (this.#isLockScreen()) {
+            this.#hideClockOnLockScreen();
             for (const actor of group) {
                 if (!actor)
                     continue;
@@ -817,10 +861,13 @@ export default class ControlCenterExtension extends Extension {
             return;
         }
 
+        this.#restoreClockAfterLockScreen();
         if (!Main.sessionMode?.isPrimary)
             return;
 
         const clock = Main.panel.statusArea.dateMenu?.container ?? null;
+        if (clock && this.#clockVisibleInNormalSession === null)
+            this.#clockVisibleInNormalSession = clock.visible;
 
         // Where the clock came from, so disable() can hand it back. Clutter has
         // no index getter, so the index comes from the parent's children.
@@ -837,6 +884,43 @@ export default class ControlCenterExtension extends Extension {
                 continue;
             this.#placeStatusActor(rightBox, actor);
         }
+    }
+
+    #hideClockOnLockScreen() {
+        const dateMenu = Main.panel.statusArea.dateMenu;
+        const clock = dateMenu?.container;
+        if (!clock)
+            return;
+
+        if (!this.#clockHiddenForLockScreen)
+            this.#clockVisibleBeforeLockHide = clock.visible;
+        dateMenu.menu?.close();
+        clock.hide();
+        this.#clockHiddenForLockScreen = true;
+    }
+
+    #restoreClockAfterLockScreen() {
+        if (!this.#clockHiddenForLockScreen)
+            return;
+
+        const clock = Main.panel.statusArea.dateMenu?.container;
+        if (clock && this.#clockVisibleInNormalSession !== null)
+            clock.visible = this.#clockVisibleInNormalSession;
+
+        this.#clockVisibleBeforeLockHide = null;
+        this.#clockHiddenForLockScreen = false;
+    }
+
+    #restoreClockAfterDisable() {
+        if (!this.#clockHiddenForLockScreen)
+            return;
+
+        const clock = Main.panel.statusArea.dateMenu?.container;
+        if (clock && this.#clockVisibleBeforeLockHide !== null)
+            clock.visible = this.#clockVisibleBeforeLockHide;
+
+        this.#clockVisibleBeforeLockHide = null;
+        this.#clockHiddenForLockScreen = false;
     }
 
     /** Reorder a panel item without detaching its menu or gesture actions. */

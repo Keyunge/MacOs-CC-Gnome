@@ -1806,8 +1806,10 @@
 }
 
 .cc-theme-light .cc-slider-card .cc-slider-thumb {
-    border-color: rgba(0, 0, 0, 0.18);
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.20);
+    background-color: #1d1d1f;
+    border-color: rgba(255, 255, 255, 0.92);
+    box-shadow: 0 1px 5px rgba(0, 0, 0, 0.36),
+        0 0 0 1px rgba(0, 0, 0, 0.18);
 }
 
 .cc-slider-thumb {
@@ -3162,6 +3164,27 @@
     background-image: none !important;
     background-gradient-direction: none !important;
     border-color: rgba(255, 255, 255, 0.20) !important;
+}
+
+/* The airplane glyph follows the adaptive foreground while inactive. Its
+ * checked state keeps the shared blue-on-white active treatment. */
+.cc-menu.cc-theme-light.cc-bubbles .cc-custom-grid .quick-toggle.cc-airplane-mode-toggle .quick-toggle-icon,
+.cc-menu.cc-theme-light.cc-bubbles .cc-custom-grid .quick-toggle-has-menu.cc-airplane-mode-toggle .quick-toggle-icon {
+    background-color: rgba(0, 0, 0, 0.08) !important;
+    color: #1d1d1f !important;
+}
+
+.cc-menu.cc-theme-light.cc-bubbles .cc-custom-grid .quick-toggle.cc-airplane-mode-toggle:checked .quick-toggle-icon,
+.cc-menu.cc-theme-light.cc-bubbles .cc-custom-grid .quick-toggle-has-menu.cc-airplane-mode-toggle:checked .quick-toggle-icon {
+    background-color: #ffffff !important;
+    color: #0a84ff !important;
+}
+
+/* Spotlight's results already sit over its glass surface; do not layer a
+ * second tint on the result body. */
+.cc-spot-column.cc-glass-active .cc-spot-body,
+.cc-spot-panel.cc-spot-light .cc-spot-body {
+    background-color: transparent;
 }
 
 /* A Liquid Glass host adds its fill on this child layer. When BMS owns the

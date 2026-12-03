@@ -133,6 +133,24 @@ const INTERFACE_SCHEMA = 'org.gnome.desktop.interface';
 const USER_THEME_SCHEMA = 'org.gnome.shell.extensions.user-theme';
 const _desktopInterfaceSettings = new Gio.Settings({schema_id: INTERFACE_SCHEMA});
 
+function normalizeToggleHint(value) {
+    return String(value ?? '').toLocaleLowerCase()
+        .normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+}
+
+export function isAirplaneModeToggle(item) {
+    if (item?.constructor?.name === 'AirplaneModeToggle')
+        return true;
+
+    return [item?.title, item?.icon_name, item?.gicon?.to_string?.()]
+        .some(value => /airplane|flight.?mode|modo avion/.test(normalizeToggleHint(value)));
+}
+
+export function isCaffeineToggle(item) {
+    return [item?.title, item?.icon_name, item?.gicon?.to_string?.()]
+        .some(value => /caffeine|cafeina|coffee|hot-beverage/.test(normalizeToggleHint(value)));
+}
+
 /** Follow GNOME's accessibility preference for animation. */
 function animationsEnabled() {
     try {
@@ -2940,19 +2958,17 @@ export class ControlCenterPanel extends PanelMenu.Button {
         if (this._adopted.has(identifier))
             return;
 
-        // Caffeine extensions often ship a white file icon instead of a
-        // symbolic icon, which cannot follow the menu's adaptive foreground.
-        // Use the bundled white/black pair so the Quick Toggle stays legible
-        // when the live backdrop changes. refreshIconTone() updates this icon
-        // whenever the Control Center flips between its light and dark tone.
-        const normalizeHint = value => String(value ?? '').toLocaleLowerCase()
-            .normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-        const hint = [item.title, item.icon_name, item.gicon?.to_string?.()]
-            .map(normalizeHint).join(' ');
         const quickToggleIcon = findChildWithStyle(item, 'quick-toggle-icon');
         const originalIconName = quickToggleIcon?.icon_name ?? null;
         const originalIconGicon = quickToggleIcon?.gicon ?? null;
-        if (/caffeine|cafeina|coffee|hot-beverage/.test(hint)) {
+        const airplaneModeToggle = isAirplaneModeToggle(item);
+        if (airplaneModeToggle) {
+            item.add_style_class_name('cc-airplane-mode-toggle');
+            if (quickToggleIcon)
+                setIcon(quickToggleIcon, 'airplane-mode-symbolic');
+        } else if (isCaffeineToggle(item)) {
+            // Caffeine extensions often ship a file icon that cannot follow
+            // the menu's adaptive foreground; use the bundled tone variants.
             if (quickToggleIcon)
                 setIcon(quickToggleIcon, 'ext:caffeine');
         }
@@ -2992,7 +3008,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
 
         this._adopted.set(identifier, {
             item, parent, index, span, menuEnabled,
-            quickToggleIcon, originalIconName, originalIconGicon,
+            quickToggleIcon, originalIconName, originalIconGicon, airplaneModeToggle,
         });
 
         if (!this._layout.has(identifier))
@@ -3031,7 +3047,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
         this._removeEditOverlay(identifier);
 
         const {item, parent, index, span, menuEnabled,
-            quickToggleIcon, originalIconName, originalIconGicon} = record;
+            quickToggleIcon, originalIconName, originalIconGicon, airplaneModeToggle} = record;
         const submenuButton = findChildWithStyle(item, 'quick-toggle-menu-button');
         const icon = findChildWithStyle(item, 'quick-toggle-icon');
         this._forgetAnimatedBubble(item);
@@ -3055,6 +3071,8 @@ export class ControlCenterPanel extends PanelMenu.Button {
                 quickToggleIcon.icon_name = originalIconName;
             }
         }
+        if (airplaneModeToggle)
+            item.remove_style_class_name('cc-airplane-mode-toggle');
 
         const currentParent = item.get_parent();
         if (currentParent)
@@ -5860,6 +5878,9 @@ export class WifiStatusIndicator extends CCStatusIndicator {
         this._device = null;       // the Device.Wireless of the Wi-Fi device
         this._accessPoint = null;  // its active access point
         this._hasAdapter = false;
+        this._airplaneModeActive = false;
+        this._wifiGlyphName = 'network-wireless-disabled-symbolic';
+        this._wifiAvailable = false;
         this._ethernetConnectionName = null;
         this._ethernetGeneration = 0;
         this._connectionInfoGeneration = 0;
@@ -5876,6 +5897,21 @@ export class WifiStatusIndicator extends CCStatusIndicator {
         this._networksGeneration = 0;
 
         this._start();
+    }
+
+    setAirplaneModeActive(active) {
+        this._airplaneModeActive = Boolean(active);
+        this._setGlyph(
+            this._airplaneModeActive ? 'airplane-mode-symbolic' : this._wifiGlyphName,
+            this._airplaneModeActive || this._wifiAvailable);
+    }
+
+    _setWifiGlyph(iconName, available) {
+        this._wifiGlyphName = iconName;
+        this._wifiAvailable = available;
+        this._setGlyph(
+            this._airplaneModeActive ? 'airplane-mode-symbolic' : iconName,
+            this._airplaneModeActive || available);
     }
 
     async _start() {
@@ -6079,7 +6115,7 @@ export class WifiStatusIndicator extends CCStatusIndicator {
             }
         }
 
-        this._setGlyph(iconName, available);
+        this._setWifiGlyph(iconName, available);
         this._syncMenuPill();
         this._syncConnectionInfo();
     }
