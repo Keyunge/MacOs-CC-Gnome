@@ -5194,6 +5194,8 @@ class CCStatusIndicator extends PanelMenu.Button {
                 this._applyVisibility();
             }
         }, this);
+        this.menu.connectObject('menu-closed',
+            () => this._refreshBmsPopupWhileClosed(), this);
 
         this.menu.box.connectObject('notify::style-class', () => {
             if (!this._blurOnlyMenu || !this.menu?.isOpen ||
@@ -5219,6 +5221,7 @@ class CCStatusIndicator extends PanelMenu.Button {
         this._visibilityId = GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
             this._visibilityId = 0;
             this._applyVisibility();
+            this._refreshBmsPopupWhileClosed();
             return GLib.SOURCE_REMOVE;
         });
 
@@ -5261,7 +5264,6 @@ class CCStatusIndicator extends PanelMenu.Button {
             if (wantsBms) {
                 this.menu.box.add_style_class_name('cc-status-follow-bms');
                 offerToBlurMyShell([this.menu.box]);
-                refreshBlurMyShell(this.menu.actor);
                 this._statusBmsActive = blurredByBlurMyShell(this.menu.box);
                 this._statusHasBackdropSample = this._statusBmsActive;
                 this._syncStatusTheme();
@@ -5281,6 +5283,15 @@ class CCStatusIndicator extends PanelMenu.Button {
             refresh.catch(e => console.warn(
                 `${LOG_PREFIX} ${this.constructor.name} sheet failed to refresh: ${e.message}`));
         }
+    }
+
+    _refreshBmsPopupWhileClosed() {
+        if (this._destroyed || this.menu?.isOpen ||
+            !this._blurOnlyMenu || !glassSetting('follow-bms', false))
+            return;
+
+        // Reparenting an open BoxPointer interrupts PopupMenu's mapped/input state.
+        refreshBlurMyShell(this.menu.actor);
     }
 
     /** Fills `_menuContent`. Called once, on the first open. */
@@ -5526,10 +5537,11 @@ class CCStatusIndicator extends PanelMenu.Button {
             this.menu.box.add_style_class_name('cc-status-follow-bms');
             offerToBlurMyShell([this.menu.box]);
             if (this.menu.isOpen) {
-                refreshBlurMyShell(this.menu.actor);
                 this._statusBmsActive = blurredByBlurMyShell(this.menu.box);
                 this._statusHasBackdropSample = this._statusBmsActive;
                 this._scheduleStatusBlurFallback();
+            } else {
+                this._refreshBmsPopupWhileClosed();
             }
         } else {
             this.menu.box.remove_style_class_name('cc-status-follow-bms');

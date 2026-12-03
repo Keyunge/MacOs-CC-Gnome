@@ -44,6 +44,17 @@ gnome-extensions prefs macos-control-center@keyunge.dev
 
 To update a source installation, pull the latest changes in the repository, copy the updated files into the extension directory, compile the schemas again, then reload GNOME Shell or sign in again.
 
+## Install the latest stable release
+
+Download and run the release installer:
+
+```bash
+curl -fL https://github.com/Keyunge/MacOs-CC-Gnome/releases/latest/download/install.sh -o install.sh
+bash install.sh
+```
+
+To install a specific stable version, pass its tag to the installer, for example `bash install.sh v5.0.4`. The installer downloads and verifies the extension bundle, installs it with `gnome-extensions`, and enables it. Sign out and back in on Wayland to load the updated extension.
+
 ## Configure
 
 Open the extension preferences to configure the panel clock and icon spacing, shortcuts, control visibility, Liquid Glass, and Blur my Shell integration. Available options depend on the running GNOME Shell version and installed extensions.
@@ -55,8 +66,8 @@ You can arrange supported controls from Control Center's **Edit Controls** view.
 - Refined the Now Playing card: larger album artwork, improved track and artist readability, and transport controls positioned to match the compact card layout.
 - Added rounded, consistent built-in controls and improved interaction feedback and motion.
 - Improved Quick Settings adoption so compatible GNOME and third-party controls can appear in Control Center.
-- Added top-panel indicators for active Quick Settings, including third-party toggles such as Caffeine, Mosaic, and Airplane Mode, with Caffeine and airplane icons adapting to the panel's light or dark text. Focus and Night Light stay in Quick Settings without extra panel icons.
-- Kept Screen Mirroring in Control Center, kept battery power-profile icons out of the top panel, and pinned the clock to the far-right panel position.
+- Added adaptive light/dark top-panel icons for all active GNOME Quick Settings toggles, including controls supplied by other extensions.
+- Kept Screen Mirroring in Control Center and pinned the clock to the far-right panel position.
 - Extended Follow BMS to Spotlight, including switching blur providers while Spotlight is open.
 - Improved native Liquid Glass behavior across Control Center, Spotlight, status menus, and compatible docks.
 - Improved light and dark appearance handling for clearer text, icons, and glass surfaces.

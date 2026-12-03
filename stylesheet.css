@@ -136,6 +136,16 @@
     -st-icon-style: symbolic;
 }
 
+#panel .cc-quick-toggle-panel-button .cc-panel-icon-on-light {
+    color: #1d1d1f !important;
+    -st-icon-style: symbolic;
+}
+
+#panel .cc-quick-toggle-panel-button .cc-panel-icon-on-dark {
+    color: #ffffff !important;
+    -st-icon-style: symbolic;
+}
+
 /* --------------------------------------------------------------------------
  * The sheet
  *
@@ -1783,6 +1793,21 @@
     -barlevel-height: 5px;
     -barlevel-background-color: rgba(255, 255, 255, 0.30);
     -barlevel-active-background-color: rgba(255, 255, 255, 0.96);
+}
+
+.cc-theme-light .cc-slider-card .cc-slider-icon,
+.cc-theme-light .cc-slider-card .cc-slider-title {
+    color: #1d1d1f;
+}
+
+.cc-theme-light .cc-slider-card .cc-slider-bin.cc-slider-glass .slider {
+    -barlevel-background-color: rgba(0, 0, 0, 0.18);
+    -barlevel-active-background-color: #1d1d1f;
+}
+
+.cc-theme-light .cc-slider-card .cc-slider-thumb {
+    border-color: rgba(0, 0, 0, 0.18);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.20);
 }
 
 .cc-slider-thumb {

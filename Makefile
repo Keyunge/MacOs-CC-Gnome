@@ -123,6 +123,7 @@ nested: install
 check:
 	@echo "  -- checking $(UUID) --"
 	@test -n "$(UUID)" || { echo "  FAIL  could not read uuid from metadata.json"; exit 1; }
+	@bash -n install.sh && echo "  ok    install.sh parses as Bash"
 	@if command -v python3 >/dev/null 2>&1; then \
 		python3 -c "import json;json.load(open('metadata.json'))" \
 			&& echo "  ok    metadata.json is valid JSON"; \

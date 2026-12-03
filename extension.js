@@ -35,28 +35,6 @@ import {Spotlight} from './spotlight.js';
 const LIQUID_GLASS_UUID = 'liquid-glass@thinkingcoding1231.gmail.com';
 const LIQUID_GLASS_SCHEMA = `org.gnome.shell.extensions.${LIQUID_GLASS_UUID}`;
 
-// Power profiles are gauges, not panel controls: they stay in Quick Settings
-// and in the Control Center's battery sheet. The Shell's own PowerProfilesToggle
-// ("Power Mode") is the one that matters here: it binds its icon to the active
-// profile and only checks itself for non-balanced profiles, so mirroring it
-// would put power-profile-performance-symbolic next to Wi-Fi whenever the user
-// picks Performance or High Performance. The gauges of system-monitor
-// extensions and of third-party power-profile indicators are caught too.
-const POWER_PROFILE_ICON = /power-profile|gnome-power-manager|speedometer|gauge|system-monitor|utilities-system-monitor|resource-monitor|resources-symbolic/;
-const POWER_PROFILE_TITLE = /\bperformance\b|rendimiento|power mode|power profile|power saver|balanced|equilibrado|ahorro de energ|system monitor|monitor del sistema|monitor do sistema/;
-
-function isPowerProfileItem(item) {
-    if (!item)
-        return false;
-    const title = String(item.title ?? '').trim().toLocaleLowerCase();
-    const iconName = String(item.icon_name ?? '').toLocaleLowerCase();
-    const giconName = item.gicon?.to_string?.().toLocaleLowerCase() ?? '';
-    return POWER_PROFILE_ICON.test(iconName) ||
-        POWER_PROFILE_ICON.test(giconName) ||
-        POWER_PROFILE_TITLE.test(title) ||
-        item.constructor?.name === 'PowerProfilesToggle';
-}
-
 const SpotlightPanelButton = GObject.registerClass(
 class SpotlightPanelButton extends PanelMenu.Button {
     _init({gettext, onActivate}) {
@@ -130,7 +108,6 @@ class QuickTogglePanelIndicator extends PanelMenu.Button {
             /airplane-mode|airplane-symbolic/.test(itemIcon);
         this._isCaffeine = [itemTitle, itemIcon, itemGicon].some(hint =>
             /caffeine|cafeina|coffee|hot-beverage/.test(hint));
-        this._isPowerProfile = isPowerProfileItem(item);
         this._onDestroyed = onDestroyed;
         this._active = false;
         this._panelEnabled = true;
@@ -169,6 +146,13 @@ class QuickTogglePanelIndicator extends PanelMenu.Button {
     _syncPanelIcon() {
         if (!this._panelIcon || !this._item)
             return;
+
+        const darkText = Main.panel.has_style_class_name('kiwi-panel-dark-text');
+        const nextTone = darkText ? 'cc-panel-icon-on-light' : 'cc-panel-icon-on-dark';
+        const oldTone = darkText ? 'cc-panel-icon-on-dark' : 'cc-panel-icon-on-light';
+        this._panelIcon.remove_style_class_name(oldTone);
+        this._panelIcon.add_style_class_name(nextTone);
+
         if (this._isAirplaneMode) {
             // Use a theme symbolic glyph so the panel's light/dark foreground
             // supplies the black/white airplane variant consistently.
@@ -180,18 +164,25 @@ class QuickTogglePanelIndicator extends PanelMenu.Button {
             // Caffeine exposes file-backed icons with fixed gray/white fills;
             // use our monochrome pair so the cup stays visible on either panel.
             setPanelIcon(this._panelIcon, 'ext:caffeine',
-                Main.panel.has_style_class_name('kiwi-panel-dark-text'));
+                darkText);
             return;
         }
-        const gicon = this._item.gicon ?? null;
-        if (gicon) {
-            this._panelIcon.gicon = gicon;
-            this._panelIcon.icon_name = null;
-        } else {
+
+        const iconName = this._item.icon_name;
+        if (iconName) {
             this._panelIcon.gicon = null;
-            this._panelIcon.icon_name = this._item.icon_name || 'application-x-addon-symbolic';
+            this._panelIcon.icon_name = iconName;
+        } else {
+            const gicon = this._item.gicon ?? null;
+            if (gicon) {
+                this._panelIcon.icon_name = null;
+                this._panelIcon.gicon = gicon;
+            } else {
+                this._panelIcon.gicon = null;
+                this._panelIcon.icon_name = 'application-x-addon-symbolic';
+            }
         }
-        this._panelIcon.opacity = Main.panel.has_style_class_name('kiwi-panel-dark-text') ? 230 : 255;
+        this._panelIcon.opacity = 255;
     }
 
     setPanelActive(active) {
@@ -205,10 +196,8 @@ class QuickTogglePanelIndicator extends PanelMenu.Button {
     }
 
     _syncVisibility() {
-        // Re-checked on every sync because the Shell rewrites a power-profile
-        // toggle's icon and checked state when the profile changes.
         const visible = this._panelEnabled && this._active &&
-            !this._isPowerProfile && !isPowerProfileItem(this._item);
+            Boolean(this._item?.visible);
         if (this.container)
             this.container.visible = visible;
         else
@@ -680,16 +669,6 @@ export default class ControlCenterExtension extends Extension {
         if (!(item instanceof QuickToggle) && !(item instanceof QuickMenuToggle))
             return;
         if (this.#quickToggleIndicators.has(item))
-            return;
-
-        const normalize = value => String(value ?? '').toLocaleLowerCase()
-            .normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-        const caffeineOnly = [item.title, item.icon_name, item.gicon?.to_string?.()]
-            .some(value => /caffeine|cafeina|coffee|hot-beverage/.test(normalize(value)));
-        // Keep only the requested Caffeine marker in the panel. Mirroring every
-        // active third-party toggle creates stray icons (including wired-mode
-        // controls) beside the dedicated Wi-Fi/Ethernet indicator.
-        if (!caffeineOnly || isPowerProfileItem(item))
             return;
 
         const sequence = ++this.#quickToggleSequence;
