@@ -56,7 +56,6 @@ import {
     FrameLoop,
     glassAvailable,
     glassSetting,
-    GlassSurface,
     offerToBlurMyShell,
     refreshBlurMyShell,
     sampleScreenLuminance,
@@ -949,19 +948,9 @@ export class Spotlight {
 
         this.#column.add_child(this.#top);
 
-        if (glassAvailable) {
-            this.#glass = new GlassSurface({
-                path: this.#path,
-                owner: 'spotlight',
-                group: 'spotlight',
-                material: SPOTLIGHT_GLASS,
-            });
-            this.#glass.actor.reactive = false;
-            this.#backdrop.add_child(this.#glass.actor);
-        }
-
-        // Also keep this loop when the native renderer is unavailable: Follow
-        // BMS still needs to offer/rescan Spotlight's surfaces on older Shells.
+        // Blur comes from Blur My Shell (or the plain Shell effect); Spotlight has
+        // no glass surface of its own any more. The loop still offers and
+        // rescans its surfaces with Blur My Shell while it is shown.
         this.#glassLoop = new FrameLoop(() => this.#syncGlass());
 
         this.#backdrop.add_child(this.#column);

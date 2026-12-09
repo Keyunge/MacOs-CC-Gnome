@@ -113,7 +113,6 @@ import {
     blurMyShellIsDark,
     glassAvailable,
     glassSetting,
-    MenuGlass,
     offerToBlurMyShell,
     sampleScreenLuminance,
     screenRect,
@@ -1800,38 +1799,9 @@ export class ControlCenterPanel extends PanelMenu.Button {
         // opening frame; the live backdrop read selects the right tone next.
         this._applyAdaptiveTheme('light');
 
-        // The glass behind the bubbles, created when the menu is first opened.
-        this._menuGlass = glassAvailable
-            ? new MenuGlass({
-                path: extension.path,
-                owner: 'control-center',
-                menu: this.menu,
-                collect: () => collectBubbles(this.menu.box),
-                ...bubbleMaterialHandlers(this.menu.box),
-                radiusOf: glassRadiusOf,
-                material: MENU_GLASS,
-            })
-            : null;
-        // The main centre menu is hosted by our own MenuGlass (Real Liquid
-        // Glass) when the renderer is available. We create it eagerly so the
-        // sheet is already on stage before the tiles animate — the menu should
-        // never see an empty backdrop then glass: the sheet is present from the
-        // first open and stays for the whole lifetime of the menu.
-        if (this._menuGlass) {
-            // MenuGlass only becomes visible after the menu is shown. Push the
-            // first activation to the next main-loop iteration so we never hit
-            // signal-contract issues in headless/early-stage maps and so the
-            // sheet is already there by the time the tiles start animating.
-            this._menuGlassOversight = GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
-                if (!this._menuGlass) return GLib.SOURCE_REMOVE;
-                if (this._menuGlass.active !== true) {
-                    this._menuGlass.active = true;
-                    this._menuGlass.refresh?.();
-                }
-                return GLib.SOURCE_REMOVE;
-            });
-
-        }
+        // Blur is provided by Blur My Shell (or GNOME Shell's own effect); the
+        // extension no longer keeps a glass surface of its own.
+        this._menuGlass = null;
 
         this._section = new PopupMenu.PopupMenuSection();
         this.menu.addMenuItem(this._section);
@@ -2055,20 +2025,6 @@ export class ControlCenterPanel extends PanelMenu.Button {
         this._content.add_child(sound.card);
 
         this._content.add_child(this._buildBottomBar());
-
-        // BMS otherwise falls back to blurring the entire popup when the last
-        // opted-in tile is removed (for example, when Follow BMS is switched
-        // off while this menu is open). Keep an invisible opt-in target in the
-        // menu so BMS leaves the popup sheet clear for our own Liquid Glass.
-        this._bmsPopupGuard = new St.Widget({
-            style_class: 'cc-bms-popup-guard bms-popup-blur-target',
-            width: 0,
-            height: 0,
-            visible: false,
-            reactive: false,
-            can_focus: false,
-        });
-        this._content.add_child(this._bmsPopupGuard);
 
         return this._content;
     }
@@ -5243,32 +5199,9 @@ class CCStatusIndicator extends PanelMenu.Button {
                 this.menu.box.add_style_class_name('cc-blur-active');
         }
 
-        this._menuGlass = glassAvailable
-            ? new MenuGlass({
-                path,
-                owner: 'status-menu',
-                menu: this.menu,
-                // With Follow BMS the complete status sheet is one region;
-                // native glass uses the same single-sheet geometry otherwise.
-                collect: () => blurOnly && glassSetting('follow-bms', false)
-                    ? [] : blurOnly ? [this.menu.box] : collectBubbles(this.menu.box),
-                ...(blurOnly
-                    ? {
-                        onActive: active => {
-                            this._statusBackdropActive = active;
-                            this._syncStatusGlass(active || this._statusBmsActive);
-                        },
-                        onBlurredElsewhere: active => {
-                            this._statusBmsActive = active;
-                            this._statusHasBackdropSample = active;
-                            this._syncStatusGlass(this._statusBackdropActive || active);
-                        },
-                    }
-                    : bubbleMaterialHandlers(this.menu.box)),
-                radiusOf: actor => blurOnly ? 22 : glassRadiusOf(actor),
-                material: blurOnly ? STATUS_MENU_GLASS : MENU_GLASS,
-            })
-            : null;
+        // The status sheet is blurred by Blur My Shell or the plain effect in
+        // blur.js; there is no glass surface to host here.
+        this._menuGlass = null;
 
         this._section = new PopupMenu.PopupMenuSection();
         this.menu.addMenuItem(this._section);

@@ -36,9 +36,32 @@ try {
     Rounded = null;
 }
 
+/**
+ * The namespace, but only when its classes can really be touched.
+ *
+ * A `Blur` typelib whose shared library failed to load (for example one built
+ * against a different libmutter-clutter than the running Shell) still imports,
+ * but every class in it resolves to the `void` fundamental. Reading
+ * `Rounded.BlurEffect` then throws "Unsupported type void, deriving from
+ * fundamental void". Probe it once, inside a guard, so a broken library looks
+ * exactly like a missing one instead of aborting the whole extension at load.
+ */
+function usableRoundedBlur() {
+    if (!Rounded)
+        return null;
+    try {
+        if (typeof Rounded.BlurEffect !== 'function' || !Rounded.BlurMode)
+            return null;
+        return Rounded;
+    } catch {
+        return null;
+    }
+}
+
+const RoundedBlur = usableRoundedBlur();
+
 /** Whether every bubble can be blurred with real rounded corners. */
-export const roundedBlurAvailable = Rounded !== null &&
-    typeof Rounded.BlurEffect === 'function';
+export const roundedBlurAvailable = RoundedBlur !== null;
 
 /**
  * Which blur this session has:
@@ -87,8 +110,8 @@ function warnOnce(message) {
  */
 function createEffect(sigma, brightness, cornerRadius, allowSquare) {
     if (roundedBlurAvailable) {
-        return new Rounded.BlurEffect({
-            mode: Rounded.BlurMode.BACKGROUND,
+        return new RoundedBlur.BlurEffect({
+            mode: RoundedBlur.BlurMode.BACKGROUND,
             radius: Math.round(sigma * 2),
             brightness,
             corner_radius: cornerRadius,
