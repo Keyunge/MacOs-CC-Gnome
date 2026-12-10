@@ -92,6 +92,7 @@ export const SpringMediaButton = GObject.registerClass({
         const icon = new St.Icon({icon_size: this._iconSize});
         setIcon(icon, 'ext:media-play');
         icon.set_size(this._iconSize, this._iconSize);
+        icon.set_pivot_point(0.5, 0.5);
         this.add_child(icon);
         return icon;
     }

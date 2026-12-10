@@ -1214,7 +1214,7 @@
 
 .cc-media-button:hover,
 .cc-media-button:focus {
-    background-color: rgba(255, 255, 255, 0.12);
+    background-color: transparent;
 }
 
 /* macOS transport controls are bare glyphs: no disc, no rim. */
@@ -3417,17 +3417,11 @@
 
 .cc-bubbles .cc-media-button:hover,
 .cc-bubbles .cc-media-button:focus,
-.cc-bubbles.cc-blur-active .cc-media-button:hover,
-.cc-bubbles.cc-blur-active .cc-media-button:focus {
-    background-color: rgba(255, 255, 255, 0.12);
-    background-gradient-direction: none;
-    border: none;
-    box-shadow: none;
-}
-
 .cc-bubbles .cc-media-button:active,
+.cc-bubbles.cc-blur-active .cc-media-button:hover,
+.cc-bubbles.cc-blur-active .cc-media-button:focus,
 .cc-bubbles.cc-blur-active .cc-media-button:active {
-    background-color: rgba(255, 255, 255, 0.18);
+    background-color: transparent;
     background-gradient-direction: none;
     border: none;
     box-shadow: none;
