@@ -71,6 +71,13 @@ export const SpringMediaButton = GObject.registerClass({
         this._scale = new Spring(1.0, 360.0, 24.0);
         this._opacity = new Spring(1.0, 300.0, 26.0);
         this._phase = new Spring(0.0, 220.0, 16.0);
+        this._hover = new Spring(0.0, 320.0, 22.0);
+        this.set_pivot_point(0.5, 0.5);
+
+        this.connect('notify::hover', () => {
+            this._hover.set_target(this.hover ? 1.0 : 0.0);
+            this._ensureTicking();
+        });
 
         if (kind === 'skip') {
             this._rear = this._makeIcon();
@@ -225,6 +232,8 @@ export const SpringMediaButton = GObject.registerClass({
     }
 
     _step(dt) {
+        this._hover.step(dt);
+
         if (this._kind === 'skip') {
             this._phase.step(dt);
             if (!this._pressed && this._phase.target === 1.0 && this._phase.settled) {
@@ -254,13 +263,19 @@ export const SpringMediaButton = GObject.registerClass({
         if (this._pressed)
             return false;
         if (this._kind === 'skip')
-            return this._phase.target === 0.0 && this._phase.settled;
-        return !this._fading && this._scale.settled && this._opacity.settled;
+            return this._phase.target === 0.0 && this._phase.settled && this._hover.settled;
+        return !this._fading && this._scale.settled && this._opacity.settled &&
+            this._hover.settled;
     }
 
     _apply() {
         if (!this.get_stage())
             return;
+
+        const hoverScale = 1.0 + Math.max(0.0, this._hover.value) * 0.12;
+        this.scale_x = hoverScale;
+        this.scale_y = hoverScale;
+
         if (this._kind === 'skip')
             this._applyCluster();
         else

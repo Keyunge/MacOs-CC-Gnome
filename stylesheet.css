@@ -1055,7 +1055,7 @@
     /* Inner radius = outer radius (24) - padding (7 + 2 margin). */
     width: 38px;
     height: 38px;
-    border-radius: 15px;
+    border-radius: 13px;
     margin: 2px;
 }
 
@@ -1069,7 +1069,7 @@
     /* Inner radius = outer radius (28) - padding (8 + 2 margin). */
     width: 40px;
     height: 40px;
-    border-radius: 18px;
+    border-radius: 16px;
     margin: 2px;
 }
 
@@ -1111,7 +1111,7 @@
     /* Inner radius = outer radius (20) - padding (6 + 2 margin). */
     width: 26px;
     height: 26px;
-    border-radius: 12px;
+    border-radius: 10px;
     margin: 2px;
 }
 
@@ -1794,7 +1794,7 @@
 .cc-bubbles.cc-blur-active .cc-gallery-row:hover,
 .cc-bubbles.cc-blur-active .cc-segment-button:hover,
 .cc-bubbles.cc-blur-active.cc-menu .cc-custom-grid .quick-toggle:hover {
-    background-color: rgba(255, 255, 255, 0.16);
+    background-color: rgba(255, 255, 255, 0.28);
     background-gradient-direction: none;
 }
 
