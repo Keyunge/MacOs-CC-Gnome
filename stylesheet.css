@@ -2546,9 +2546,11 @@
     color: rgba(60, 62, 70, 0.38);
 }
 
-/* The shortcut of the circle the pointer is on. */
+/* The shortcut of the circle the pointer is on. Fixed width so showing it
+ * never reflows the capsule (which used to make the circles blink). */
 .cc-spot-badge {
-    padding: 1px 8px;
+    width: 52px;
+    padding: 1px 0;
     border-radius: 999px;
     background-color: rgba(60, 62, 70, 0.12);
     color: rgba(60, 62, 70, 0.70);

@@ -83,7 +83,7 @@ const BUBBLE_BLUR = {sigma: 26, brightness: 1.06, radius: 30};
 // How often the colour of the text is re-checked against what is behind it, ms.
 // Sampling the stage requires a GPU readback; checking every millisecond can
 // starve input and does not make the colour switch feel faster.
-const ADAPT_INTERVAL_MS = 80;
+const ADAPT_INTERVAL_MS = 320;
 
 const SEARCH_DELAY_MS = 80;
 const PROVIDER_TIMEOUT_MS = 4000;
@@ -1085,11 +1085,15 @@ export class Spotlight {
         input.add_child(this.#ghost);
         this.#header.add_child(input);
 
+        // Always allocated (opacity 0 when idle): toggling `visible` here would
+        // reflow the header on every hover, which made the circles flicker.
         this.#badge = new St.Label({
             style_class: 'cc-spot-badge',
+            x_align: Clutter.ActorAlign.CENTER,
             y_align: Clutter.ActorAlign.CENTER,
-            visible: false,
+            opacity: 0,
         });
+        this.#badge.clutter_text.set_line_alignment(Pango.Alignment.CENTER);
         this.#header.add_child(this.#badge);
 
         this.#topHitIcon = new St.Bin({
@@ -1429,20 +1433,23 @@ export class Spotlight {
 
     /**
      * The colour of the text follows what is behind the glass. Every
-     * ADAPT_INTERVAL_MS the brightness under the panel and under each circle is
-     * measured (glassSurface.js) and the text is dark over a bright backdrop,
-     * light over a dark one. Only while the glass is really drawing: the fallback
-     * has a light fill of its own, which dark text suits.
+     * ADAPT_INTERVAL_MS the brightness behind the top row is measured once
+     * (glassSurface.js) and shared by the panel and the circles: the text is
+     * dark over a bright backdrop, light over a dark one.
      */
     #startAdapting() {
         if (this.#adaptId)
             return;
 
+        // The first read captures the screen, so let Spotlight paint first.
+        GLib.timeout_add(GLib.PRIORITY_DEFAULT, 120, () => {
+            this.#adapt().catch(() => {});
+            return GLib.SOURCE_REMOVE;
+        });
         this.#adaptId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, ADAPT_INTERVAL_MS, () => {
             this.#adapt().catch(e => console.warn(`${LOG_PREFIX} adapting the text failed: ${e.message}`));
             return GLib.SOURCE_CONTINUE;
         });
-        this.#adapt().catch(() => {});
     }
 
     #stopAdapting() {
@@ -1458,27 +1465,40 @@ export class Spotlight {
 
         this.#adapting = true;
         try {
+            const glassSampling = this.#glass?.ready &&
+                (this.#glassDrawing || this.#samplingOnly);
+
+            // Without our renderer the fallback reads the screen. Capture once
+            // for the whole top row instead of once per bubble: the panel and
+            // the four circles sit on the same strip of wallpaper, and ten
+            // captures per tick were stalling the compositor.
+            let sharedLuminance = null;
+            if (!glassSampling) {
+                const screen = await sampleScreenLuminance(screenRect(this.#top));
+                if (screen !== null && screen !== undefined)
+                    sharedLuminance = Math.pow(screen, 2.2);
+            }
+
             for (const actor of [this.#panel, ...this.#circles.values()]) {
                 if (!this.#isOpen || !actor.visible || !actor.mapped)
                     continue;
 
                 const rect = screenRect(actor);
-                // Under Blur my Shell there is no glass of ours in front to
-                // measure the glass of; its blurred backdrop is read as it is.
                 const bms = this.#blurredElsewhere && blurredByBlurMyShell(actor);
                 let luminance = null;
 
-                if (this.#glass?.ready && (this.#glassDrawing || this.#samplingOnly))
+                if (glassSampling)
                     luminance = await this.#glass.sampleLuminance(rect, bms);
 
-                // No glass of ours to read (the renderer is unavailable, BMS
-                // drew everything, or the shaders are not loaded yet): read the
-                // screen itself, so the text adapts on every setup.
-                if (luminance === null || luminance === undefined) {
+                if ((luminance === null || luminance === undefined) &&
+                    glassSampling) {
                     const screen = await sampleScreenLuminance(rect);
                     if (screen !== null && screen !== undefined)
                         luminance = Math.pow(screen, 2.2);
                 }
+
+                if (luminance === null || luminance === undefined)
+                    luminance = sharedLuminance;
 
                 if (luminance === null || luminance === undefined || !this.#isOpen)
                     continue;
@@ -2299,7 +2319,7 @@ export class Spotlight {
         this.#previewMode = view?.mode ?? null;
         this.#entry.hint_text = view ? this.#viewLabel(view.mode) : this.#viewLabel(this.#mode);
         this.#badge.text = view?.key ?? '';
-        this.#badge.visible = view !== null;
+        this.#badge.opacity = view !== null ? 255 : 0;
     }
 
     /* --------------------------------------------------------------- hints */
