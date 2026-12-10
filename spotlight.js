@@ -83,7 +83,7 @@ const BUBBLE_BLUR = {sigma: 26, brightness: 1.06, radius: 30};
 // How often the colour of the text is re-checked against what is behind it, ms.
 // Sampling the stage requires a GPU readback; checking every millisecond can
 // starve input and does not make the colour switch feel faster.
-const ADAPT_INTERVAL_MS = 320;
+
 
 const SEARCH_DELAY_MS = 80;
 const PROVIDER_TIMEOUT_MS = 4000;
@@ -821,6 +821,7 @@ export class Spotlight {
     #samplingOnly = false;
     #blurredElsewhere = false;
     #luminanceEma = null;
+    #circleHideId = 0;
     #followingBms = null;
     #bmsReported = null;
     #monitor = null;
@@ -1436,23 +1437,19 @@ export class Spotlight {
     /* --------------------------------------------------------- adaptive text */
 
     /**
-     * The colour of the text follows what is behind the glass. Every
-     * ADAPT_INTERVAL_MS the brightness behind the top row is measured once
-     * (glassSurface.js) and shared by the panel and the circles: the text is
-     * dark over a bright backdrop, light over a dark one.
+     * Chooses the text colour from the brightness behind the top row, once,
+     * after the popup has painted. The panel and the circles share the sample.
      */
     #startAdapting() {
         if (this.#adaptId)
             return;
 
-        // The first read captures the screen, so let Spotlight paint first.
-        GLib.timeout_add(GLib.PRIORITY_DEFAULT, 120, () => {
+        // One read, after the popup has painted. Reading the screen hides the
+        // pointer for the capture, so it must never run on a timer.
+        this.#adaptId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 120, () => {
+            this.#adaptId = 0;
             this.#adapt().catch(() => {});
             return GLib.SOURCE_REMOVE;
-        });
-        this.#adaptId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, ADAPT_INTERVAL_MS, () => {
-            this.#adapt().catch(e => console.warn(`${LOG_PREFIX} adapting the text failed: ${e.message}`));
-            return GLib.SOURCE_CONTINUE;
         });
     }
 
@@ -1845,7 +1842,9 @@ export class Spotlight {
 
         this.#resetState();
         this.#setPickableSubtree(this.#backdrop, true);
-        this.#backdrop.reactive = false;
+        // Reactive so an outside click lands on the backdrop and dismisses
+        // Spotlight instead of reaching the app underneath.
+        this.#backdrop.reactive = true;
         this.#backdrop.show();
 
         if (glassSetting('follow-bms', false))
@@ -1894,6 +1893,10 @@ export class Spotlight {
         this.#backdrop.reactive = false;
         this.#glassLoop?.stop();
         this.#stopAdapting();
+        if (this.#circleHideId) {
+            GLib.source_remove(this.#circleHideId);
+            this.#circleHideId = 0;
+        }
         if (this.#bmsRescanId) {
             GLib.source_remove(this.#bmsRescanId);
             this.#bmsRescanId = 0;
@@ -2290,9 +2293,22 @@ export class Spotlight {
         const show = (this.#altHeld || hovering) && !this.#expanded &&
             this.#mode === MODE_SEARCH;
 
+        if (show) {
+            if (this.#circleHideId) {
+                GLib.source_remove(this.#circleHideId);
+                this.#circleHideId = 0;
+            }
+            this.#showCircles();
+            return;
+        }
+
+        this.#scheduleHideCircles();
+    }
+
+    #showCircles() {
         let index = 0;
         for (const circle of this.#circles.values()) {
-            if (show && !circle.visible) {
+            if (!circle.visible) {
                 const delay = spotlightStaggerDelay(index, 30);
                 circle.show();
                 circle.set_pivot_point(0.5, 0.5);
@@ -2310,15 +2326,35 @@ export class Spotlight {
                     delay,
                     mode: Clutter.AnimationMode.EASE_OUT_BACK,
                 });
-            } else if (!show && circle.visible) {
-                circle.remove_all_transitions();
-                circle.hide();
             }
             index++;
         }
+    }
 
-        if (!show)
+    /** Delay the hide so a flickering hover cannot restart the reveal. */
+    #scheduleHideCircles() {
+        if (this.#circleHideId)
+            return;
+
+        this.#circleHideId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 160, () => {
+            this.#circleHideId = 0;
+
+            const hovering = this.#top.hover || this.#panel.hover ||
+                [...this.#circles.values()].some(circle => circle.hover);
+            const show = (this.#altHeld || hovering) && !this.#expanded &&
+                this.#mode === MODE_SEARCH;
+            if (show)
+                return GLib.SOURCE_REMOVE;
+
+            for (const circle of this.#circles.values()) {
+                if (circle.visible) {
+                    circle.remove_all_transitions();
+                    circle.hide();
+                }
+            }
             this.#preview(null);
+            return GLib.SOURCE_REMOVE;
+        });
     }
 
     /**
