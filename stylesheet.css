@@ -1167,6 +1167,8 @@
     min-width: 0;
     max-width: 220px;
     text-align: left;
+    /* Line the title/artist up with the artwork's left edge (art margin). */
+    padding-left: 2px;
 }
 
 .cc-media-empty {
@@ -1780,6 +1782,20 @@
     background-gradient-end: rgba(255, 255, 255, 0.07);
     border: 1px solid rgba(255, 255, 255, 0.28);
     box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.42);
+}
+
+/* Hover feedback: a faint white lift. The base fill above is more specific
+ * than the generic `.cc-pill:hover`, so it is restated here. */
+.cc-bubbles.cc-blur-active .cc-pill:hover,
+.cc-bubbles.cc-blur-active .cc-pill:focus,
+.cc-bubbles.cc-blur-active .cc-icon-button:hover,
+.cc-bubbles.cc-blur-active .cc-icon-button:focus,
+.cc-bubbles.cc-blur-active .cc-bottom-button:hover,
+.cc-bubbles.cc-blur-active .cc-gallery-row:hover,
+.cc-bubbles.cc-blur-active .cc-segment-button:hover,
+.cc-bubbles.cc-blur-active.cc-menu .cc-custom-grid .quick-toggle:hover {
+    background-color: rgba(255, 255, 255, 0.16);
+    background-gradient-direction: none;
 }
 
 .cc-bubbles.cc-blur-active .cc-pill:checked,
