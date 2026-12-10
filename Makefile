@@ -16,7 +16,7 @@
 
 SRC_DIR    := $(CURDIR)
 BUILD_DIR  := $(SRC_DIR)/build
-FILES      := metadata.json extension.js prefs.js controlCenterPanel.js spotlight.js shortcuts.js appearance.js monitor.js logging.js blur.js glassSurface.js dockGlass.js icons.js stylesheet.css
+FILES      := metadata.json extension.js prefs.js controlCenterPanel.js spotlight.js shortcuts.js appearance.js monitor.js logging.js blur.js glassSurface.js dockGlass.js icons.js mediaButtons.js stylesheet.css
 JS_FILES   := $(filter %.js,$(FILES))
 # Folders shipped whole: the menu-bar icon and the vendored helpers kept in lg/.
 # Each is copied when present.

@@ -117,6 +117,7 @@ import {
     screenRect,
 } from './glassSurface.js';
 import {iconProps as namedIconProps, refreshIconTone, setIcon, setPanelIcon} from './icons.js';
+import {SpringMediaButton} from './mediaButtons.js';
 
 const LOG_PREFIX = '[macos-control-center]';
 const INTERFACE_SCHEMA = 'org.gnome.desktop.interface';
@@ -2675,30 +2676,29 @@ export class ControlCenterPanel extends PanelMenu.Button {
             x_align: Clutter.ActorAlign.CENTER,
         });
 
-        const previous = new CCIconButton({
-            iconName: 'ext:media-previous',
+        const previous = new SpringMediaButton({
+            kind: 'skip',
+            direction: -1,
             styleClass: 'cc-media-button',
             accessibleName: this._gettext('Previous'),
         });
-        addPressFeedback(previous);
         previous.connect('clicked', () => this._mpris?.previous());
         this._mediaControls.add_child(previous);
 
-        this._playPauseButton = new CCIconButton({
-            iconName: 'ext:media-play',
+        this._playPauseButton = new SpringMediaButton({
+            kind: 'toggle',
             styleClass: 'cc-media-button cc-media-button-primary',
             accessibleName: this._gettext('Play / Pause'),
         });
-        addPressFeedback(this._playPauseButton);
         this._playPauseButton.connect('clicked', () => this._mpris?.playPause());
         this._mediaControls.add_child(this._playPauseButton);
 
-        const next = new CCIconButton({
-            iconName: 'ext:media-next',
+        const next = new SpringMediaButton({
+            kind: 'skip',
+            direction: 1,
             styleClass: 'cc-media-button',
             accessibleName: this._gettext('Next'),
         });
-        addPressFeedback(next);
         next.connect('clicked', () => this._mpris?.next());
         this._mediaControls.add_child(next);
 
@@ -4728,7 +4728,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
         else
             this._resetMediaArtwork();
 
-        setIcon(this._playPauseButton.icon,
+        this._playPauseButton.setIcon(
             playing ? 'ext:media-pause' : 'ext:media-play');
 
         // Dim the transport row while there is nothing to control.
