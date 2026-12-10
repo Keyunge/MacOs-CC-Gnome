@@ -107,7 +107,6 @@ import * as Util from 'resource:///org/gnome/shell/misc/util.js';
 
 import {attachBlur, backend as blurBackend, detachBlur} from './blur.js';
 import {AppearanceController} from './appearance.js';
-import {GlassRim} from './glass.js';
 import {
     blurredByBlurMyShell,
     blurMyShellIsDark,
@@ -123,6 +122,48 @@ const LOG_PREFIX = '[macos-control-center]';
 const INTERFACE_SCHEMA = 'org.gnome.desktop.interface';
 const USER_THEME_SCHEMA = 'org.gnome.shell.extensions.user-theme';
 const _desktopInterfaceSettings = new Gio.Settings({schema_id: INTERFACE_SCHEMA});
+
+/** libadwaita's accent palette; the names are the `accent-color` setting values. */
+const ACCENT_COLORS = {
+    blue: '#3584e4',
+    teal: '#2190a4',
+    green: '#3a944a',
+    yellow: '#e5a50a',
+    orange: '#ed5b00',
+    red: '#e01b24',
+    pink: '#d56199',
+    purple: '#9141ac',
+    slate: '#6f8396',
+};
+
+/** @returns {string} the current `accent-color` name, or 'blue' when unset */
+function currentAccentName() {
+    try {
+        const schema = Gio.SettingsSchemaSource.get_default()
+            ?.lookup(INTERFACE_SCHEMA, true);
+        if (!schema?.has_key('accent-color'))
+            return 'blue';
+        const name = _desktopInterfaceSettings.get_string('accent-color');
+        return ACCENT_COLORS[name] ? name : 'blue';
+    } catch {
+        return 'blue';
+    }
+}
+
+/**
+ * Whether a dark glyph reads on the accent, used to pick the xmark tint.
+ *
+ * @param {string} name accent name
+ * @returns {boolean}
+ */
+function accentIsDark(name) {
+    const hex = ACCENT_COLORS[name] ?? ACCENT_COLORS.blue;
+    const r = parseInt(hex.slice(1, 3), 16) / 255;
+    const g = parseInt(hex.slice(3, 5), 16) / 255;
+    const b = parseInt(hex.slice(5, 7), 16) / 255;
+    const luminance = 0.299 * r + 0.587 * g + 0.114 * b;
+    return luminance > 0.6;
+}
 
 function normalizeToggleHint(value) {
     return String(value ?? '').toLocaleLowerCase()
@@ -612,7 +653,7 @@ function createTileTint(fill = false) {
  * @param {St.Button} button
  * @returns {St.Button} the same button, for chaining
  */
-function addTileTint(button, {rim = 'full'} = {}) {
+function addTileTint(button) {
     // St.Bin only allocates the one child it manages, so a tint inserted as a
     // second child of the button is never given a size and never paints (this is
     // why the round shortcuts, Focus and Edit Controls had no fill on the glass).
@@ -626,11 +667,6 @@ function addTileTint(button, {rim = 'full'} = {}) {
     });
     host.add_child(createTileTint(true));
 
-    // The glass rim is the topmost layer: tint, content, rim.
-    const rimActor = rim ? new GlassRim({radius: rim}) : null;
-    if (rimActor)
-        host.add_child(rimActor);
-
     button.set_child(host);
 
     let content = null;
@@ -641,8 +677,6 @@ function addTileTint(button, {rim = 'full'} = {}) {
         if (content) {
             content.get_parent()?.remove_child(content);
             host.add_child(content);
-            if (rimActor)
-                host.set_child_below_sibling(content, rimActor);
         }
     };
 
@@ -665,6 +699,7 @@ function collectBubbles(root) {
         actor.has_style_class_name('cc-card') ||
         actor.has_style_class_name('cc-bottom-button') ||
         actor.has_style_class_name('cc-gallery-row') ||
+        actor.has_style_class_name('cc-gallery-done') ||
         actor.has_style_class_name('cc-segment-button') ||
         actor.has_style_class_name('cc-battery-hero') ||
         // Adopted Quick Settings are regions of the same menu glass surface;
@@ -701,16 +736,6 @@ function setGlassActive(box, active) {
         box.add_style_class_name('cc-glass-active');
     else
         box.remove_style_class_name('cc-glass-active');
-
-    const setRims = actor => {
-        for (const child of actor.get_children()) {
-            if (child instanceof GlassRim)
-                child.visible = !active;
-            else
-                setRims(child);
-        }
-    };
-    setRims(box);
 }
 
 /**
@@ -943,7 +968,11 @@ class CCPillButton extends St.Button {
             x_expand: true,
         });
 
-        const icon = new St.Icon({style_class: 'cc-pill-icon'});
+        const icon = new St.Icon({
+            style_class: 'cc-pill-icon',
+            x_align: Clutter.ActorAlign.CENTER,
+            y_align: Clutter.ActorAlign.CENTER,
+        });
         setIcon(icon, iconName);
         this._iconCircle = new St.Bin({
             style_class: 'cc-pill-icon-circle',
@@ -1015,7 +1044,7 @@ class CCPillButton extends St.Button {
         }
 
         // Paint order: the tile tint first, the pill's content on top of it.
-        addTileTint(this, {rim: rim ? 'full' : null});
+        addTileTint(this);
         this.set_child(content);
 
         if (blur)
@@ -1084,12 +1113,30 @@ class CCSliderRow extends St.BoxLayout {
      * @param {() => void|null} [params.onAction]
      */
     _init({startIcon, endIcon, accessibleName, actionIcon = null,
-        actionAccessibleName = '', onAction = null}) {
+        actionAccessibleName = '', onAction = null, squash = false}) {
         super._init({
             style_class: 'cc-slider-row',
             orientation: Clutter.Orientation.HORIZONTAL,
             x_expand: true,
         });
+
+        // While the handle is dragged it stretches along the track and squashes
+        // across it, then springs back (the Sound slider only).
+        this._squash = squash;
+
+        // Velocity-driven squash and stretch, integrated as a damped spring in
+        // a frame tick (see _springStep). The stretch tracks how fast the value
+        // changes, so a fast flick deforms the handle and a slow drag barely
+        // moves it.
+        this._springSignalId = 0;
+        this._springLastUs = 0;
+        this._springX = 1;
+        this._springV = 0;
+        this._springTargetX = 1;
+        this._dragStretch = 0;
+        this._lastMotionUs = 0;
+        this._lastValue = 0;
+        this._lastValueUs = 0;
 
         const start = new St.Icon({
             style_class: 'cc-slider-icon cc-slider-icon-start',
@@ -1118,7 +1165,7 @@ class CCSliderRow extends St.BoxLayout {
             y_align: Clutter.ActorAlign.CENTER,
         });
         this._thumb.set_pivot_point(0.5, 0.5);
-        this._thumb.add_child(new GlassRim({radius: 'full', rim: 1.1}));
+        this._thumb.connect('destroy', () => this._stopThumbSpring());
         this._track.add_child(this._thumb);
         this._sliderHovered = false;
         this._sliderFocused = false;
@@ -1177,7 +1224,7 @@ class CCSliderRow extends St.BoxLayout {
                 this._syncThumbVisibility();
                 return Clutter.EVENT_PROPAGATE;
             },
-            'notify::value', () => this._syncThumb(),
+            'notify::value', () => this._onSliderValueChanged(),
             this);
         this._track.connectObject('notify::allocation', () => this._syncThumb(), this);
         this._thumb.connectObject('notify::allocation', () => this._syncThumb(), this);
@@ -1230,19 +1277,135 @@ class CCSliderRow extends St.BoxLayout {
             this._thumb.remove_style_class_name('cc-slider-thumb-active');
         this._syncThumbVisibility();
 
-        const scale = held ? 1.1 : 1;
         if (!animationsEnabled()) {
             this._thumb.remove_all_transitions();
-            this._thumb.set({scale_x: scale, scale_y: scale});
+            this._thumb.set({scale_x: 1, scale_y: 1});
+            return;
+        }
+
+        if (held) {
+            // A new gesture starts from rest; the first value event only seeds
+            // the velocity sample.
+            this._lastValue = this.slider.value;
+            this._lastValueUs = 0;
+            this._lastMotionUs = 0;
+            this._dragStretch = 0;
         } else {
-            this._thumb.ease({
-                scale_x: scale,
-                scale_y: scale,
-                duration: held ? 90 : 170,
-                mode: held
-                    ? Clutter.AnimationMode.EASE_OUT_QUAD
-                    : Clutter.AnimationMode.EASE_OUT_CUBIC,
+            this._dragStretch = 0;
+        }
+
+        // Non-squash handles grow as one piece; the Sound handle is stretched
+        // from its measured drag speed instead.
+        this._springTargetX = this._squash ? 1 : (held ? 1.1 : 1);
+        this._startThumbSpring();
+    }
+
+    /** Measures how fast the value is changing and feeds the spring. */
+    _onSliderValueChanged() {
+        if (this._squash && this._sliderHeld) {
+            const now = GLib.get_monotonic_time();
+            const maximum = this.slider.maximum_value > 0
+                ? this.slider.maximum_value : 1;
+            const value = this.slider.value;
+
+            if (this._lastValueUs) {
+                const dt = Math.max((now - this._lastValueUs) / 1e6, 0.001);
+                const trackWidth = this._track.width > 0 ? this._track.width : 1;
+                const dx = (value - this._lastValue) / maximum * trackWidth;
+                const speed = Math.abs(dx) / dt;
+
+                // Up to 20% stretch, reached by a fast flick. A slow drag stays
+                // near the rest shape.
+                this._dragStretch = Math.min(0.20, speed * 0.00006);
+                this._lastMotionUs = now;
+            }
+
+            this._lastValue = value;
+            this._lastValueUs = now;
+            this._startThumbSpring();
+        }
+
+        this._syncThumb();
+    }
+
+    /** Starts the frame loop that integrates the spring, if it is not running. */
+    _startThumbSpring() {
+        if (this._springSignalId)
+            return;
+
+        this._springX = this._thumb.scale_x;
+        this._springLastUs = 0;
+        // `Clutter.Actor.add_tick_callback` is not exposed here, so the spring
+        // runs from the stage's per-frame `before-update` signal instead.
+        this._springSignalId = global.stage.connect('before-update',
+            () => this._springStep());
+    }
+
+    _stopThumbSpring() {
+        if (!this._springSignalId)
+            return;
+        try {
+            global.stage.disconnect(this._springSignalId);
+        } catch {
+            // The stage may already be going away during teardown.
+        }
+        this._springSignalId = 0;
+    }
+
+    /**
+     * One step of a damped harmonic oscillator:
+     *
+     *   x'' = -ω²(x - target) - 2ζωx'
+     *
+     * integrated with semi-implicit Euler. The Sound thumb conserves area by
+     * setting scale_y = 1 / scale_x, so the stretch is genuine squash and
+     * stretch rather than a uniform zoom.
+     */
+    _springStep() {
+        const now = GLib.get_monotonic_time();
+        if (!this._springLastUs) {
+            this._springLastUs = now;
+            return;
+        }
+
+        let dt = (now - this._springLastUs) / 1e6;
+        this._springLastUs = now;
+        // A missed frame must not launch the spring to infinity.
+        dt = Math.min(Math.max(dt, 0.001), 0.05);
+
+        if (this._squash) {
+            const moving = this._sliderHeld &&
+                now - this._lastMotionUs < 90000;
+            this._springTargetX = moving ? 1 + this._dragStretch : 1;
+        }
+
+        const omega = 34;
+        const zeta = 0.6;
+        const target = this._springTargetX;
+        const accel = -omega * omega * (this._springX - target) -
+            2 * zeta * omega * this._springV;
+
+        this._springV += accel * dt;
+        this._springX += this._springV * dt;
+
+        const scaleX = Math.max(0.6, Math.min(1.6, this._springX));
+        const scaleY = this._squash ? 1 / scaleX : scaleX;
+        this._thumb.set({scale_x: scaleX, scale_y: scaleY});
+
+        // Keep ticking while a squash handle is held so it can relax the
+        // instant the drag stops; otherwise stop once it has settled.
+        const heldSquash = this._squash && this._sliderHeld;
+        const settled = Math.abs(this._springX - target) < 0.0015 &&
+            Math.abs(this._springV) < 0.01;
+
+        if (!heldSquash && settled) {
+            this._springX = target;
+            this._springV = 0;
+            this._thumb.set({
+                scale_x: target,
+                scale_y: this._squash ? 1 / target : target,
             });
+            this._stopThumbSpring();
         }
     }
 
@@ -1351,7 +1514,7 @@ class CCGalleryRow extends St.Button {
         box.add_child(this._check);
 
         // Paint order: the tile tint first, the row's content on top of it.
-        addTileTint(this, {rim: flat ? null : 'full'});
+        addTileTint(this);
         this.set_child(box);
         if (!flat) {
             attachBlur(this, BUBBLE_BLUR);
@@ -1419,18 +1582,22 @@ const CCEditOverlay = GObject.registerClass({
         // anything: Clutter.BinLayout gives a non-expanding child the whole
         // frame and centres it, and only consults the child's alignment once it
         // expands.
+        // The badge is a circle in the user's accent colour with a contrasting
+        // xmark, instead of a white disc with a blue ring.
+        const accent = currentAccentName();
+        const darkGlyph = accentIsDark(accent);
+        const removeIcon = new St.Icon({style_class: 'cc-edit-remove-icon'});
+        setIcon(removeIcon, darkGlyph ? 'ext:xmark-black' : 'ext:xmark-white');
+
         this._remove = new St.Bin({
-            style_class: 'cc-edit-remove',
+            style_class: `cc-edit-remove cc-accent-${accent}`,
             reactive: true,
             track_hover: true,
             x_expand: true,
             y_expand: true,
             x_align: Clutter.ActorAlign.START,
             y_align: Clutter.ActorAlign.START,
-            child: new St.Icon({
-                icon_name: 'list-remove-symbolic',
-                style_class: 'cc-edit-remove-icon',
-            }),
+            child: removeIcon,
         });
         this.add_child(this._remove);
 
@@ -1794,6 +1961,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
         this._themeSampling = false;
         this._themeRetryId = 0;
         this._themeLoopId = 0;
+        this._themeStartId = 0;
         this._lastLuminance = null;
         // Start from the light variant (white surfaces, black glyphs) for the
         // opening frame; the live backdrop read selects the right tone next.
@@ -1805,8 +1973,28 @@ export class ControlCenterPanel extends PanelMenu.Button {
 
         this._section = new PopupMenu.PopupMenuSection();
         this.menu.addMenuItem(this._section);
-        this._section.box.add_child(this._buildContent());
-        this._section.box.add_child(this._buildGallery());
+
+        // A transparent actor behind the whole cluster carries the drop shadow;
+        // its opacity is animated as the menu opens so the panel lifts off the
+        // wallpaper instead of appearing flat.
+        this._dropShadow = new St.Widget({
+            style_class: 'cc-drop-shadow',
+            reactive: false,
+            can_focus: false,
+            x_expand: true,
+            y_expand: true,
+            opacity: 0,
+        });
+        const contentHost = new St.Widget({
+            layout_manager: new Clutter.BinLayout(),
+            x_expand: true,
+        });
+        contentHost.add_child(this._dropShadow);
+        contentHost.add_child(this._buildContent());
+        // Both pages live in the same host, so the one drop shadow hugs
+        // whichever page is showing (the gallery swaps in over the controls).
+        contentHost.add_child(this._buildGallery());
+        this._section.box.add_child(contentHost);
         // The controls above are built before they hang under the menu root, so
         // their file glyphs are still in their default tone; apply the root's
         // class now that the tree exists.
@@ -1835,6 +2023,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
             this.menu.actor.reactive = isOpen;
             // The stage-level drag listeners must not outlive the popup.
             if (!isOpen) {
+                this._fadeDropShadow(false);
                 this._cancelAdaptiveTheme();
                 this._endDrag();
                 this._freezeBubbles();
@@ -1844,8 +2033,9 @@ export class ControlCenterPanel extends PanelMenu.Button {
             // The material may come from the glass, from Blur my Shell or from
             // Liquid Glass; the text, icons and cards follow the screen behind
             // the menu whichever of them draws it, and keep following it while
-            // the menu stays open.
-            this._startAdaptiveThemeLoop();
+            // the menu stays open. The first read is deferred a beat so the
+            // capture never sits on the open path.
+            this._scheduleAdaptiveThemeStart();
 
             // The glass sheet must already be drawn before the tiles animate, so the
             // opening reads as one in-place reveal rather than tiles appearing onto an
@@ -1866,6 +2056,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
                     attachBlur(actor, BUBBLE_BLUR);
                 }
             }
+            this._fadeDropShadow(true);
             this._playOpenAnimation();
             this._mpris?._selectPlayer();
 
@@ -1910,10 +2101,51 @@ export class ControlCenterPanel extends PanelMenu.Button {
     }
 
     /**
+     * Offers every bubble that is now on either page to Blur My Shell and asks
+     * it to rescan the open popup. Needed after a page swap or when the edit
+     * buttons appear: BMS does not revisit a popup it has already scanned, and
+     * the gallery rows are rebuilt each time it opens.
+     */
+    _offerBubblesToBlurMyShell() {
+        if (!glassSetting('follow-bms', false))
+            return;
+
+        for (const actor of [
+            ...collectBubbles(this._content),
+            ...collectBubbles(this._gallery),
+        ]) {
+            detachBlur(actor);
+            offerToBlurMyShell([actor]);
+        }
+    }
+
+    /**
      * The bubbles rise into place one after another, each overshooting a little
      * before it settles. Opacity and the transform ease with different curves:
      * an overshooting curve would push the opacity past its range.
      */
+    /**
+     * Eases the drop shadow in while the menu opens, and out while it closes.
+     *
+     * @param {boolean} show
+     */
+    _fadeDropShadow(show) {
+        if (!this._dropShadow)
+            return;
+
+        this._dropShadow.remove_all_transitions();
+        if (!animationsEnabled()) {
+            this._dropShadow.opacity = show ? 255 : 0;
+            return;
+        }
+
+        this._dropShadow.ease({
+            opacity: show ? 210 : 0,
+            duration: show ? 240 : 140,
+            mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
+        });
+    }
+
     _playOpenAnimation() {
         this._resetBubbles();
         if (!animationsEnabled())
@@ -2018,6 +2250,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
             actionIcon: 'ext:airplay-audio',
             actionAccessibleName: this._gettext('Audio Output'),
             onAction: () => this._openSettingsPanel('sound'),
+            squash: true,
         });
         this._volumeRow = sound.row;
         this._volumeRow.slider.connect('notify::value',
@@ -2473,7 +2706,8 @@ export class ControlCenterPanel extends PanelMenu.Button {
      * @returns {{card: St.BoxLayout, row: CCSliderRow}}
      */
     _buildSliderCard({title, startIcon, endIcon, accessibleName,
-        actionIcon = null, actionAccessibleName = '', onAction = null}) {
+        actionIcon = null, actionAccessibleName = '', onAction = null,
+        squash = false}) {
         const card = new St.BoxLayout({
             style_class: 'cc-card cc-slider-card',
             orientation: Clutter.Orientation.VERTICAL,
@@ -2489,7 +2723,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
 
         const row = new CCSliderRow({
             startIcon, endIcon, accessibleName,
-            actionIcon, actionAccessibleName, onAction,
+            actionIcon, actionAccessibleName, onAction, squash,
         });
         card.add_child(row);
 
@@ -2725,6 +2959,10 @@ export class ControlCenterPanel extends PanelMenu.Button {
             this._destroyEditOverlays();
         }
 
+        // Add Control / Done just became visible (or the edit buttons went
+        // away): opt the new surfaces into Blur My Shell.
+        this._offerBubblesToBlurMyShell();
+
         if (!enabled)
             this._hideGallery();
     }
@@ -2782,6 +3020,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
     _showGallery() {
         this._refreshGallery();
         this._switchGalleryPage(true);
+        this._offerBubblesToBlurMyShell();
     }
 
     _hideGallery() {
@@ -3680,6 +3919,22 @@ export class ControlCenterPanel extends PanelMenu.Button {
         this._refreshAdaptiveTheme().catch(() => {});
     }
 
+    /**
+     * Starts the backdrop loop just after the menu has painted. Reading the
+     * backdrop goes through a screen capture, and letting that run on the open
+     * path is what makes the menu feel sluggish before it appears.
+     */
+    _scheduleAdaptiveThemeStart() {
+        if (this._themeStartId || this._themeLoopId)
+            return;
+
+        this._themeStartId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 90, () => {
+            this._themeStartId = 0;
+            this._startAdaptiveThemeLoop();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
     _stopAdaptiveThemeLoop() {
         if (!this._themeLoopId)
             return;
@@ -3716,6 +3971,10 @@ export class ControlCenterPanel extends PanelMenu.Button {
         if (this._themeRetryId) {
             GLib.source_remove(this._themeRetryId);
             this._themeRetryId = 0;
+        }
+        if (this._themeStartId) {
+            GLib.source_remove(this._themeStartId);
+            this._themeStartId = 0;
         }
         this._stopAdaptiveThemeLoop();
     }

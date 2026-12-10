@@ -48,7 +48,6 @@ import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {attachBlur, detachBlur} from './blur.js';
-import {GlassRim} from './glass.js';
 import {iconProps, setIcon} from './icons.js';
 import {
     blurMyShellIsDark,
@@ -1022,7 +1021,6 @@ export class Spotlight {
         content.add_child(this.#body);
 
         this.#panel.add_child(content);
-        this.#panel.add_child(new GlassRim({radius: 'full'}));
 
         return this.#panel;
     }
@@ -1154,7 +1152,6 @@ export class Spotlight {
             y_align: Clutter.ActorAlign.CENTER,
         });
         host.add_child(icon);
-        host.add_child(new GlassRim({radius: 'full'}));
         button.set_child(host);
 
         attachBlur(button, BUBBLE_BLUR);
@@ -1260,16 +1257,6 @@ export class Spotlight {
             this.#column.remove_style_class_name('cc-glass-active');
             this.#resetTextColors();
         }
-
-        const setRims = actor => {
-            for (const child of actor.get_children()) {
-                if (child instanceof GlassRim)
-                    child.visible = !active;
-                else
-                    setRims(child);
-            }
-        };
-        setRims(this.#column);
     }
 
     /** Once per frame while shown: a piece of glass behind each bubble. */
