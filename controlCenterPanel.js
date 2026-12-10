@@ -1995,6 +1995,16 @@ export class ControlCenterPanel extends PanelMenu.Button {
         // whichever page is showing (the gallery swaps in over the controls).
         contentHost.add_child(this._buildGallery());
         this._section.box.add_child(contentHost);
+
+        // The shadow paints outside the panel's box; make sure no ancestor
+        // clips it at the edges.
+        for (const actor of [contentHost, this._section.box, this.menu.box, this.menu.actor]) {
+            try {
+                actor.set_clip_to_allocation(false);
+            } catch {
+                // Not every wrapper exposes the property.
+            }
+        }
         // The controls above are built before they hang under the menu root, so
         // their file glyphs are still in their default tone; apply the root's
         // class now that the tree exists.

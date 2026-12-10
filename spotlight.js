@@ -820,6 +820,7 @@ export class Spotlight {
     #glassDrawing = false;
     #samplingOnly = false;
     #blurredElsewhere = false;
+    #luminanceEma = null;
     #followingBms = null;
     #bmsReported = null;
     #monitor = null;
@@ -1163,7 +1164,10 @@ export class Spotlight {
 
         button.connect('clicked', () => this.#toggleMode(view.mode));
         // Pointing at a circle names it in the field, with its shortcut.
-        button.connect('notify::hover', () => this.#preview(button.hover ? view : null));
+        button.connect('notify::hover', () => {
+            this.#preview(button.hover ? view : null);
+            this.#updateCircles();
+        });
 
         this.#circles.set(view.mode, button);
         this.#circleIcons.set(view.mode, icon);
@@ -1503,6 +1507,14 @@ export class Spotlight {
                 if (luminance === null || luminance === undefined || !this.#isOpen)
                     continue;
 
+                // Smooth the sample: a value sitting on the light/dark border
+                // would otherwise flip the text (and restart the caret) on
+                // every tick.
+                this.#luminanceEma = this.#luminanceEma === null
+                    ? luminance
+                    : this.#luminanceEma * 0.5 + luminance * 0.5;
+                luminance = this.#luminanceEma;
+
                 if (bms)
                     this.#followBmsBackdrop(actor, luminance);
                 else
@@ -1690,10 +1702,10 @@ export class Spotlight {
             // coordinates (for example, on an unusual input device).
         }
 
-        // Let the panel menu or application beneath the overlay receive the
-        // same click; close() restores prior focus only if nothing else took it.
+        // Swallow the click: a click away dismisses Spotlight and does not
+        // also act on whatever is underneath.
         this.close();
-        return Clutter.EVENT_PROPAGATE;
+        return Clutter.EVENT_STOP;
     }
 
     #startOutsideEventWatch() {
@@ -1956,6 +1968,7 @@ export class Spotlight {
         this.#more.child.icon_name = 'view-list-symbolic';
         this.#altHeld = false;
         this.#pointerOver = false;
+        this.#luminanceEma = null;
         this.#previewMode = null;
         this.#entry.set_text('');
         this.#groups = [];
@@ -2269,7 +2282,12 @@ export class Spotlight {
      * only while the panel is a capsule: a view has its own header.
      */
     #updateCircles() {
-        const show = (this.#altHeld || this.#pointerOver) && !this.#expanded &&
+        // Read the hover of the panel and the circles directly: a container's
+        // `hover` drops when the pointer moves onto one of its reactive
+        // children, which made the row show and hide over and over.
+        const hovering = this.#top.hover || this.#panel.hover ||
+            [...this.#circles.values()].some(circle => circle.hover);
+        const show = (this.#altHeld || hovering) && !this.#expanded &&
             this.#mode === MODE_SEARCH;
 
         let index = 0;
