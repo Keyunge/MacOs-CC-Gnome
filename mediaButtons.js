@@ -86,8 +86,6 @@ export const SpringMediaButton = GObject.registerClass({
         this.connect('key-press-event', (_actor, event) => this._onKeyPress(event));
         this.connect('notify::allocation', () => this._apply());
         this.connect('destroy', () => this._stopTicking());
-
-        this._apply();
     }
 
     _makeIcon() {
@@ -260,6 +258,8 @@ export const SpringMediaButton = GObject.registerClass({
     }
 
     _apply() {
+        if (!this.get_stage())
+            return;
         if (this._kind === 'skip')
             this._applyCluster();
         else
