@@ -166,6 +166,10 @@ function accentIsDark(name) {
     return luminance > 0.6;
 }
 
+function clamp(value, minimum, maximum) {
+    return Math.min(Math.max(value, minimum), maximum);
+}
+
 function normalizeToggleHint(value) {
     return String(value ?? '').toLocaleLowerCase()
         .normalize('NFD').replace(/[\u0300-\u036f]/g, '');
@@ -2553,6 +2557,8 @@ export class ControlCenterPanel extends PanelMenu.Button {
             const overlay = new CCEditOverlay({rearrangeable: true, resizable: false});
             overlay.connect('move-request', () => this._beginDrag(module.id, 'move'));
             overlay.connect('remove-request', () => this._setBuiltInVisible(module.id, false));
+            overlay.connect('notify::hover', () =>
+                this._setEditHover(module.id, overlay.hover));
 
             this._overlays.set(key, overlay);
             module.frame.add_child(overlay);
@@ -2937,6 +2943,8 @@ export class ControlCenterPanel extends PanelMenu.Button {
         overlay.connect('move-request', () => this._beginDrag(identifier, 'move'));
         overlay.connect('resize-request', () => this._beginDrag(identifier, 'resize'));
         overlay.connect('remove-request', () => this._removeCustomControl(identifier));
+        overlay.connect('notify::hover', () =>
+            this._setEditHover(identifier, overlay.hover));
 
         this._overlays.set(identifier, overlay);
         const rect = this._layout.get(identifier) ?? this._nextFreeRect();
@@ -3509,8 +3517,45 @@ export class ControlCenterPanel extends PanelMenu.Button {
             this._placeCustomRecord(record, rect);
 
         const overlay = this._overlays.get(identifier);
-        if (overlay)
+        if (overlay) {
             this._placeChild(overlay, rect, this._customGrid, this._customLayout);
+            this._shapeOverlay(overlay, rect);
+        }
+    }
+
+    _overlayFor(identifier) {
+        const module = this._moduleOf(identifier);
+        return this._overlays.get(module
+            ? this._builtInOverlayKey(module) : identifier) ?? null;
+    }
+
+    _shapeOverlay(overlay, rect) {
+        if (rect.w > 1 && rect.h > 1)
+            overlay.add_style_class_name('cc-edit-shape-card');
+        else
+            overlay.remove_style_class_name('cc-edit-shape-card');
+    }
+
+    _setEditHover(identifier, hovered) {
+        const module = this._moduleOf(identifier);
+        const actor = module ? module.frame : this._adopted.get(identifier)?.item;
+        if (!actor)
+            return;
+
+        actor.remove_all_transitions();
+        actor.set_pivot_point(0.5, 0.5);
+        const scale = hovered ? 1.06 : 1;
+        if (!animationsEnabled()) {
+            actor.set({scale_x: scale, scale_y: scale});
+            return;
+        }
+
+        actor.ease({
+            scale_x: scale,
+            scale_y: scale,
+            duration: hovered ? 120 : 170,
+            mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
+        });
     }
 
     /** Re-places every tile (built-in and added) and the vacant-slot dots. */
@@ -3519,8 +3564,12 @@ export class ControlCenterPanel extends PanelMenu.Button {
 
         for (const identifier of this._visibleTileIds()) {
             const rect = this._absRect(identifier);
-            if (rect)
-                this._placeTile(identifier, rect);
+            if (!rect)
+                continue;
+            this._placeTile(identifier, rect);
+            const overlay = this._overlayFor(identifier);
+            if (overlay)
+                this._shapeOverlay(overlay, rect);
         }
 
         this._updateSlotDots();
@@ -3650,8 +3699,8 @@ export class ControlCenterPanel extends PanelMenu.Button {
             mode,
             rect: {...rect},
             origin: {...rect},
-            grabCol: Math.clamp(cell.col - rect.x, 0, rect.w - 1),
-            grabRow: Math.clamp(cell.row - rect.y, 0, rect.h - 1),
+            grabCol: clamp(cell.col - rect.x, 0, rect.w - 1),
+            grabRow: clamp(cell.row - rect.y, 0, rect.h - 1),
             swapWith: null,
         };
 
@@ -3678,7 +3727,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
         const cell = this._cellAt(point.x, point.y);
 
         if (drag.mode === 'move') {
-            drag.rect.x = Math.clamp(cell.col - drag.grabCol, 0,
+            drag.rect.x = clamp(cell.col - drag.grabCol, 0,
                 CUSTOM_COLUMNS - drag.rect.w);
             drag.rect.y = Math.max(0, cell.row - drag.grabRow);
 
@@ -3705,7 +3754,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
             return;
         }
 
-        drag.rect.w = Math.clamp(cell.col - drag.rect.x + 1, 1,
+        drag.rect.w = clamp(cell.col - drag.rect.x + 1, 1,
             CUSTOM_COLUMNS - drag.rect.x);
         drag.rect.h = Math.max(1, cell.row - drag.rect.y + 1);
         this._placeTile(drag.identifier, drag.rect);
@@ -3761,7 +3810,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
         const cellH = Math.max(1, (height - (rows - 1) * CUSTOM_SPACING) / rows);
 
         return {
-            col: Math.clamp(Math.floor(x / (cellW + CUSTOM_SPACING)), 0, CUSTOM_COLUMNS - 1),
+            col: clamp(Math.floor(x / (cellW + CUSTOM_SPACING)), 0, CUSTOM_COLUMNS - 1),
             row: Math.max(0, Math.floor(y / (cellH + CUSTOM_SPACING))),
         };
     }
@@ -3844,7 +3893,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
                 const isDefaultLayout = migrateDefault && !hasBaselineLayout &&
                     entry.x === 0 && entry.y === 0;
                 layout.set(entry.t, {
-                    x: isDefaultLayout ? 2 : Math.clamp(entry.x | 0, 0,
+                    x: isDefaultLayout ? 2 : clamp(entry.x | 0, 0,
                         CUSTOM_COLUMNS - DEFAULT_SPAN_W),
                     y: isDefaultLayout ? 4 : Math.max(0, entry.y | 0) +
                         (hasBaselineLayout ? 0 : BUILTIN_GRID_BASE_ROWS),
@@ -4681,7 +4730,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
             return;
 
         const maxVolume = this._mixerControl.get_vol_max_norm();
-        const value = stream.is_muted ? 0 : Math.clamp(stream.volume / maxVolume, 0, 1);
+        const value = stream.is_muted ? 0 : clamp(stream.volume / maxVolume, 0, 1);
 
         this._volumeSliderSyncing = true;
         this._volumeRow.slider.value = value;
@@ -4784,7 +4833,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
         }
 
         this._brightnessSliderSyncing = true;
-        this._brightnessRow.slider.value = Math.clamp(value, 0, 1);
+        this._brightnessRow.slider.value = clamp(value, 0, 1);
         this._brightnessSliderSyncing = false;
     }
 

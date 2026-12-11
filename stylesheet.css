@@ -1426,14 +1426,21 @@
  * -------------------------------------------------------------------------- */
 
 .cc-edit-overlay {
-    background-color: rgba(10, 132, 255, 0.10);
-    border: 2px solid #0a84ff;
-    /* Must match the capsule of the control underneath. */
+    background-color: transparent;
+    border: 2px solid transparent;
     border-radius: 999px;
 }
 
-.cc-edit-overlay:hover {
-    background-color: rgba(10, 132, 255, 0.18);
+.cc-edit-overlay:hover,
+.cc-edit-overlay:focus {
+    background-color: rgba(255, 255, 255, 0.18);
+    border-color: rgba(255, 255, 255, 0.95);
+}
+
+/* A tile that spans more than one cell keeps the card's rounded rectangle
+ * instead of collapsing into a circle. */
+.cc-edit-overlay.cc-edit-shape-card {
+    border-radius: 28px;
 }
 
 .cc-edit-grip {
