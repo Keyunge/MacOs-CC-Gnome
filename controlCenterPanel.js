@@ -3789,18 +3789,28 @@ export class ControlCenterPanel extends PanelMenu.Button {
         if (drag.mode === 'move') {
             const {cellW, cellH} = drag;
 
-            // Snap to the cell under the pointer. The tile never leaves its
-            // grid cell, so Blur my Shell always tracks the right spot.
+            // Layout layer: snap to the cell under the pointer and reflow.
             const col = clamp(Math.floor(point.x / (cellW + CUSTOM_SPACING)),
                 0, CUSTOM_COLUMNS - drag.rect.w);
             const row = Math.max(0,
                 Math.floor(point.y / (cellH + CUSTOM_SPACING)));
-            if (col === drag.rect.x && row === drag.rect.y)
-                return;
+            const moved = col !== drag.rect.x || row !== drag.rect.y;
+            if (moved) {
+                drag.rect.x = col;
+                drag.rect.y = row;
+                this._placeTile(drag.identifier, drag.rect);
+            }
 
-            drag.rect.x = col;
-            drag.rect.y = row;
-            this._placeTile(drag.identifier, drag.rect);
+            // Visual layer: glide under the pointer, offset from the cell.
+            const freeX = point.x - drag.grabX;
+            const freeY = point.y - drag.grabY;
+            for (const actor of this._tileActors(drag.identifier)) {
+                actor.translation_x = freeX - drag.rect.x * cellW;
+                actor.translation_y = freeY - drag.rect.y * cellH;
+            }
+
+            if (!moved)
+                return;
 
             const preview = this._previewRects(drag.base,
                 drag.identifier, drag.rect);
