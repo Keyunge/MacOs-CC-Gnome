@@ -3870,8 +3870,8 @@ export class ControlCenterPanel extends PanelMenu.Button {
         for (const actor of actors) {
             if (!isActorValid(actor))
                 continue;
-            const x = new Spring(dx, 220.0, 16.0);
-            const y = new Spring(dy, 220.0, 16.0);
+            const x = new Spring(dx, 220.0, 30.0);
+            const y = new Spring(dy, 220.0, 30.0);
             x.target = 0.0;
             y.target = 0.0;
             actor.translation_x = dx;
