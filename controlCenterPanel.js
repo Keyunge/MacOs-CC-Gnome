@@ -3821,7 +3821,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
                 if (applied && applied.x === rect.x && applied.y === rect.y &&
                     applied.w === rect.w && applied.h === rect.h)
                     continue;
-                this._moveTileEased(id, rect, applied);
+                this._moveTileEased(id, rect, applied, drag.cellW, drag.cellH);
                 drag.applied.set(id, rect);
             }
             drag.preview = preview;
@@ -3907,8 +3907,11 @@ export class ControlCenterPanel extends PanelMenu.Button {
 
         const actors = [];
         const record = this._adopted.get(identifier);
-        if (record)
+        if (record) {
             actors.push(record.item);
+            if (record.tint)
+                actors.push(record.tint);
+        }
         const overlay = this._overlays.get(identifier);
         if (overlay)
             actors.push(overlay);
@@ -3916,18 +3919,21 @@ export class ControlCenterPanel extends PanelMenu.Button {
     }
 
 
-    _moveTileEased(identifier, rect, from) {
+    _moveTileEased(identifier, rect, from, cellW, cellH) {
+        const actors = this._tileActors(identifier);
         this._placeTile(identifier, rect);
         if (!from)
             return;
 
-        const {cellW, cellH} = this._cellPixelSize();
         const dx = (from.x - rect.x) * cellW;
         const dy = (from.y - rect.y) * cellH;
         if (dx === 0 && dy === 0)
             return;
 
-        this._springTile(this._tileActors(identifier), dx, dy);
+        // Carry any in-flight offset so the tile keeps gliding from where it
+        // is instead of snapping for a frame.
+        for (const actor of actors)
+            this._springTile([actor], actor.translation_x + dx, actor.translation_y + dy);
     }
 
     _springTile(actors, dx, dy) {
