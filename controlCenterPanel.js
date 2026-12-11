@@ -3705,15 +3705,21 @@ export class ControlCenterPanel extends PanelMenu.Button {
             mode,
             rect: {...rect},
             origin: {...rect},
+            cellW,
+            cellH,
             grabX: point.x - rect.x * cellW,
             grabY: point.y - rect.y * cellH,
             base,
             applied: new Map(base),
             preview: new Map(),
+            ghost: null,
         };
 
         this._customGrid.add_style_class_name('cc-dragging');
         this._setEditLift(identifier, true);
+
+        if (mode === 'move')
+            this._showGhost(rect);
 
         // The press grabs the pointer, so the overlay keeps receiving motion and
         // release; the stage's captured-event is not delivered while grabbed.
@@ -3760,13 +3766,9 @@ export class ControlCenterPanel extends PanelMenu.Button {
             return;
 
         if (drag.mode === 'move') {
-            const {cellW, cellH} = this._cellPixelSize();
+            const {cellW, cellH} = drag;
             const freeX = point.x - drag.grabX;
             const freeY = point.y - drag.grabY;
-
-            const cell = this._cellAt(freeX + cellW / 2, freeY + cellH / 2);
-            drag.rect.x = clamp(cell.col, 0, CUSTOM_COLUMNS - drag.rect.w);
-            drag.rect.y = Math.max(0, cell.row);
 
             // The lifted tile follows the pointer freely.
             const layout = this._absRect(drag.identifier);
@@ -3776,8 +3778,17 @@ export class ControlCenterPanel extends PanelMenu.Button {
                     freeY - layout.y * cellH);
             }
 
-            // Recompute the neighbours from the drag-start snapshot, so they
-            // spring back once the tile no longer covers their cell.
+            // Snap only when the tile's centre is well inside a new cell, so
+            // grazing an edge does not shove the neighbour around.
+            const col = this._targetCol(drag, freeX);
+            const row = this._targetRow(drag, freeY);
+            if (col === drag.rect.x && row === drag.rect.y)
+                return;
+
+            drag.rect.x = col;
+            drag.rect.y = row;
+            this._placeGhost(drag.rect);
+
             const preview = this._previewRects(drag.base,
                 drag.identifier, drag.rect);
             for (const [id, rect] of preview) {
@@ -3801,6 +3812,89 @@ export class ControlCenterPanel extends PanelMenu.Button {
         this._placeTile(drag.identifier, drag.rect);
     }
 
+    _targetCol(drag, freeX) {
+        const centerX = freeX + drag.rect.w * drag.cellW / 2;
+        const raw = clamp(Math.floor(centerX / (drag.cellW + CUSTOM_SPACING)),
+            0, CUSTOM_COLUMNS - drag.rect.w);
+        if (raw === drag.rect.x)
+            return drag.rect.x;
+        const start = raw * (drag.cellW + CUSTOM_SPACING);
+        const margin = drag.cellW * 0.18;
+        return centerX >= start + margin && centerX <= start + drag.cellW - margin
+            ? raw : drag.rect.x;
+    }
+
+    _targetRow(drag, freeY) {
+        const centerY = freeY + drag.rect.h * drag.cellH / 2;
+        const raw = Math.max(0, Math.floor(centerY / (drag.cellH + CUSTOM_SPACING)));
+        if (raw === drag.rect.y)
+            return drag.rect.y;
+        const start = raw * (drag.cellH + CUSTOM_SPACING);
+        const margin = drag.cellH * 0.18;
+        return centerY >= start + margin && centerY <= start + drag.cellH - margin
+            ? raw : drag.rect.y;
+    }
+
+    _showGhost(rect) {
+        const ghost = new St.Widget({
+            style_class: 'cc-drag-ghost',
+            reactive: false,
+            can_focus: false,
+            opacity: 0,
+        });
+        this._shapeGhost(ghost, rect);
+        this._customGrid.insert_child_at_index(ghost, 0);
+        this._placeChild(ghost, rect, this._customGrid, this._customLayout);
+        this._drag.ghost = ghost;
+
+        if (!animationsEnabled()) {
+            ghost.opacity = 140;
+            return;
+        }
+        ghost.ease({
+            opacity: 140,
+            duration: 180,
+            mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
+        });
+    }
+
+    _placeGhost(rect) {
+        const ghost = this._drag?.ghost;
+        if (!ghost)
+            return;
+        this._shapeGhost(ghost, rect);
+        this._placeChild(ghost, rect, this._customGrid, this._customLayout);
+    }
+
+    _hideGhost() {
+        const ghost = this._drag?.ghost;
+        if (!ghost)
+            return;
+        this._drag.ghost = null;
+
+        const finish = () => {
+            ghost.get_parent()?.remove_child(ghost);
+            ghost.destroy();
+        };
+        if (!animationsEnabled()) {
+            finish();
+            return;
+        }
+        ghost.ease({
+            opacity: 0,
+            duration: 150,
+            mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
+            onComplete: finish,
+        });
+    }
+
+    _shapeGhost(ghost, rect) {
+        if (rect.w > 1 && rect.h > 1)
+            ghost.add_style_class_name('cc-edit-shape-card');
+        else
+            ghost.remove_style_class_name('cc-edit-shape-card');
+    }
+
     _previewRects(base, draggedId, draggedRect) {
         const rects = new Map(base);
         rects.set(draggedId, {...draggedRect});
@@ -3809,17 +3903,54 @@ export class ControlCenterPanel extends PanelMenu.Button {
             ...[...base.keys()].filter(id => id !== draggedId)];
         const occupied = [];
         const out = new Map();
+        const hole = base.get(draggedId);
+        let holeUsed = false;
 
         for (const id of order) {
             let rect = rects.get(id);
             if (!rect)
                 continue;
-            if (occupied.some(other => rectsOverlap(rect, other)))
-                rect = this._firstFreeSlot(occupied, rect.w, rect.h);
+
+            if (id !== draggedId && occupied.some(other => rectsOverlap(rect, other))) {
+                // Prefer the cell the dragged tile vacated, then the nearest
+                // free cell, so nothing jumps across the panel.
+                const fitsHole = !holeUsed && hole &&
+                    hole.w === rect.w && hole.h === rect.h &&
+                    !occupied.some(other =>
+                        rectsOverlap({...rect, x: hole.x, y: hole.y}, other));
+                if (fitsHole) {
+                    rect = {...rect, x: hole.x, y: hole.y};
+                    holeUsed = true;
+                } else {
+                    rect = this._nearestFreeSlot(occupied, rect.w, rect.h, rect);
+                }
+            }
+
             out.set(id, rect);
             occupied.push(rect);
         }
         return out;
+    }
+
+    _nearestFreeSlot(occupied, w, h, from) {
+        const maxRow = occupied.reduce((max, rect) =>
+            Math.max(max, rect.y + rect.h), 0) + h + 1;
+        let best = null;
+        let bestDistance = Infinity;
+
+        for (let y = 0; y <= maxRow; y++) {
+            for (let x = 0; x + w <= CUSTOM_COLUMNS; x++) {
+                const rect = {x, y, w, h};
+                if (occupied.some(other => rectsOverlap(rect, other)))
+                    continue;
+                const distance = Math.abs(x - from.x) + Math.abs(y - from.y);
+                if (distance < bestDistance) {
+                    bestDistance = distance;
+                    best = rect;
+                }
+            }
+        }
+        return best ?? this._firstFreeSlot(occupied, w, h);
     }
 
     _tileActors(identifier) {
@@ -3977,6 +4108,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
         }
 
         const drag = this._drag;
+        this._hideGhost();
         this._drag = null;
         this._customGrid.remove_style_class_name('cc-dragging');
         if (!drag)
