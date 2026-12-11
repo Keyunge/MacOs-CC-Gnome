@@ -3791,23 +3791,25 @@ export class ControlCenterPanel extends PanelMenu.Button {
             const freeX = point.x - drag.grabX;
             const freeY = point.y - drag.grabY;
 
-            // The lifted tile follows the pointer freely.
-            const layout = this._absRect(drag.identifier);
-            if (layout) {
-                this._applyTileTranslation(drag.identifier,
-                    freeX - layout.x * cellW,
-                    freeY - layout.y * cellH);
-            }
-
             // Snap only when the tile's centre is well inside a new cell, so
             // grazing an edge does not shove the neighbour around.
             const col = this._targetCol(drag, freeX);
             const row = this._targetRow(drag, freeY);
-            if (col === drag.rect.x && row === drag.rect.y)
-                return;
+            const moved = col !== drag.rect.x || row !== drag.rect.y;
+            if (moved) {
+                drag.rect.x = col;
+                drag.rect.y = row;
+            }
 
-            drag.rect.x = col;
-            drag.rect.y = row;
+            // The tile's cell follows the pointer (so Blur my Shell tracks it),
+            // with the leftover pixels as a translation for the free follow.
+            this._placeTile(drag.identifier, drag.rect);
+            this._applyTileTranslation(drag.identifier,
+                freeX - drag.rect.x * cellW,
+                freeY - drag.rect.y * cellH);
+
+            if (!moved)
+                return;
 
             const preview = this._previewRects(drag.base,
                 drag.identifier, drag.rect);
@@ -4084,9 +4086,6 @@ export class ControlCenterPanel extends PanelMenu.Button {
             x: actor.translation_x,
             y: actor.translation_y,
         }));
-        const {cellW, cellH} = this._cellPixelSize();
-        const dx = (drag.origin.x - drag.rect.x) * cellW;
-        const dy = (drag.origin.y - drag.rect.y) * cellH;
 
         this._setAbsRect(drag.identifier, drag.rect);
         for (const [id, rect] of drag.preview) {
@@ -4113,7 +4112,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
                 duration: 320,
                 mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
             });
-            this._springTile([actor], x + dx, y + dy);
+            this._springTile([actor], x, y);
         }
 
         this._resolveCollisions(drag.identifier);
