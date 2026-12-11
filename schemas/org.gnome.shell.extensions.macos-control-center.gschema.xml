@@ -171,6 +171,16 @@
       <description>JSON entries mapping built-in control ids to Small, Medium, or Large sizes.</description>
     </key>
 
+    <key name="builtin-layout" type="as">
+      <default>[]</default>
+      <summary>Position of the built-in Control Center controls</summary>
+      <description>
+        One JSON object per built-in module, giving its column, row, column span
+        and row span in the shared grid. Written when the user drags the
+        built-in tiles around.
+      </description>
+    </key>
+
   </schema>
 
 </schemalist>

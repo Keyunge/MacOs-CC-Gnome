@@ -456,6 +456,7 @@ const ADOPTED_TOGGLES_KEY = 'adopted-toggles';
 const CUSTOM_LAYOUT_KEY = 'custom-layout';
 const HIDDEN_BUILTINS_KEY = 'hidden-builtins';
 const BUILTIN_SIZES_KEY = 'builtin-control-sizes';
+const BUILTIN_LAYOUT_KEY = 'builtin-layout';
 const CUSTOM_LAYOUT_SIZE_VERSION = 4;
 const BUILTIN_SIZES = new Set(['small', 'medium', 'large']);
 
@@ -1911,6 +1912,8 @@ export class ControlCenterPanel extends PanelMenu.Button {
         // panel. Filled in by `_buildToggleGrid()`.
         this._builtInModules = [];
         this._builtInGridRects = [];
+        this._builtInLayout = new Map();
+        this._slotDots = [];
         this._builtInSizes = new Map();
         this._hiddenBuiltIns = new Set();
         this._drag = null;
@@ -2287,10 +2290,6 @@ export class ControlCenterPanel extends PanelMenu.Button {
         });
         this._customGrid = this._toggleGrid;
         this._customLayout = this._toggleGrid.layout_manager;
-        this._connectivityStack = new St.BoxLayout({
-            style_class: 'cc-connectivity-stack',
-            orientation: Clutter.Orientation.VERTICAL,
-        });
 
         // --- the modules ----------------------------------------------------
         this._wifiPill = new CCPillButton({
@@ -2424,10 +2423,6 @@ export class ControlCenterPanel extends PanelMenu.Button {
             this._applyBuiltInSizePresentation(module);
         }
 
-        const frameOf = id => this._builtInModules.find(module => module.id === id).frame;
-        this._connectivityStack.add_child(frameOf('wifi'));
-        this._connectivityStack.add_child(frameOf('bluetooth'));
-
         // Built-in modules keep their fixed order; arrange mode only dims them
         // for removal.
         this._builtInButtons = [
@@ -2454,81 +2449,38 @@ export class ControlCenterPanel extends PanelMenu.Button {
             // Arranging dims the modules themselves rather than the grid, so
             // the edit frames drawn over them stay crisp.
             module.widget.opacity = this._editMode && !hidden ? 110 : 255;
+
+            if (hidden)
+                module.frame.get_parent()?.remove_child(module.frame);
         }
 
+        // Seed a cell for every visible module that has none yet; after that
+        // the saved rect is authoritative and dragging owns it.
+        let seeded = false;
         const occupied = [];
-        const place = (actor, rect) => {
-            this._placeChild(actor, rect, this._toggleGrid, this._customLayout);
-        };
-        const byId = id => this._builtInModules.find(module => module.id === id);
-        const wifiVisible = !this._hiddenBuiltIns.has('wifi');
-        const bluetoothVisible = !this._hiddenBuiltIns.has('bluetooth');
-        const connectivityVisible = wifiVisible || bluetoothVisible;
-        const connectivityHeight = Number(wifiVisible) + Number(bluetoothVisible);
-        this._connectivityStack.visible = connectivityVisible;
-        if (connectivityVisible) {
-            const connectivityRect = {
-                x: 0, y: 0, w: 2, h: connectivityHeight,
-            };
-            place(this._connectivityStack, connectivityRect);
-            occupied.push(connectivityRect);
-        } else
-            this._connectivityStack.get_parent()?.remove_child(this._connectivityStack);
+        for (const module of this._builtInModules) {
+            if (this._hiddenBuiltIns.has(module.id))
+                continue;
 
-        const media = byId('media');
-        const mediaVisible = media && !this._hiddenBuiltIns.has('media');
-        if (mediaVisible) {
-            const mediaRect = {x: 2, y: 0, w: 2, h: 2};
-            place(media.frame, mediaRect);
-            occupied.push(mediaRect);
-        } else if (media)
-            media.frame.get_parent()?.remove_child(media.frame);
-
-        let nextRow = Math.max(connectivityHeight, mediaVisible ? 2 : 0);
-        const placeModules = ids => {
-            let x = 0;
-            let y = nextRow;
-            let bottom = nextRow;
-
-            for (const id of ids) {
-                const module = byId(id);
-                if (!module)
-                    continue;
-                if (this._hiddenBuiltIns.has(id)) {
-                    module.frame.get_parent()?.remove_child(module.frame);
-                    continue;
-                }
-
-                const width = module.size === 'small' ? 1 : 2;
-                const height = module.size === 'large' ? 2 : 1;
-                if (x + width > CUSTOM_COLUMNS) {
-                    x = 0;
-                    y = bottom;
-                }
-
-                const rect = {x, y, w: width, h: height};
-                place(module.frame, rect);
-                occupied.push(rect);
-                x += width;
-                bottom = Math.max(bottom, y + height);
+            const w = module.size === 'small' ? 1 : 2;
+            const h = module.size === 'large' ? 2 : 1;
+            let rect = this._builtInLayout.get(module.id);
+            if (!rect || rect.w !== w || rect.h !== h) {
+                rect = this._firstFreeSlot(occupied, w, h);
+                this._builtInLayout.set(module.id, rect);
+                seeded = true;
             }
-
-            if (bottom > nextRow)
-                nextRow = bottom;
-        };
-
-        placeModules([
-            'airdrop', 'screenshot', 'display',
-            'darkmode', 'record', 'focus',
-            'timer', 'calculator',
-        ]);
+            occupied.push(rect);
+        }
 
         const gridHeight = occupied.reduce((height, rect) =>
             Math.max(height, rect.y + rect.h), 0);
         this._builtInGridOffset = gridHeight - BUILTIN_GRID_BASE_ROWS;
         this._builtInGridRects = occupied;
-        this._toggleGrid.visible = occupied.length > 0 || this._adopted.size > 0;
         this._relayoutCustomGrid();
+
+        if (seeded)
+            this._saveBuiltInLayout();
     }
 
     _applyBuiltInSizePresentation(module) {
@@ -2582,12 +2534,10 @@ export class ControlCenterPanel extends PanelMenu.Button {
         this._relayoutBuiltInGrid();
         this._syncBuiltInOverlays();
         this._saveLayout();
+        this._saveBuiltInLayout();
     }
 
-    /**
-     * One edit frame per visible built-in module, in arrange mode only. Built-ins
-     * keep their order, so their arrange frame only needs the "−" badge.
-     */
+    /** One draggable edit frame per visible built-in module, in arrange mode. */
     _syncBuiltInOverlays() {
         for (const module of this._builtInModules) {
             const key = this._builtInOverlayKey(module);
@@ -2600,7 +2550,8 @@ export class ControlCenterPanel extends PanelMenu.Button {
             if (this._overlays.has(key))
                 continue;
 
-            const overlay = new CCEditOverlay({rearrangeable: false});
+            const overlay = new CCEditOverlay({rearrangeable: true, resizable: false});
+            overlay.connect('move-request', () => this._beginDrag(module.id, 'move'));
             overlay.connect('remove-request', () => this._setBuiltInVisible(module.id, false));
 
             this._overlays.set(key, overlay);
@@ -3429,15 +3380,54 @@ export class ControlCenterPanel extends PanelMenu.Button {
      *
      * @returns {Array<{x: number, y: number, w: number, h: number}>}
      */
-    _liveRects() {
-        const rects = [];
-        for (const identifier of this._adopted.keys()) {
-            const storedRect = this._layout.get(identifier);
-            const rect = storedRect ? this._effectiveCustomRect(storedRect) : null;
-            if (rect)
-                rects.push(rect);
+    _moduleOf(identifier) {
+        return this._builtInModules.find(module => module.id === identifier) ?? null;
+    }
+
+    _visibleTileIds() {
+        const ids = [];
+        for (const module of this._builtInModules) {
+            if (!this._hiddenBuiltIns.has(module.id) &&
+                this._builtInLayout.has(module.id))
+                ids.push(module.id);
         }
-        return rects;
+        for (const identifier of this._adopted.keys())
+            ids.push(identifier);
+        return ids;
+    }
+
+    _absRect(identifier) {
+        if (this._moduleOf(identifier))
+            return this._builtInLayout.get(identifier) ?? null;
+
+        const stored = this._layout.get(identifier);
+        return stored ? this._effectiveCustomRect(stored) : null;
+    }
+
+    _setAbsRect(identifier, rect) {
+        if (this._moduleOf(identifier)) {
+            this._builtInLayout.set(identifier, {...rect});
+            return;
+        }
+        this._layout.set(identifier, this._storedCustomRect(rect));
+    }
+
+    _tileAtCell(col, row, exclude) {
+        for (const identifier of this._visibleTileIds()) {
+            if (identifier === exclude)
+                continue;
+            const rect = this._absRect(identifier);
+            if (rect && col >= rect.x && col < rect.x + rect.w &&
+                row >= rect.y && row < rect.y + rect.h)
+                return identifier;
+        }
+        return null;
+    }
+
+    _liveRects() {
+        return this._visibleTileIds()
+            .map(identifier => this._absRect(identifier))
+            .filter(Boolean);
     }
 
     _effectiveCustomRect(rect) {
@@ -3449,8 +3439,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
     }
 
     _nextFreeRect() {
-        const rect = this._firstFreeSlot(
-            [...this._builtInGridRects, ...this._liveRects()],
+        const rect = this._firstFreeSlot(this._liveRects(),
             DEFAULT_SPAN_W, DEFAULT_SPAN_H);
         return this._storedCustomRect(rect);
     }
@@ -3473,58 +3462,120 @@ export class ControlCenterPanel extends PanelMenu.Button {
 
     /**
      * Pushes items that overlap another one into the first free slot. The item
-     * the user just placed wins its cell, so dragging A onto B moves B.
+     * the user just placed wins its cell.
      *
      * @param {string} [priority] identifier to keep in place
      */
     _resolveCollisions(priority = null) {
-        const order = [...this._adopted.keys()].filter(id => this._layout.has(id));
+        const order = this._visibleTileIds();
         if (priority && order.includes(priority)) {
             order.splice(order.indexOf(priority), 1);
             order.unshift(priority);
         }
 
-        const occupied = [...this._builtInGridRects];
-
+        const occupied = [];
         for (const identifier of order) {
-            const rect = this._effectiveCustomRect(this._layout.get(identifier));
+            const rect = this._absRect(identifier);
+            if (!rect)
+                continue;
             if (!occupied.some(other => rectsOverlap(rect, other))) {
                 occupied.push(rect);
                 continue;
             }
 
             const free = this._firstFreeSlot(occupied, rect.w, rect.h);
-            this._layout.set(identifier, this._storedCustomRect(free));
+            this._setAbsRect(identifier, free);
             occupied.push(free);
         }
     }
 
-    /** Number of rows the custom grid currently needs. */
+    /** Number of rows the shared grid currently needs. */
     _rowCount() {
         let rows = 0;
-        for (const rect of [...this._builtInGridRects, ...this._liveRects()])
+        for (const rect of this._liveRects())
             rows = Math.max(rows, rect.y + rect.h);
         return Math.max(1, rows);
     }
 
-    /** Re-places every adopted control (and its edit overlay) in its cell. */
+    _placeTile(identifier, rect) {
+        const module = this._moduleOf(identifier);
+        if (module) {
+            this._placeChild(module.frame, rect, this._toggleGrid, this._customLayout);
+            return;
+        }
+
+        const record = this._adopted.get(identifier);
+        if (record)
+            this._placeCustomRecord(record, rect);
+
+        const overlay = this._overlays.get(identifier);
+        if (overlay)
+            this._placeChild(overlay, rect, this._customGrid, this._customLayout);
+    }
+
+    /** Re-places every tile (built-in and added) and the vacant-slot dots. */
     _relayoutCustomGrid() {
         this._resolveCollisions();
 
-        for (const [identifier, record] of this._adopted) {
-            const storedRect = this._layout.get(identifier);
-            if (!storedRect)
-                continue;
-            const rect = this._effectiveCustomRect(storedRect);
-
-            this._placeCustomRecord(record, rect);
-
-            const overlay = this._overlays.get(identifier);
-            if (overlay)
-                this._placeChild(overlay, rect, this._customGrid, this._customLayout);
+        for (const identifier of this._visibleTileIds()) {
+            const rect = this._absRect(identifier);
+            if (rect)
+                this._placeTile(identifier, rect);
         }
 
-        this._toggleGrid.visible = this._builtInGridRects.length > 0 || this._adopted.size > 0;
+        this._updateSlotDots();
+        this._toggleGrid.visible = this._visibleTileIds().length > 0;
+    }
+
+    _updateSlotDots() {
+        if (!this._editMode) {
+            for (const dot of this._slotDots) {
+                dot.get_parent()?.remove_child(dot);
+                dot.destroy();
+            }
+            this._slotDots = [];
+            return;
+        }
+
+        const occupied = new Set();
+        for (const rect of this._liveRects()) {
+            for (let y = rect.y; y < rect.y + rect.h; y++) {
+                for (let x = rect.x; x < rect.x + rect.w; x++)
+                    occupied.add(`${x},${y}`);
+            }
+        }
+
+        const cells = [];
+        const rows = this._rowCount();
+        for (let y = 0; y < rows; y++) {
+            for (let x = 0; x < CUSTOM_COLUMNS; x++) {
+                if (!occupied.has(`${x},${y}`))
+                    cells.push({x, y});
+            }
+        }
+
+        const accent = currentAccentName();
+        while (this._slotDots.length < cells.length) {
+            const dot = new St.Widget({
+                style_class: `cc-slot-dot cc-accent-${accent}`,
+                reactive: false,
+                can_focus: false,
+            });
+            this._slotDots.push(dot);
+            // Behind every tile.
+            this._customGrid.insert_child_at_index(dot, 0);
+        }
+        while (this._slotDots.length > cells.length) {
+            const dot = this._slotDots.pop();
+            dot.get_parent()?.remove_child(dot);
+            dot.destroy();
+        }
+
+        cells.forEach((cell, index) => {
+            this._placeChild(this._slotDots[index],
+                {x: cell.x, y: cell.y, w: 1, h: 1},
+                this._customGrid, this._customLayout);
+        });
     }
 
     /**
@@ -3581,10 +3632,11 @@ export class ControlCenterPanel extends PanelMenu.Button {
      * @param {'move'|'resize'} mode
      */
     _beginDrag(identifier, mode) {
-        const storedRect = this._layout.get(identifier);
-        if (!storedRect || !this._adopted.has(identifier) || this._drag)
+        const rect = this._absRect(identifier);
+        if (!rect || this._drag)
             return;
-        const rect = this._effectiveCustomRect(storedRect);
+        if (mode === 'resize' && this._moduleOf(identifier))
+            return;
 
         const event = Clutter.get_current_event();
         const point = event ? this._gridPoint(event) : null;
@@ -3596,12 +3648,11 @@ export class ControlCenterPanel extends PanelMenu.Button {
         this._drag = {
             identifier,
             mode,
-            rect,
+            rect: {...rect},
             origin: {...rect},
-            // Remember which cell was grabbed so the item keeps its offset
-            // under the pointer instead of snapping its corner to it.
-            grabCol: cell.col,
-            grabRow: cell.row,
+            grabCol: Math.clamp(cell.col - rect.x, 0, rect.w - 1),
+            grabRow: Math.clamp(cell.row - rect.y, 0, rect.h - 1),
+            swapWith: null,
         };
 
         this._customGrid.add_style_class_name('cc-dragging');
@@ -3627,22 +3678,37 @@ export class ControlCenterPanel extends PanelMenu.Button {
         const cell = this._cellAt(point.x, point.y);
 
         if (drag.mode === 'move') {
-            drag.rect.x = Math.clamp(drag.origin.x + cell.col - drag.grabCol, 0,
+            drag.rect.x = Math.clamp(cell.col - drag.grabCol, 0,
                 CUSTOM_COLUMNS - drag.rect.w);
-            drag.rect.y = Math.max(0, drag.origin.y + cell.row - drag.grabRow);
-        } else {
-            drag.rect.w = Math.clamp(cell.col - drag.rect.x + 1, 1,
-                CUSTOM_COLUMNS - drag.rect.x);
-            drag.rect.h = Math.max(1, cell.row - drag.rect.y + 1);
+            drag.rect.y = Math.max(0, cell.row - drag.grabRow);
+
+            // Live swap with whatever tile is under the pointer.
+            const occupant = this._tileAtCell(cell.col, cell.row, drag.identifier);
+            if (!occupant) {
+                drag.swapWith = null;
+            } else if (occupant !== drag.swapWith) {
+                const mine = this._absRect(drag.identifier);
+                const theirs = this._absRect(occupant);
+                if (mine && theirs) {
+                    this._setAbsRect(occupant, {
+                        x: mine.x, y: mine.y, w: theirs.w, h: theirs.h,
+                    });
+                    this._setAbsRect(drag.identifier, {
+                        x: theirs.x, y: theirs.y, w: mine.w, h: mine.h,
+                    });
+                    this._placeTile(occupant, this._absRect(occupant));
+                }
+                drag.swapWith = occupant;
+            }
+
+            this._placeTile(drag.identifier, drag.rect);
+            return;
         }
 
-        const record = this._adopted.get(drag.identifier);
-        if (record)
-            this._placeCustomRecord(record, drag.rect);
-
-        const overlay = this._overlays.get(drag.identifier);
-        if (overlay)
-            this._placeChild(overlay, drag.rect, this._customGrid, this._customLayout);
+        drag.rect.w = Math.clamp(cell.col - drag.rect.x + 1, 1,
+            CUSTOM_COLUMNS - drag.rect.x);
+        drag.rect.h = Math.max(1, cell.row - drag.rect.y + 1);
+        this._placeTile(drag.identifier, drag.rect);
     }
 
     _endDrag() {
@@ -3662,10 +3728,17 @@ export class ControlCenterPanel extends PanelMenu.Button {
         if (!drag)
             return;
 
-        this._layout.set(drag.identifier, this._storedCustomRect(drag.rect));
+        if (drag.mode === 'resize')
+            this._setAbsRect(drag.identifier, drag.rect);
+
+        const committed = this._absRect(drag.identifier);
+        if (committed)
+            this._placeTile(drag.identifier, committed);
+
         this._resolveCollisions(drag.identifier);
         this._relayoutCustomGrid();
         this._saveLayout();
+        this._saveBuiltInLayout();
     }
 
     /**
@@ -3731,6 +3804,22 @@ export class ControlCenterPanel extends PanelMenu.Button {
             }
         } catch (e) {
             console.warn(`${LOG_PREFIX} cannot read ${BUILTIN_SIZES_KEY}: ${e.message}`);
+        }
+
+        try {
+            for (const raw of this._settings.get_strv(BUILTIN_LAYOUT_KEY)) {
+                const entry = JSON.parse(raw);
+                if (typeof entry?.t !== 'string')
+                    continue;
+                this._builtInLayout.set(entry.t, {
+                    x: Math.max(0, entry.x | 0),
+                    y: Math.max(0, entry.y | 0),
+                    w: Math.max(1, entry.w | 0),
+                    h: Math.max(1, entry.h | 0),
+                });
+            }
+        } catch (e) {
+            console.warn(`${LOG_PREFIX} cannot read ${BUILTIN_LAYOUT_KEY}: ${e.message}`);
         }
     }
 
@@ -3805,6 +3894,24 @@ export class ControlCenterPanel extends PanelMenu.Button {
         }
 
         this._settings.set_strv(CUSTOM_LAYOUT_KEY, entries);
+    }
+
+    _saveBuiltInLayout() {
+        if (!this._settings)
+            return;
+
+        const entries = [];
+        for (const module of this._builtInModules) {
+            const rect = this._builtInLayout.get(module.id);
+            if (!rect)
+                continue;
+            entries.push(JSON.stringify({
+                t: module.id, x: rect.x, y: rect.y, w: rect.w, h: rect.h,
+                v: CUSTOM_LAYOUT_SIZE_VERSION,
+            }));
+        }
+
+        this._settings.set_strv(BUILTIN_LAYOUT_KEY, entries);
     }
 
     /* -------------------------------------------------------- liquid glass */

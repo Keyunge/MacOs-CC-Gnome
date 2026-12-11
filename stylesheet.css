@@ -1471,15 +1471,15 @@
 
 /* The circle takes the user's GNOME accent colour; the glyph is the bundled
  * xmark, white or black, whichever reads on that colour (see CCEditOverlay). */
-.cc-edit-remove.cc-accent-blue { background-color: #3584e4; }
-.cc-edit-remove.cc-accent-teal { background-color: #2190a4; }
-.cc-edit-remove.cc-accent-green { background-color: #3a944a; }
-.cc-edit-remove.cc-accent-yellow { background-color: #e5a50a; }
-.cc-edit-remove.cc-accent-orange { background-color: #ed5b00; }
-.cc-edit-remove.cc-accent-red { background-color: #e01b24; }
-.cc-edit-remove.cc-accent-pink { background-color: #d56199; }
-.cc-edit-remove.cc-accent-purple { background-color: #9141ac; }
-.cc-edit-remove.cc-accent-slate { background-color: #6f8396; }
+.cc-accent-blue { background-color: #3584e4; }
+.cc-accent-teal { background-color: #2190a4; }
+.cc-accent-green { background-color: #3a944a; }
+.cc-accent-yellow { background-color: #e5a50a; }
+.cc-accent-orange { background-color: #ed5b00; }
+.cc-accent-red { background-color: #e01b24; }
+.cc-accent-pink { background-color: #d56199; }
+.cc-accent-purple { background-color: #9141ac; }
+.cc-accent-slate { background-color: #6f8396; }
 
 .cc-edit-remove:hover {
     box-shadow: inset 0 0 0 999px rgba(255, 255, 255, 0.16),
@@ -1491,6 +1491,15 @@
 }
 
 /* On a dark menu the accent is darkened so the badge still reads as a disc. */
+.cc-slot-dot {
+    border-radius: 999px;
+    opacity: 0.28;
+}
+
+.cc-theme-dark .cc-slot-dot {
+    box-shadow: inset 0 0 0 999px rgba(0, 0, 0, 0.34);
+}
+
 .cc-theme-dark .cc-edit-remove {
     box-shadow: inset 0 0 0 999px rgba(0, 0, 0, 0.34),
         0 1px 3px rgba(0, 0, 0, 0.30);
