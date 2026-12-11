@@ -3788,28 +3788,19 @@ export class ControlCenterPanel extends PanelMenu.Button {
 
         if (drag.mode === 'move') {
             const {cellW, cellH} = drag;
-            const freeX = point.x - drag.grabX;
-            const freeY = point.y - drag.grabY;
 
-            // Snap only when the tile's centre is well inside a new cell, so
-            // grazing an edge does not shove the neighbour around.
-            const col = this._targetCol(drag, freeX);
-            const row = this._targetRow(drag, freeY);
-            const moved = col !== drag.rect.x || row !== drag.rect.y;
-            if (moved) {
-                drag.rect.x = col;
-                drag.rect.y = row;
-            }
-
-            // The tile's cell follows the pointer (so Blur my Shell tracks it),
-            // with the leftover pixels as a translation for the free follow.
-            this._placeTile(drag.identifier, drag.rect);
-            this._applyTileTranslation(drag.identifier,
-                freeX - drag.rect.x * cellW,
-                freeY - drag.rect.y * cellH);
-
-            if (!moved)
+            // Snap to the cell under the pointer. The tile never leaves its
+            // grid cell, so Blur my Shell always tracks the right spot.
+            const col = clamp(Math.floor(point.x / (cellW + CUSTOM_SPACING)),
+                0, CUSTOM_COLUMNS - drag.rect.w);
+            const row = Math.max(0,
+                Math.floor(point.y / (cellH + CUSTOM_SPACING)));
+            if (col === drag.rect.x && row === drag.rect.y)
                 return;
+
+            drag.rect.x = col;
+            drag.rect.y = row;
+            this._placeTile(drag.identifier, drag.rect);
 
             const preview = this._previewRects(drag.base,
                 drag.identifier, drag.rect);
@@ -3835,28 +3826,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
         this._placeTile(drag.identifier, drag.rect);
     }
 
-    _targetCol(drag, freeX) {
-        const centerX = freeX + drag.rect.w * drag.cellW / 2;
-        const raw = clamp(Math.floor(centerX / (drag.cellW + CUSTOM_SPACING)),
-            0, CUSTOM_COLUMNS - drag.rect.w);
-        if (raw === drag.rect.x)
-            return drag.rect.x;
-        const start = raw * (drag.cellW + CUSTOM_SPACING);
-        const margin = drag.cellW * 0.18;
-        return centerX >= start + margin && centerX <= start + drag.cellW - margin
-            ? raw : drag.rect.x;
-    }
 
-    _targetRow(drag, freeY) {
-        const centerY = freeY + drag.rect.h * drag.cellH / 2;
-        const raw = Math.max(0, Math.floor(centerY / (drag.cellH + CUSTOM_SPACING)));
-        if (raw === drag.rect.y)
-            return drag.rect.y;
-        const start = raw * (drag.cellH + CUSTOM_SPACING);
-        const margin = drag.cellH * 0.18;
-        return centerY >= start + margin && centerY <= start + drag.cellH - margin
-            ? raw : drag.rect.y;
-    }
 
 
 
@@ -3935,12 +3905,6 @@ export class ControlCenterPanel extends PanelMenu.Button {
         return actors;
     }
 
-    _applyTileTranslation(identifier, x, y) {
-        for (const actor of this._tileActors(identifier)) {
-            actor.translation_x = x;
-            actor.translation_y = y;
-        }
-    }
 
     _moveTileEased(identifier, rect, from) {
         this._placeTile(identifier, rect);
