@@ -1917,7 +1917,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
         this._builtInModules = [];
         this._builtInGridRects = [];
         this._builtInLayout = new Map();
-        this._slotDots = [];
+        this._slotDots = new Map();
         this._builtInSizes = new Map();
         this._hiddenBuiltIns = new Set();
         this._drag = null;
@@ -3580,55 +3580,80 @@ export class ControlCenterPanel extends PanelMenu.Button {
         this._toggleGrid.visible = this._visibleTileIds().length > 0;
     }
 
-    _updateSlotDots() {
+    _updateSlotDots(rects = null) {
         if (!this._editMode) {
-            for (const dot of this._slotDots) {
+            for (const dot of this._slotDots.values()) {
                 dot.get_parent()?.remove_child(dot);
                 dot.destroy();
             }
-            this._slotDots = [];
+            this._slotDots.clear();
             return;
         }
 
         const occupied = new Set();
-        for (const rect of this._liveRects()) {
+        let rows = 1;
+        for (const rect of rects ?? this._liveRects()) {
+            rows = Math.max(rows, rect.y + rect.h);
             for (let y = rect.y; y < rect.y + rect.h; y++) {
                 for (let x = rect.x; x < rect.x + rect.w; x++)
                     occupied.add(`${x},${y}`);
             }
         }
 
-        const cells = [];
-        const rows = this._rowCount();
+        const desired = new Set();
         for (let y = 0; y < rows; y++) {
             for (let x = 0; x < CUSTOM_COLUMNS; x++) {
                 if (!occupied.has(`${x},${y}`))
-                    cells.push({x, y});
+                    desired.add(`${x},${y}`);
             }
         }
 
         const accent = currentAccentName();
-        while (this._slotDots.length < cells.length) {
-            const dot = new St.Widget({
-                style_class: `cc-slot-dot cc-accent-${accent}`,
-                reactive: false,
-                can_focus: false,
-            });
-            this._slotDots.push(dot);
-            // Behind every tile.
-            this._customGrid.insert_child_at_index(dot, 0);
-        }
-        while (this._slotDots.length > cells.length) {
-            const dot = this._slotDots.pop();
-            dot.get_parent()?.remove_child(dot);
-            dot.destroy();
+        for (const key of desired) {
+            let dot = this._slotDots.get(key);
+            if (!dot) {
+                dot = new St.Widget({
+                    style_class: `cc-slot-dot cc-accent-${accent}`,
+                    reactive: false,
+                    can_focus: false,
+                    opacity: 0,
+                });
+                this._slotDots.set(key, dot);
+                this._customGrid.insert_child_at_index(dot, 0);
+                const [x, y] = key.split(',').map(Number);
+                this._placeChild(dot, {x, y, w: 1, h: 1},
+                    this._customGrid, this._customLayout);
+            }
+            dot.remove_all_transitions();
+            if (!animationsEnabled())
+                dot.opacity = 71;
+            else
+                dot.ease({
+                    opacity: 71,
+                    duration: 200,
+                    mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
+                });
         }
 
-        cells.forEach((cell, index) => {
-            this._placeChild(this._slotDots[index],
-                {x: cell.x, y: cell.y, w: 1, h: 1},
-                this._customGrid, this._customLayout);
-        });
+        for (const [key, dot] of [...this._slotDots]) {
+            if (desired.has(key))
+                continue;
+            this._slotDots.delete(key);
+            dot.remove_all_transitions();
+            const finish = () => {
+                dot.get_parent()?.remove_child(dot);
+                dot.destroy();
+            };
+            if (!animationsEnabled())
+                finish();
+            else
+                dot.ease({
+                    opacity: 0,
+                    duration: 180,
+                    mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
+                    onComplete: finish,
+                });
+        }
     }
 
     /**
@@ -3712,14 +3737,10 @@ export class ControlCenterPanel extends PanelMenu.Button {
             base,
             applied: new Map(base),
             preview: new Map(),
-            ghost: null,
         };
 
         this._customGrid.add_style_class_name('cc-dragging');
         this._setEditLift(identifier, true);
-
-        if (mode === 'move')
-            this._showGhost(rect);
 
         // The press grabs the pointer, so the overlay keeps receiving motion and
         // release; the stage's captured-event is not delivered while grabbed.
@@ -3787,7 +3808,6 @@ export class ControlCenterPanel extends PanelMenu.Button {
 
             drag.rect.x = col;
             drag.rect.y = row;
-            this._placeGhost(drag.rect);
 
             const preview = this._previewRects(drag.base,
                 drag.identifier, drag.rect);
@@ -3802,6 +3822,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
                 drag.applied.set(id, rect);
             }
             drag.preview = preview;
+            this._updateSlotDots([...preview.values()]);
             return;
         }
 
@@ -3835,65 +3856,9 @@ export class ControlCenterPanel extends PanelMenu.Button {
             ? raw : drag.rect.y;
     }
 
-    _showGhost(rect) {
-        const ghost = new St.Widget({
-            style_class: 'cc-drag-ghost',
-            reactive: false,
-            can_focus: false,
-            opacity: 0,
-        });
-        this._shapeGhost(ghost, rect);
-        this._customGrid.insert_child_at_index(ghost, 0);
-        this._placeChild(ghost, rect, this._customGrid, this._customLayout);
-        this._drag.ghost = ghost;
 
-        if (!animationsEnabled()) {
-            ghost.opacity = 140;
-            return;
-        }
-        ghost.ease({
-            opacity: 140,
-            duration: 180,
-            mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
-        });
-    }
 
-    _placeGhost(rect) {
-        const ghost = this._drag?.ghost;
-        if (!ghost)
-            return;
-        this._shapeGhost(ghost, rect);
-        this._placeChild(ghost, rect, this._customGrid, this._customLayout);
-    }
 
-    _hideGhost() {
-        const ghost = this._drag?.ghost;
-        if (!ghost)
-            return;
-        this._drag.ghost = null;
-
-        const finish = () => {
-            ghost.get_parent()?.remove_child(ghost);
-            ghost.destroy();
-        };
-        if (!animationsEnabled()) {
-            finish();
-            return;
-        }
-        ghost.ease({
-            opacity: 0,
-            duration: 150,
-            mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
-            onComplete: finish,
-        });
-    }
-
-    _shapeGhost(ghost, rect) {
-        if (rect.w > 1 && rect.h > 1)
-            ghost.add_style_class_name('cc-edit-shape-card');
-        else
-            ghost.remove_style_class_name('cc-edit-shape-card');
-    }
 
     _previewRects(base, draggedId, draggedRect) {
         const rects = new Map(base);
@@ -4108,7 +4073,6 @@ export class ControlCenterPanel extends PanelMenu.Button {
         }
 
         const drag = this._drag;
-        this._hideGhost();
         this._drag = null;
         this._customGrid.remove_style_class_name('cc-dragging');
         if (!drag)

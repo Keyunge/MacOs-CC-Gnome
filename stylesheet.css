@@ -1443,17 +1443,6 @@
     border-radius: 28px;
 }
 
-/* Placeholder for the cell the lifted tile will drop into. */
-.cc-drag-ghost {
-    background-color: rgba(255, 255, 255, 0.14);
-    border: 2px solid rgba(255, 255, 255, 0.55);
-    border-radius: 999px;
-}
-
-.cc-drag-ghost.cc-edit-shape-card {
-    border-radius: 28px;
-}
-
 .cc-edit-grip {
     width: 22px;
     height: 22px;
@@ -1511,7 +1500,6 @@
 /* On a dark menu the accent is darkened so the badge still reads as a disc. */
 .cc-slot-dot {
     border-radius: 999px;
-    opacity: 0.28;
 }
 
 .cc-theme-dark .cc-slot-dot {
