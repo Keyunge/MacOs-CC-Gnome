@@ -117,7 +117,7 @@ import {
     screenRect,
 } from './glassSurface.js';
 import {iconProps as namedIconProps, refreshIconTone, setIcon, setPanelIcon} from './icons.js';
-import {SpringMediaButton} from './mediaButtons.js';
+import {Spring, SpringMediaButton} from './mediaButtons.js';
 
 const LOG_PREFIX = '[macos-control-center]';
 const INTERFACE_SCHEMA = 'org.gnome.desktop.interface';
@@ -1922,6 +1922,9 @@ export class ControlCenterPanel extends PanelMenu.Button {
         this._hiddenBuiltIns = new Set();
         this._drag = null;
         this._stageMotionId = 0;
+        this._tileSprings = new Map();
+        this._tileSpringTickId = 0;
+        this._tileSpringLastUs = 0;
         this._stageReleaseId = 0;
 
         this._initSettings();
@@ -3687,77 +3690,270 @@ export class ControlCenterPanel extends PanelMenu.Button {
         if (mode === 'resize' && this._moduleOf(identifier))
             return;
 
-        const event = Clutter.get_current_event();
-        const point = event ? this._gridPoint(event) : null;
+        const point = this._gridPointer();
         if (!point)
             return;
 
-        const cell = this._cellAt(point.x, point.y);
+        const {cellW, cellH} = this._cellPixelSize();
+        const base = new Map();
+        for (const id of this._visibleTileIds())
+            base.set(id, {...this._absRect(id)});
 
         this._drag = {
             identifier,
             mode,
             rect: {...rect},
             origin: {...rect},
-            grabCol: clamp(cell.col - rect.x, 0, rect.w - 1),
-            grabRow: clamp(cell.row - rect.y, 0, rect.h - 1),
-            swapWith: null,
+            grabX: point.x - rect.x * cellW,
+            grabY: point.y - rect.y * cellH,
+            base,
+            applied: new Map(base),
+            preview: new Map(),
         };
 
         this._customGrid.add_style_class_name('cc-dragging');
-        this._stageMotionId = global.stage.connect('motion-event', (_actor, motionEvent) => {
-            this._onDragMotion(motionEvent);
-            return Clutter.EVENT_PROPAGATE;
-        });
-        this._stageReleaseId = global.stage.connect('button-release-event', () => {
-            this._endDrag();
-            return Clutter.EVENT_PROPAGATE;
-        });
+        this._setEditLift(identifier, true);
+        this._stageMotionId = global.stage.connect('captured-event',
+            (_stage, event) => this._onStageEvent(event));
     }
 
-    _onDragMotion(event) {
+    _onStageEvent(event) {
+        const type = event.type();
+        if (type === Clutter.EventType.MOTION ||
+            type === Clutter.EventType.TOUCH_UPDATE) {
+            this._onDragMotion();
+            return Clutter.EVENT_PROPAGATE;
+        }
+        if (type === Clutter.EventType.BUTTON_RELEASE ||
+            type === Clutter.EventType.TOUCH_END) {
+            this._endDrag();
+            return Clutter.EVENT_STOP;
+        }
+        return Clutter.EVENT_PROPAGATE;
+    }
+
+    _gridPointer() {
+        const [x, y] = global.get_pointer();
+        const [ok, localX, localY] =
+            this._customGrid.transform_stage_point(x, y);
+        return ok ? {x: localX, y: localY} : null;
+    }
+
+    _cellPixelSize() {
+        const width = this._customGrid.get_width();
+        const height = this._customGrid.get_height();
+        const rows = this._rowCount();
+        return {
+            cellW: Math.max(1,
+                (width - (CUSTOM_COLUMNS - 1) * CUSTOM_SPACING) / CUSTOM_COLUMNS),
+            cellH: Math.max(1,
+                (height - (rows - 1) * CUSTOM_SPACING) / rows),
+        };
+    }
+
+    _onDragMotion() {
         const drag = this._drag;
         if (!drag)
             return;
 
-        const point = this._gridPoint(event);
+        const point = this._gridPointer();
         if (!point)
             return;
 
-        const cell = this._cellAt(point.x, point.y);
-
         if (drag.mode === 'move') {
-            drag.rect.x = clamp(cell.col - drag.grabCol, 0,
-                CUSTOM_COLUMNS - drag.rect.w);
-            drag.rect.y = Math.max(0, cell.row - drag.grabRow);
+            const {cellW, cellH} = this._cellPixelSize();
+            const freeX = point.x - drag.grabX;
+            const freeY = point.y - drag.grabY;
 
-            // Live swap with whatever tile is under the pointer.
-            const occupant = this._tileAtCell(cell.col, cell.row, drag.identifier);
-            if (!occupant) {
-                drag.swapWith = null;
-            } else if (occupant !== drag.swapWith) {
-                const mine = this._absRect(drag.identifier);
-                const theirs = this._absRect(occupant);
-                if (mine && theirs) {
-                    this._setAbsRect(occupant, {
-                        x: mine.x, y: mine.y, w: theirs.w, h: theirs.h,
-                    });
-                    this._setAbsRect(drag.identifier, {
-                        x: theirs.x, y: theirs.y, w: mine.w, h: mine.h,
-                    });
-                    this._placeTile(occupant, this._absRect(occupant));
-                }
-                drag.swapWith = occupant;
+            const cell = this._cellAt(freeX + cellW / 2, freeY + cellH / 2);
+            drag.rect.x = clamp(cell.col, 0, CUSTOM_COLUMNS - drag.rect.w);
+            drag.rect.y = Math.max(0, cell.row);
+
+            // The lifted tile follows the pointer freely.
+            const layout = this._absRect(drag.identifier);
+            if (layout) {
+                this._applyTileTranslation(drag.identifier,
+                    freeX - layout.x * cellW,
+                    freeY - layout.y * cellH);
             }
 
-            this._placeTile(drag.identifier, drag.rect);
+            // Recompute the neighbours from the drag-start snapshot, so they
+            // spring back once the tile no longer covers their cell.
+            const preview = this._previewRects(drag.base,
+                drag.identifier, drag.rect);
+            for (const [id, rect] of preview) {
+                if (id === drag.identifier)
+                    continue;
+                const applied = drag.applied.get(id);
+                if (applied && applied.x === rect.x && applied.y === rect.y &&
+                    applied.w === rect.w && applied.h === rect.h)
+                    continue;
+                this._moveTileEased(id, rect, applied);
+                drag.applied.set(id, rect);
+            }
+            drag.preview = preview;
             return;
         }
 
+        const cell = this._cellAt(point.x, point.y);
         drag.rect.w = clamp(cell.col - drag.rect.x + 1, 1,
             CUSTOM_COLUMNS - drag.rect.x);
         drag.rect.h = Math.max(1, cell.row - drag.rect.y + 1);
         this._placeTile(drag.identifier, drag.rect);
+    }
+
+    _previewRects(base, draggedId, draggedRect) {
+        const rects = new Map(base);
+        rects.set(draggedId, {...draggedRect});
+
+        const order = [draggedId,
+            ...[...base.keys()].filter(id => id !== draggedId)];
+        const occupied = [];
+        const out = new Map();
+
+        for (const id of order) {
+            let rect = rects.get(id);
+            if (!rect)
+                continue;
+            if (occupied.some(other => rectsOverlap(rect, other)))
+                rect = this._firstFreeSlot(occupied, rect.w, rect.h);
+            out.set(id, rect);
+            occupied.push(rect);
+        }
+        return out;
+    }
+
+    _tileActors(identifier) {
+        const module = this._moduleOf(identifier);
+        if (module)
+            return [module.frame];
+
+        const actors = [];
+        const record = this._adopted.get(identifier);
+        if (record)
+            actors.push(record.item);
+        const overlay = this._overlays.get(identifier);
+        if (overlay)
+            actors.push(overlay);
+        return actors;
+    }
+
+    _applyTileTranslation(identifier, x, y) {
+        for (const actor of this._tileActors(identifier)) {
+            actor.translation_x = x;
+            actor.translation_y = y;
+        }
+    }
+
+    _moveTileEased(identifier, rect, from) {
+        this._placeTile(identifier, rect);
+        if (!from)
+            return;
+
+        const {cellW, cellH} = this._cellPixelSize();
+        const dx = (from.x - rect.x) * cellW;
+        const dy = (from.y - rect.y) * cellH;
+        if (dx === 0 && dy === 0)
+            return;
+
+        this._springTile(this._tileActors(identifier), dx, dy);
+    }
+
+    _springTile(actors, dx, dy) {
+        if (!animationsEnabled()) {
+            for (const actor of actors) {
+                actor.translation_x = 0;
+                actor.translation_y = 0;
+            }
+            return;
+        }
+
+        for (const actor of actors) {
+            if (!isActorValid(actor))
+                continue;
+            const x = new Spring(dx, 220.0, 16.0);
+            const y = new Spring(dy, 220.0, 16.0);
+            x.target = 0.0;
+            y.target = 0.0;
+            actor.translation_x = dx;
+            actor.translation_y = dy;
+            this._tileSprings.set(actor, {x, y});
+        }
+        this._ensureTileSpringTicker();
+    }
+
+    _ensureTileSpringTicker() {
+        if (this._tileSpringTickId)
+            return;
+        this._tileSpringLastUs = 0;
+        this._tileSpringTickId = global.stage.connect('before-update',
+            () => this._tileSpringStep());
+    }
+
+    _tileSpringStep() {
+        const now = GLib.get_monotonic_time();
+        if (!this._tileSpringLastUs) {
+            this._tileSpringLastUs = now;
+            return;
+        }
+        let dt = (now - this._tileSpringLastUs) / 1e6;
+        this._tileSpringLastUs = now;
+        dt = Math.min(Math.max(dt, 0.001), 0.05);
+
+        for (const [actor, springs] of this._tileSprings) {
+            if (!isActorValid(actor)) {
+                this._tileSprings.delete(actor);
+                continue;
+            }
+            springs.x.step(dt);
+            springs.y.step(dt);
+            actor.translation_x = springs.x.value;
+            actor.translation_y = springs.y.value;
+            if (springs.x.settled && springs.y.settled) {
+                actor.translation_x = 0;
+                actor.translation_y = 0;
+                this._tileSprings.delete(actor);
+            }
+        }
+
+        if (this._tileSprings.size === 0) {
+            try {
+                global.stage.disconnect(this._tileSpringTickId);
+            } catch {
+                // Stage going away.
+            }
+            this._tileSpringTickId = 0;
+        }
+    }
+
+    _stopTileSprings() {
+        this._tileSprings.clear();
+        if (this._tileSpringTickId) {
+            try {
+                global.stage.disconnect(this._tileSpringTickId);
+            } catch {
+                // Stage going away.
+            }
+            this._tileSpringTickId = 0;
+        }
+    }
+
+    _setEditLift(identifier, lifted) {
+        const scale = lifted ? 1.08 : 1;
+        for (const actor of this._tileActors(identifier)) {
+            actor.remove_all_transitions();
+            actor.set_pivot_point(0.5, 0.5);
+            if (!animationsEnabled()) {
+                actor.set({scale_x: scale, scale_y: scale});
+                continue;
+            }
+            actor.ease({
+                scale_x: scale,
+                scale_y: scale,
+                duration: lifted ? 140 : 220,
+                mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
+            });
+        }
     }
 
     _endDrag() {
@@ -3773,16 +3969,46 @@ export class ControlCenterPanel extends PanelMenu.Button {
         const drag = this._drag;
         this._drag = null;
         this._customGrid.remove_style_class_name('cc-dragging');
-
         if (!drag)
             return;
 
-        if (drag.mode === 'resize')
-            this._setAbsRect(drag.identifier, drag.rect);
+        const actors = this._tileActors(drag.identifier);
+        const offsets = actors.map(actor => ({
+            actor,
+            x: actor.translation_x,
+            y: actor.translation_y,
+        }));
+        const {cellW, cellH} = this._cellPixelSize();
+        const dx = (drag.origin.x - drag.rect.x) * cellW;
+        const dy = (drag.origin.y - drag.rect.y) * cellH;
+
+        this._setAbsRect(drag.identifier, drag.rect);
+        for (const [id, rect] of drag.preview) {
+            if (id !== drag.identifier)
+                this._setAbsRect(id, rect);
+        }
 
         const committed = this._absRect(drag.identifier);
         if (committed)
             this._placeTile(drag.identifier, committed);
+
+        for (const {actor, x, y} of offsets) {
+            actor.remove_all_transitions();
+            if (!animationsEnabled()) {
+                actor.set({
+                    scale_x: 1, scale_y: 1,
+                    translation_x: 0, translation_y: 0,
+                });
+                continue;
+            }
+            actor.ease({
+                scale_x: 1,
+                scale_y: 1,
+                duration: 320,
+                mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
+            });
+            this._springTile([actor], x + dx, y + dy);
+        }
 
         this._resolveCollisions(drag.identifier);
         this._relayoutCustomGrid();
@@ -5277,6 +5503,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
     destroy() {
         this._destroyed = true;
         this._cancelAdaptiveTheme();
+        this._stopTileSprings();
         this._menuGlass?.destroy();
         this._menuGlass = null;
 
