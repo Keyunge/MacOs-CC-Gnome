@@ -1922,6 +1922,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
         this._hiddenBuiltIns = new Set();
         this._drag = null;
         this._stageMotionId = 0;
+        this._dragGrab = null;
         this._tileSprings = new Map();
         this._tileSpringTickId = 0;
         this._tileSpringLastUs = 0;
@@ -3713,23 +3714,21 @@ export class ControlCenterPanel extends PanelMenu.Button {
 
         this._customGrid.add_style_class_name('cc-dragging');
         this._setEditLift(identifier, true);
-        this._stageMotionId = global.stage.connect('captured-event',
-            (_stage, event) => this._onStageEvent(event));
-    }
 
-    _onStageEvent(event) {
-        const type = event.type();
-        if (type === Clutter.EventType.MOTION ||
-            type === Clutter.EventType.TOUCH_UPDATE) {
-            this._onDragMotion();
-            return Clutter.EVENT_PROPAGATE;
+        // The press grabs the pointer, so the overlay keeps receiving motion and
+        // release; the stage's captured-event is not delivered while grabbed.
+        const grab = this._overlayFor(identifier) ?? this._tileActors(identifier)[0];
+        this._dragGrab = grab ?? null;
+        if (grab) {
+            this._stageMotionId = grab.connect('motion-event', () => {
+                this._onDragMotion();
+                return Clutter.EVENT_PROPAGATE;
+            });
+            this._stageReleaseId = grab.connect('button-release-event', () => {
+                this._endDrag();
+                return Clutter.EVENT_STOP;
+            });
         }
-        if (type === Clutter.EventType.BUTTON_RELEASE ||
-            type === Clutter.EventType.TOUCH_END) {
-            this._endDrag();
-            return Clutter.EVENT_STOP;
-        }
-        return Clutter.EVENT_PROPAGATE;
     }
 
     _gridPointer() {
@@ -3957,13 +3956,24 @@ export class ControlCenterPanel extends PanelMenu.Button {
     }
 
     _endDrag() {
-        if (this._stageMotionId) {
-            global.stage.disconnect(this._stageMotionId);
-            this._stageMotionId = 0;
-        }
-        if (this._stageReleaseId) {
-            global.stage.disconnect(this._stageReleaseId);
-            this._stageReleaseId = 0;
+        if (this._dragGrab) {
+            if (this._stageMotionId) {
+                try {
+                    this._dragGrab.disconnect(this._stageMotionId);
+                } catch {
+                    // Grab actor already gone.
+                }
+                this._stageMotionId = 0;
+            }
+            if (this._stageReleaseId) {
+                try {
+                    this._dragGrab.disconnect(this._stageReleaseId);
+                } catch {
+                    // Grab actor already gone.
+                }
+                this._stageReleaseId = 0;
+            }
+            this._dragGrab = null;
         }
 
         const drag = this._drag;
