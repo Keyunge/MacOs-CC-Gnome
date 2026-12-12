@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- The look of the Liquid Glass surfaces. A separate schema, so it sits beside
-     the extension's own without touching it. Changes apply live. -->
+<!-- Blur provider and legacy surface settings. A separate schema, so it sits
+     beside the extension's own without touching it. Changes apply live. -->
 <schemalist gettext-domain="macos-control-center">
   <schema id="org.gnome.shell.extensions.macos-control-center.glass"
           path="/org/gnome/shell/extensions/macos-control-center/glass/">
 
     <!-- The control centre and the Wi-Fi / Bluetooth / battery menus -->
     <key name="follow-bms" type="b">
-      <default>false</default>
+      <default>true</default>
       <summary>Follow Blur My Shell</summary>
-      <description>Use Blur My Shell for supported surfaces and remove the extension's own glass while enabled.</description>
+      <description>Legacy switch. Blur My Shell is now used automatically whenever it is running; without it the extension falls back to GNOME Shell's plain blur. Kept so existing installations keep their schema.</description>
     </key>
     <key name="menu-blur" type="d">
       <range min="1.0" max="40.0"/>

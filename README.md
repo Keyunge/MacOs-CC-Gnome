@@ -9,8 +9,7 @@ A GNOME Shell extension inspired by macOS Control Center. It brings compact cont
 - **Control Center:** quick access to Wi-Fi, Bluetooth, battery, Focus, AirDrop, display brightness, sound, media playback, and other available controls.
 - **Now Playing:** album artwork, readable track and artist details, and working previous, play/pause, and next controls through MPRIS-compatible players.
 - **Customizable layout:** hide built-in controls and add GNOME Quick Settings, including controls supplied by other extensions.
-- **Liquid Glass:** tune blur and surface appearance for the Control Center, menus, Spotlight, and supported docks.
-- **Blur my Shell integration:** optionally let Blur my Shell provide the glass treatment on supported surfaces. Dash2Dock Animated and Glide Dock can use this extension's Liquid Glass renderer as a compatibility fallback.
+- **Blur My Shell integration:** the Control Center, its status menus and Spotlight opt into Blur My Shell's popup blur, so the blur, its Liquid Glass pipeline and its strength are configured in Blur My Shell. Without Blur My Shell the extension uses GNOME Shell's plain blur.
 - **Spotlight and panel options:** configure shortcuts, panel icons, spacing, and clock preferences.
 - **Light and dark styling:** adapt glass surfaces and contrast to the selected appearance.
 
@@ -18,6 +17,7 @@ A GNOME Shell extension inspired by macOS Control Center. It brings compact cont
 
 - GNOME Shell 45 or newer (the extension metadata currently declares support through GNOME Shell 51).
 - A GNOME desktop session.
+- [Blur My Shell](https://github.com/aunetx/blur-my-shell) (optional but recommended) for the Control Center and Spotlight blur; without it GNOME Shell's plain blur is used.
 - Optional system services and hardware for controls such as Wi-Fi, Bluetooth, battery, and screen capture.
 - An MPRIS-compatible media player for Now Playing controls.
 
@@ -57,7 +57,7 @@ To install a specific stable version, pass its tag to the installer, for example
 
 ## Configure
 
-Open the extension preferences to configure the panel clock and icon spacing, shortcuts, control visibility, Liquid Glass, and Blur my Shell integration. Available options depend on the running GNOME Shell version and installed extensions.
+Open the extension preferences to configure the panel clock and icon spacing, shortcuts, control visibility, and the Blur My Shell integration. Blur and its Liquid Glass pipeline are tuned in Blur My Shell itself. Available options depend on the running GNOME Shell version and installed extensions.
 
 You can arrange supported controls from Control Center's **Edit Controls** view. Third-party controls appear when their extension exposes them through GNOME Quick Settings.
 
@@ -68,9 +68,9 @@ You can arrange supported controls from Control Center's **Edit Controls** view.
 - Improved Quick Settings adoption so compatible GNOME and third-party controls can appear in Control Center.
 - Kept only the dedicated Wi-Fi and Bluetooth menus plus active Caffeine in the panel; Airplane Mode switches the Wi-Fi glyph without adding another button.
 - Kept GNOME's native clock/date menu at the far-right of the normal panel and Quick Settings hidden while the extension owns the panel.
-- Extended Follow BMS to Spotlight, including switching blur providers while Spotlight is open.
-- Improved native Liquid Glass behavior across Control Center, Spotlight, status menus, and compatible docks.
-- Improved light and dark appearance handling for clearer text, icons, and glass surfaces.
+- Blur is now always provided by Blur My Shell when it is running, including Spotlight and the status menus; the extension no longer ships its own Liquid Glass renderer.
+- Fixed a startup crash ("Unsupported type void, deriving from fundamental void") caused by a GNOME Rounded Blur typelib built against a different libmutter-clutter.
+- Improved light and dark appearance handling for clearer text, icons, and surfaces.
 
 
 ## Screenshots
@@ -90,9 +90,9 @@ You can arrange supported controls from Control Center's **Edit Controls** view.
 
 ![GNOME Quick Settings controls](https://github.com/user-attachments/assets/212e497f-b242-4e4b-ab73-f3a0e607ff84)
 
-### Liquid Glass dock support
+### Blur My Shell dock support
 
-Dash2Dock Animated and Glide Dock examples:
+Dash2Dock Animated and Glide Dock examples (blurred by Blur My Shell):
 <img width="787" height="199" alt="imagen" src="https://github.com/user-attachments/assets/9763303a-c11b-4a74-8996-4aa7d369ea83" />
 
 <img width="793" height="107" alt="imagen" src="https://github.com/user-attachments/assets/ba21cd23-53c0-4067-b5f1-53eda169671f" />
@@ -107,4 +107,4 @@ Dash2Dock Animated and Glide Dock examples:
 
 ## License
 
-See [lg/README.md](lg/README.md) and the included license files for licensing information about bundled Liquid Glass components and third-party assets. Check the repository for the extension's license.
+See [lg/README.md](lg/README.md) and the included license files for licensing information about the bundled helpers and third-party assets. Check the repository for the extension's license.

@@ -106,6 +106,8 @@ const SF_SYMBOL_FILES = {
     'timer-black': 'timer-symbolic-black.svg',
     'calculator': 'calculator-symbolic.svg',
     'calculator-black': 'calculator-symbolic-black.svg',
+    'xmark-white': 'xmark-white.svg',
+    'xmark-black': 'xmark-black.svg',
 };
 
 let iconsPath = null;

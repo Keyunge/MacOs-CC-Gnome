@@ -107,23 +107,68 @@ import * as Util from 'resource:///org/gnome/shell/misc/util.js';
 
 import {attachBlur, backend as blurBackend, detachBlur} from './blur.js';
 import {AppearanceController} from './appearance.js';
-import {GlassRim} from './glass.js';
 import {
     blurredByBlurMyShell,
     blurMyShellIsDark,
     glassAvailable,
     glassSetting,
-    MenuGlass,
     offerToBlurMyShell,
     sampleScreenLuminance,
     screenRect,
 } from './glassSurface.js';
 import {iconProps as namedIconProps, refreshIconTone, setIcon, setPanelIcon} from './icons.js';
+import {Spring, SpringMediaButton} from './mediaButtons.js';
 
 const LOG_PREFIX = '[macos-control-center]';
 const INTERFACE_SCHEMA = 'org.gnome.desktop.interface';
 const USER_THEME_SCHEMA = 'org.gnome.shell.extensions.user-theme';
 const _desktopInterfaceSettings = new Gio.Settings({schema_id: INTERFACE_SCHEMA});
+
+/** libadwaita's accent palette; the names are the `accent-color` setting values. */
+const ACCENT_COLORS = {
+    blue: '#3584e4',
+    teal: '#2190a4',
+    green: '#3a944a',
+    yellow: '#e5a50a',
+    orange: '#ed5b00',
+    red: '#e01b24',
+    pink: '#d56199',
+    purple: '#9141ac',
+    slate: '#6f8396',
+};
+
+/** @returns {string} the current `accent-color` name, or 'blue' when unset */
+function currentAccentName() {
+    try {
+        const schema = Gio.SettingsSchemaSource.get_default()
+            ?.lookup(INTERFACE_SCHEMA, true);
+        if (!schema?.has_key('accent-color'))
+            return 'blue';
+        const name = _desktopInterfaceSettings.get_string('accent-color');
+        return ACCENT_COLORS[name] ? name : 'blue';
+    } catch {
+        return 'blue';
+    }
+}
+
+/**
+ * Whether a dark glyph reads on the accent, used to pick the xmark tint.
+ *
+ * @param {string} name accent name
+ * @returns {boolean}
+ */
+function accentIsDark(name) {
+    const hex = ACCENT_COLORS[name] ?? ACCENT_COLORS.blue;
+    const r = parseInt(hex.slice(1, 3), 16) / 255;
+    const g = parseInt(hex.slice(3, 5), 16) / 255;
+    const b = parseInt(hex.slice(5, 7), 16) / 255;
+    const luminance = 0.299 * r + 0.587 * g + 0.114 * b;
+    return luminance > 0.6;
+}
+
+function clamp(value, minimum, maximum) {
+    return Math.min(Math.max(value, minimum), maximum);
+}
 
 function normalizeToggleHint(value) {
     return String(value ?? '').toLocaleLowerCase()
@@ -415,6 +460,7 @@ const ADOPTED_TOGGLES_KEY = 'adopted-toggles';
 const CUSTOM_LAYOUT_KEY = 'custom-layout';
 const HIDDEN_BUILTINS_KEY = 'hidden-builtins';
 const BUILTIN_SIZES_KEY = 'builtin-control-sizes';
+const BUILTIN_LAYOUT_KEY = 'builtin-layout';
 const CUSTOM_LAYOUT_SIZE_VERSION = 4;
 const BUILTIN_SIZES = new Set(['small', 'medium', 'large']);
 
@@ -613,7 +659,7 @@ function createTileTint(fill = false) {
  * @param {St.Button} button
  * @returns {St.Button} the same button, for chaining
  */
-function addTileTint(button, {rim = 'full'} = {}) {
+function addTileTint(button) {
     // St.Bin only allocates the one child it manages, so a tint inserted as a
     // second child of the button is never given a size and never paints (this is
     // why the round shortcuts, Focus and Edit Controls had no fill on the glass).
@@ -627,11 +673,6 @@ function addTileTint(button, {rim = 'full'} = {}) {
     });
     host.add_child(createTileTint(true));
 
-    // The glass rim is the topmost layer: tint, content, rim.
-    const rimActor = rim ? new GlassRim({radius: rim}) : null;
-    if (rimActor)
-        host.add_child(rimActor);
-
     button.set_child(host);
 
     let content = null;
@@ -642,8 +683,6 @@ function addTileTint(button, {rim = 'full'} = {}) {
         if (content) {
             content.get_parent()?.remove_child(content);
             host.add_child(content);
-            if (rimActor)
-                host.set_child_below_sibling(content, rimActor);
         }
     };
 
@@ -666,6 +705,7 @@ function collectBubbles(root) {
         actor.has_style_class_name('cc-card') ||
         actor.has_style_class_name('cc-bottom-button') ||
         actor.has_style_class_name('cc-gallery-row') ||
+        actor.has_style_class_name('cc-gallery-done') ||
         actor.has_style_class_name('cc-segment-button') ||
         actor.has_style_class_name('cc-battery-hero') ||
         // Adopted Quick Settings are regions of the same menu glass surface;
@@ -702,16 +742,6 @@ function setGlassActive(box, active) {
         box.add_style_class_name('cc-glass-active');
     else
         box.remove_style_class_name('cc-glass-active');
-
-    const setRims = actor => {
-        for (const child of actor.get_children()) {
-            if (child instanceof GlassRim)
-                child.visible = !active;
-            else
-                setRims(child);
-        }
-    };
-    setRims(box);
 }
 
 /**
@@ -944,7 +974,11 @@ class CCPillButton extends St.Button {
             x_expand: true,
         });
 
-        const icon = new St.Icon({style_class: 'cc-pill-icon'});
+        const icon = new St.Icon({
+            style_class: 'cc-pill-icon',
+            x_align: Clutter.ActorAlign.CENTER,
+            y_align: Clutter.ActorAlign.CENTER,
+        });
         setIcon(icon, iconName);
         this._iconCircle = new St.Bin({
             style_class: 'cc-pill-icon-circle',
@@ -1016,7 +1050,7 @@ class CCPillButton extends St.Button {
         }
 
         // Paint order: the tile tint first, the pill's content on top of it.
-        addTileTint(this, {rim: rim ? 'full' : null});
+        addTileTint(this);
         this.set_child(content);
 
         if (blur)
@@ -1085,12 +1119,30 @@ class CCSliderRow extends St.BoxLayout {
      * @param {() => void|null} [params.onAction]
      */
     _init({startIcon, endIcon, accessibleName, actionIcon = null,
-        actionAccessibleName = '', onAction = null}) {
+        actionAccessibleName = '', onAction = null, squash = false}) {
         super._init({
             style_class: 'cc-slider-row',
             orientation: Clutter.Orientation.HORIZONTAL,
             x_expand: true,
         });
+
+        // While the handle is dragged it stretches along the track and squashes
+        // across it, then springs back (the Sound slider only).
+        this._squash = squash;
+
+        // Velocity-driven squash and stretch, integrated as a damped spring in
+        // a frame tick (see _springStep). The stretch tracks how fast the value
+        // changes, so a fast flick deforms the handle and a slow drag barely
+        // moves it.
+        this._springSignalId = 0;
+        this._springLastUs = 0;
+        this._springX = 1;
+        this._springV = 0;
+        this._springTargetX = 1;
+        this._dragStretch = 0;
+        this._lastMotionUs = 0;
+        this._lastValue = 0;
+        this._lastValueUs = 0;
 
         const start = new St.Icon({
             style_class: 'cc-slider-icon cc-slider-icon-start',
@@ -1119,7 +1171,7 @@ class CCSliderRow extends St.BoxLayout {
             y_align: Clutter.ActorAlign.CENTER,
         });
         this._thumb.set_pivot_point(0.5, 0.5);
-        this._thumb.add_child(new GlassRim({radius: 'full', rim: 1.1}));
+        this._thumb.connect('destroy', () => this._stopThumbSpring());
         this._track.add_child(this._thumb);
         this._sliderHovered = false;
         this._sliderFocused = false;
@@ -1178,7 +1230,7 @@ class CCSliderRow extends St.BoxLayout {
                 this._syncThumbVisibility();
                 return Clutter.EVENT_PROPAGATE;
             },
-            'notify::value', () => this._syncThumb(),
+            'notify::value', () => this._onSliderValueChanged(),
             this);
         this._track.connectObject('notify::allocation', () => this._syncThumb(), this);
         this._thumb.connectObject('notify::allocation', () => this._syncThumb(), this);
@@ -1231,19 +1283,135 @@ class CCSliderRow extends St.BoxLayout {
             this._thumb.remove_style_class_name('cc-slider-thumb-active');
         this._syncThumbVisibility();
 
-        const scale = held ? 1.1 : 1;
         if (!animationsEnabled()) {
             this._thumb.remove_all_transitions();
-            this._thumb.set({scale_x: scale, scale_y: scale});
+            this._thumb.set({scale_x: 1, scale_y: 1});
+            return;
+        }
+
+        if (held) {
+            // A new gesture starts from rest; the first value event only seeds
+            // the velocity sample.
+            this._lastValue = this.slider.value;
+            this._lastValueUs = 0;
+            this._lastMotionUs = 0;
+            this._dragStretch = 0;
         } else {
-            this._thumb.ease({
-                scale_x: scale,
-                scale_y: scale,
-                duration: held ? 90 : 170,
-                mode: held
-                    ? Clutter.AnimationMode.EASE_OUT_QUAD
-                    : Clutter.AnimationMode.EASE_OUT_CUBIC,
+            this._dragStretch = 0;
+        }
+
+        // Non-squash handles grow as one piece; the Sound handle is stretched
+        // from its measured drag speed instead.
+        this._springTargetX = this._squash ? 1 : (held ? 1.1 : 1);
+        this._startThumbSpring();
+    }
+
+    /** Measures how fast the value is changing and feeds the spring. */
+    _onSliderValueChanged() {
+        if (this._squash && this._sliderHeld) {
+            const now = GLib.get_monotonic_time();
+            const maximum = this.slider.maximum_value > 0
+                ? this.slider.maximum_value : 1;
+            const value = this.slider.value;
+
+            if (this._lastValueUs) {
+                const dt = Math.max((now - this._lastValueUs) / 1e6, 0.001);
+                const trackWidth = this._track.width > 0 ? this._track.width : 1;
+                const dx = (value - this._lastValue) / maximum * trackWidth;
+                const speed = Math.abs(dx) / dt;
+
+                // Up to 20% stretch, reached by a fast flick. A slow drag stays
+                // near the rest shape.
+                this._dragStretch = Math.min(0.20, speed * 0.00006);
+                this._lastMotionUs = now;
+            }
+
+            this._lastValue = value;
+            this._lastValueUs = now;
+            this._startThumbSpring();
+        }
+
+        this._syncThumb();
+    }
+
+    /** Starts the frame loop that integrates the spring, if it is not running. */
+    _startThumbSpring() {
+        if (this._springSignalId)
+            return;
+
+        this._springX = this._thumb.scale_x;
+        this._springLastUs = 0;
+        // `Clutter.Actor.add_tick_callback` is not exposed here, so the spring
+        // runs from the stage's per-frame `before-update` signal instead.
+        this._springSignalId = global.stage.connect('before-update',
+            () => this._springStep());
+    }
+
+    _stopThumbSpring() {
+        if (!this._springSignalId)
+            return;
+        try {
+            global.stage.disconnect(this._springSignalId);
+        } catch {
+            // The stage may already be going away during teardown.
+        }
+        this._springSignalId = 0;
+    }
+
+    /**
+     * One step of a damped harmonic oscillator:
+     *
+     *   x'' = -ω²(x - target) - 2ζωx'
+     *
+     * integrated with semi-implicit Euler. The Sound thumb conserves area by
+     * setting scale_y = 1 / scale_x, so the stretch is genuine squash and
+     * stretch rather than a uniform zoom.
+     */
+    _springStep() {
+        const now = GLib.get_monotonic_time();
+        if (!this._springLastUs) {
+            this._springLastUs = now;
+            return;
+        }
+
+        let dt = (now - this._springLastUs) / 1e6;
+        this._springLastUs = now;
+        // A missed frame must not launch the spring to infinity.
+        dt = Math.min(Math.max(dt, 0.001), 0.05);
+
+        if (this._squash) {
+            const moving = this._sliderHeld &&
+                now - this._lastMotionUs < 90000;
+            this._springTargetX = moving ? 1 + this._dragStretch : 1;
+        }
+
+        const omega = 34;
+        const zeta = 0.6;
+        const target = this._springTargetX;
+        const accel = -omega * omega * (this._springX - target) -
+            2 * zeta * omega * this._springV;
+
+        this._springV += accel * dt;
+        this._springX += this._springV * dt;
+
+        const scaleX = Math.max(0.6, Math.min(1.6, this._springX));
+        const scaleY = this._squash ? 1 / scaleX : scaleX;
+        this._thumb.set({scale_x: scaleX, scale_y: scaleY});
+
+        // Keep ticking while a squash handle is held so it can relax the
+        // instant the drag stops; otherwise stop once it has settled.
+        const heldSquash = this._squash && this._sliderHeld;
+        const settled = Math.abs(this._springX - target) < 0.0015 &&
+            Math.abs(this._springV) < 0.01;
+
+        if (!heldSquash && settled) {
+            this._springX = target;
+            this._springV = 0;
+            this._thumb.set({
+                scale_x: target,
+                scale_y: this._squash ? 1 / target : target,
             });
+            this._stopThumbSpring();
         }
     }
 
@@ -1352,7 +1520,7 @@ class CCGalleryRow extends St.Button {
         box.add_child(this._check);
 
         // Paint order: the tile tint first, the row's content on top of it.
-        addTileTint(this, {rim: flat ? null : 'full'});
+        addTileTint(this);
         this.set_child(box);
         if (!flat) {
             attachBlur(this, BUBBLE_BLUR);
@@ -1420,18 +1588,22 @@ const CCEditOverlay = GObject.registerClass({
         // anything: Clutter.BinLayout gives a non-expanding child the whole
         // frame and centres it, and only consults the child's alignment once it
         // expands.
+        // The badge is a circle in the user's accent colour with a contrasting
+        // xmark, instead of a white disc with a blue ring.
+        const accent = currentAccentName();
+        const darkGlyph = accentIsDark(accent);
+        const removeIcon = new St.Icon({style_class: 'cc-edit-remove-icon'});
+        setIcon(removeIcon, darkGlyph ? 'ext:xmark-black' : 'ext:xmark-white');
+
         this._remove = new St.Bin({
-            style_class: 'cc-edit-remove',
+            style_class: `cc-edit-remove cc-accent-${accent}`,
             reactive: true,
             track_hover: true,
             x_expand: true,
             y_expand: true,
             x_align: Clutter.ActorAlign.START,
             y_align: Clutter.ActorAlign.START,
-            child: new St.Icon({
-                icon_name: 'list-remove-symbolic',
-                style_class: 'cc-edit-remove-icon',
-            }),
+            child: removeIcon,
         });
         this.add_child(this._remove);
 
@@ -1744,10 +1916,16 @@ export class ControlCenterPanel extends PanelMenu.Button {
         // panel. Filled in by `_buildToggleGrid()`.
         this._builtInModules = [];
         this._builtInGridRects = [];
+        this._builtInLayout = new Map();
+        this._slotDots = new Map();
         this._builtInSizes = new Map();
         this._hiddenBuiltIns = new Set();
         this._drag = null;
         this._stageMotionId = 0;
+        this._dragGrab = null;
+        this._tileSprings = new Map();
+        this._tileSpringTickId = 0;
+        this._tileSpringLastUs = 0;
         this._stageReleaseId = 0;
 
         this._initSettings();
@@ -1795,48 +1973,50 @@ export class ControlCenterPanel extends PanelMenu.Button {
         this._themeSampling = false;
         this._themeRetryId = 0;
         this._themeLoopId = 0;
+        this._themeStartId = 0;
         this._lastLuminance = null;
         // Start from the light variant (white surfaces, black glyphs) for the
         // opening frame; the live backdrop read selects the right tone next.
         this._applyAdaptiveTheme('light');
 
-        // The glass behind the bubbles, created when the menu is first opened.
-        this._menuGlass = glassAvailable
-            ? new MenuGlass({
-                path: extension.path,
-                owner: 'control-center',
-                menu: this.menu,
-                collect: () => collectBubbles(this.menu.box),
-                ...bubbleMaterialHandlers(this.menu.box),
-                radiusOf: glassRadiusOf,
-                material: MENU_GLASS,
-            })
-            : null;
-        // The main centre menu is hosted by our own MenuGlass (Real Liquid
-        // Glass) when the renderer is available. We create it eagerly so the
-        // sheet is already on stage before the tiles animate — the menu should
-        // never see an empty backdrop then glass: the sheet is present from the
-        // first open and stays for the whole lifetime of the menu.
-        if (this._menuGlass) {
-            // MenuGlass only becomes visible after the menu is shown. Push the
-            // first activation to the next main-loop iteration so we never hit
-            // signal-contract issues in headless/early-stage maps and so the
-            // sheet is already there by the time the tiles start animating.
-            this._menuGlassOversight = GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
-                if (!this._menuGlass) return GLib.SOURCE_REMOVE;
-                if (this._menuGlass.active !== true) {
-                    this._menuGlass.active = true;
-                    this._menuGlass.refresh?.();
-                }
-                return GLib.SOURCE_REMOVE;
-            });
-
-        }
+        // Blur is provided by Blur My Shell (or GNOME Shell's own effect); the
+        // extension no longer keeps a glass surface of its own.
+        this._menuGlass = null;
 
         this._section = new PopupMenu.PopupMenuSection();
         this.menu.addMenuItem(this._section);
-        this._section.box.add_child(this._buildContent());
-        this._section.box.add_child(this._buildGallery());
+
+        // A transparent actor behind the whole cluster carries the drop shadow;
+        // its opacity is animated as the menu opens so the panel lifts off the
+        // wallpaper instead of appearing flat.
+        this._dropShadow = new St.Widget({
+            style_class: 'cc-drop-shadow',
+            reactive: false,
+            can_focus: false,
+            x_expand: true,
+            y_expand: true,
+            opacity: 0,
+        });
+        const contentHost = new St.Widget({
+            layout_manager: new Clutter.BinLayout(),
+            x_expand: true,
+        });
+        contentHost.add_child(this._dropShadow);
+        contentHost.add_child(this._buildContent());
+        // Both pages live in the same host, so the one drop shadow hugs
+        // whichever page is showing (the gallery swaps in over the controls).
+        contentHost.add_child(this._buildGallery());
+        this._section.box.add_child(contentHost);
+
+        // The shadow paints outside the panel's box; make sure no ancestor
+        // clips it at the edges.
+        for (const actor of [contentHost, this._section.box, this.menu.box, this.menu.actor]) {
+            try {
+                actor.set_clip_to_allocation(false);
+            } catch {
+                // Not every wrapper exposes the property.
+            }
+        }
         // The controls above are built before they hang under the menu root, so
         // their file glyphs are still in their default tone; apply the root's
         // class now that the tree exists.
@@ -1865,6 +2045,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
             this.menu.actor.reactive = isOpen;
             // The stage-level drag listeners must not outlive the popup.
             if (!isOpen) {
+                this._fadeDropShadow(false);
                 this._cancelAdaptiveTheme();
                 this._endDrag();
                 this._freezeBubbles();
@@ -1874,8 +2055,9 @@ export class ControlCenterPanel extends PanelMenu.Button {
             // The material may come from the glass, from Blur my Shell or from
             // Liquid Glass; the text, icons and cards follow the screen behind
             // the menu whichever of them draws it, and keep following it while
-            // the menu stays open.
-            this._startAdaptiveThemeLoop();
+            // the menu stays open. The first read is deferred a beat so the
+            // capture never sits on the open path.
+            this._scheduleAdaptiveThemeStart();
 
             // The glass sheet must already be drawn before the tiles animate, so the
             // opening reads as one in-place reveal rather than tiles appearing onto an
@@ -1896,6 +2078,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
                     attachBlur(actor, BUBBLE_BLUR);
                 }
             }
+            this._fadeDropShadow(true);
             this._playOpenAnimation();
             this._mpris?._selectPlayer();
 
@@ -1940,10 +2123,51 @@ export class ControlCenterPanel extends PanelMenu.Button {
     }
 
     /**
+     * Offers every bubble that is now on either page to Blur My Shell and asks
+     * it to rescan the open popup. Needed after a page swap or when the edit
+     * buttons appear: BMS does not revisit a popup it has already scanned, and
+     * the gallery rows are rebuilt each time it opens.
+     */
+    _offerBubblesToBlurMyShell() {
+        if (!glassSetting('follow-bms', false))
+            return;
+
+        for (const actor of [
+            ...collectBubbles(this._content),
+            ...collectBubbles(this._gallery),
+        ]) {
+            detachBlur(actor);
+            offerToBlurMyShell([actor]);
+        }
+    }
+
+    /**
      * The bubbles rise into place one after another, each overshooting a little
      * before it settles. Opacity and the transform ease with different curves:
      * an overshooting curve would push the opacity past its range.
      */
+    /**
+     * Eases the drop shadow in while the menu opens, and out while it closes.
+     *
+     * @param {boolean} show
+     */
+    _fadeDropShadow(show) {
+        if (!this._dropShadow)
+            return;
+
+        this._dropShadow.remove_all_transitions();
+        if (!animationsEnabled()) {
+            this._dropShadow.opacity = show ? 255 : 0;
+            return;
+        }
+
+        this._dropShadow.ease({
+            opacity: show ? 210 : 0,
+            duration: show ? 240 : 140,
+            mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
+        });
+    }
+
     _playOpenAnimation() {
         this._resetBubbles();
         if (!animationsEnabled())
@@ -2048,6 +2272,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
             actionIcon: 'ext:airplay-audio',
             actionAccessibleName: this._gettext('Audio Output'),
             onAction: () => this._openSettingsPanel('sound'),
+            squash: true,
         });
         this._volumeRow = sound.row;
         this._volumeRow.slider.connect('notify::value',
@@ -2055,20 +2280,6 @@ export class ControlCenterPanel extends PanelMenu.Button {
         this._content.add_child(sound.card);
 
         this._content.add_child(this._buildBottomBar());
-
-        // BMS otherwise falls back to blurring the entire popup when the last
-        // opted-in tile is removed (for example, when Follow BMS is switched
-        // off while this menu is open). Keep an invisible opt-in target in the
-        // menu so BMS leaves the popup sheet clear for our own Liquid Glass.
-        this._bmsPopupGuard = new St.Widget({
-            style_class: 'cc-bms-popup-guard bms-popup-blur-target',
-            width: 0,
-            height: 0,
-            visible: false,
-            reactive: false,
-            can_focus: false,
-        });
-        this._content.add_child(this._bmsPopupGuard);
 
         return this._content;
     }
@@ -2087,10 +2298,6 @@ export class ControlCenterPanel extends PanelMenu.Button {
         });
         this._customGrid = this._toggleGrid;
         this._customLayout = this._toggleGrid.layout_manager;
-        this._connectivityStack = new St.BoxLayout({
-            style_class: 'cc-connectivity-stack',
-            orientation: Clutter.Orientation.VERTICAL,
-        });
 
         // --- the modules ----------------------------------------------------
         this._wifiPill = new CCPillButton({
@@ -2224,10 +2431,6 @@ export class ControlCenterPanel extends PanelMenu.Button {
             this._applyBuiltInSizePresentation(module);
         }
 
-        const frameOf = id => this._builtInModules.find(module => module.id === id).frame;
-        this._connectivityStack.add_child(frameOf('wifi'));
-        this._connectivityStack.add_child(frameOf('bluetooth'));
-
         // Built-in modules keep their fixed order; arrange mode only dims them
         // for removal.
         this._builtInButtons = [
@@ -2254,81 +2457,38 @@ export class ControlCenterPanel extends PanelMenu.Button {
             // Arranging dims the modules themselves rather than the grid, so
             // the edit frames drawn over them stay crisp.
             module.widget.opacity = this._editMode && !hidden ? 110 : 255;
+
+            if (hidden)
+                module.frame.get_parent()?.remove_child(module.frame);
         }
 
+        // Seed a cell for every visible module that has none yet; after that
+        // the saved rect is authoritative and dragging owns it.
+        let seeded = false;
         const occupied = [];
-        const place = (actor, rect) => {
-            this._placeChild(actor, rect, this._toggleGrid, this._customLayout);
-        };
-        const byId = id => this._builtInModules.find(module => module.id === id);
-        const wifiVisible = !this._hiddenBuiltIns.has('wifi');
-        const bluetoothVisible = !this._hiddenBuiltIns.has('bluetooth');
-        const connectivityVisible = wifiVisible || bluetoothVisible;
-        const connectivityHeight = Number(wifiVisible) + Number(bluetoothVisible);
-        this._connectivityStack.visible = connectivityVisible;
-        if (connectivityVisible) {
-            const connectivityRect = {
-                x: 0, y: 0, w: 2, h: connectivityHeight,
-            };
-            place(this._connectivityStack, connectivityRect);
-            occupied.push(connectivityRect);
-        } else
-            this._connectivityStack.get_parent()?.remove_child(this._connectivityStack);
+        for (const module of this._builtInModules) {
+            if (this._hiddenBuiltIns.has(module.id))
+                continue;
 
-        const media = byId('media');
-        const mediaVisible = media && !this._hiddenBuiltIns.has('media');
-        if (mediaVisible) {
-            const mediaRect = {x: 2, y: 0, w: 2, h: 2};
-            place(media.frame, mediaRect);
-            occupied.push(mediaRect);
-        } else if (media)
-            media.frame.get_parent()?.remove_child(media.frame);
-
-        let nextRow = Math.max(connectivityHeight, mediaVisible ? 2 : 0);
-        const placeModules = ids => {
-            let x = 0;
-            let y = nextRow;
-            let bottom = nextRow;
-
-            for (const id of ids) {
-                const module = byId(id);
-                if (!module)
-                    continue;
-                if (this._hiddenBuiltIns.has(id)) {
-                    module.frame.get_parent()?.remove_child(module.frame);
-                    continue;
-                }
-
-                const width = module.size === 'small' ? 1 : 2;
-                const height = module.size === 'large' ? 2 : 1;
-                if (x + width > CUSTOM_COLUMNS) {
-                    x = 0;
-                    y = bottom;
-                }
-
-                const rect = {x, y, w: width, h: height};
-                place(module.frame, rect);
-                occupied.push(rect);
-                x += width;
-                bottom = Math.max(bottom, y + height);
+            const w = module.size === 'small' ? 1 : 2;
+            const h = module.size === 'large' ? 2 : 1;
+            let rect = this._builtInLayout.get(module.id);
+            if (!rect || rect.w !== w || rect.h !== h) {
+                rect = this._firstFreeSlot(occupied, w, h);
+                this._builtInLayout.set(module.id, rect);
+                seeded = true;
             }
-
-            if (bottom > nextRow)
-                nextRow = bottom;
-        };
-
-        placeModules([
-            'airdrop', 'screenshot', 'display',
-            'darkmode', 'record', 'focus',
-            'timer', 'calculator',
-        ]);
+            occupied.push(rect);
+        }
 
         const gridHeight = occupied.reduce((height, rect) =>
             Math.max(height, rect.y + rect.h), 0);
         this._builtInGridOffset = gridHeight - BUILTIN_GRID_BASE_ROWS;
         this._builtInGridRects = occupied;
-        this._toggleGrid.visible = occupied.length > 0 || this._adopted.size > 0;
         this._relayoutCustomGrid();
+
+        if (seeded)
+            this._saveBuiltInLayout();
     }
 
     _applyBuiltInSizePresentation(module) {
@@ -2382,12 +2542,10 @@ export class ControlCenterPanel extends PanelMenu.Button {
         this._relayoutBuiltInGrid();
         this._syncBuiltInOverlays();
         this._saveLayout();
+        this._saveBuiltInLayout();
     }
 
-    /**
-     * One edit frame per visible built-in module, in arrange mode only. Built-ins
-     * keep their order, so their arrange frame only needs the "−" badge.
-     */
+    /** One draggable edit frame per visible built-in module, in arrange mode. */
     _syncBuiltInOverlays() {
         for (const module of this._builtInModules) {
             const key = this._builtInOverlayKey(module);
@@ -2400,8 +2558,11 @@ export class ControlCenterPanel extends PanelMenu.Button {
             if (this._overlays.has(key))
                 continue;
 
-            const overlay = new CCEditOverlay({rearrangeable: false});
+            const overlay = new CCEditOverlay({rearrangeable: true, resizable: false});
+            overlay.connect('move-request', () => this._beginDrag(module.id, 'move'));
             overlay.connect('remove-request', () => this._setBuiltInVisible(module.id, false));
+            overlay.connect('notify::hover', () =>
+                this._setEditHover(module.id, overlay.hover));
 
             this._overlays.set(key, overlay);
             module.frame.add_child(overlay);
@@ -2476,30 +2637,29 @@ export class ControlCenterPanel extends PanelMenu.Button {
             x_align: Clutter.ActorAlign.CENTER,
         });
 
-        const previous = new CCIconButton({
-            iconName: 'ext:media-previous',
+        const previous = new SpringMediaButton({
+            kind: 'skip',
+            direction: -1,
             styleClass: 'cc-media-button',
             accessibleName: this._gettext('Previous'),
         });
-        addPressFeedback(previous);
         previous.connect('clicked', () => this._mpris?.previous());
         this._mediaControls.add_child(previous);
 
-        this._playPauseButton = new CCIconButton({
-            iconName: 'ext:media-play',
+        this._playPauseButton = new SpringMediaButton({
+            kind: 'toggle',
             styleClass: 'cc-media-button cc-media-button-primary',
             accessibleName: this._gettext('Play / Pause'),
         });
-        addPressFeedback(this._playPauseButton);
         this._playPauseButton.connect('clicked', () => this._mpris?.playPause());
         this._mediaControls.add_child(this._playPauseButton);
 
-        const next = new CCIconButton({
-            iconName: 'ext:media-next',
+        const next = new SpringMediaButton({
+            kind: 'skip',
+            direction: 1,
             styleClass: 'cc-media-button',
             accessibleName: this._gettext('Next'),
         });
-        addPressFeedback(next);
         next.connect('clicked', () => this._mpris?.next());
         this._mediaControls.add_child(next);
 
@@ -2517,7 +2677,8 @@ export class ControlCenterPanel extends PanelMenu.Button {
      * @returns {{card: St.BoxLayout, row: CCSliderRow}}
      */
     _buildSliderCard({title, startIcon, endIcon, accessibleName,
-        actionIcon = null, actionAccessibleName = '', onAction = null}) {
+        actionIcon = null, actionAccessibleName = '', onAction = null,
+        squash = false}) {
         const card = new St.BoxLayout({
             style_class: 'cc-card cc-slider-card',
             orientation: Clutter.Orientation.VERTICAL,
@@ -2533,7 +2694,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
 
         const row = new CCSliderRow({
             startIcon, endIcon, accessibleName,
-            actionIcon, actionAccessibleName, onAction,
+            actionIcon, actionAccessibleName, onAction, squash,
         });
         card.add_child(row);
 
@@ -2769,6 +2930,10 @@ export class ControlCenterPanel extends PanelMenu.Button {
             this._destroyEditOverlays();
         }
 
+        // Add Control / Done just became visible (or the edit buttons went
+        // away): opt the new surfaces into Blur My Shell.
+        this._offerBubblesToBlurMyShell();
+
         if (!enabled)
             this._hideGallery();
     }
@@ -2782,6 +2947,8 @@ export class ControlCenterPanel extends PanelMenu.Button {
         overlay.connect('move-request', () => this._beginDrag(identifier, 'move'));
         overlay.connect('resize-request', () => this._beginDrag(identifier, 'resize'));
         overlay.connect('remove-request', () => this._removeCustomControl(identifier));
+        overlay.connect('notify::hover', () =>
+            this._setEditHover(identifier, overlay.hover));
 
         this._overlays.set(identifier, overlay);
         const rect = this._layout.get(identifier) ?? this._nextFreeRect();
@@ -2826,6 +2993,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
     _showGallery() {
         this._refreshGallery();
         this._switchGalleryPage(true);
+        this._offerBubblesToBlurMyShell();
     }
 
     _hideGallery() {
@@ -3224,15 +3392,54 @@ export class ControlCenterPanel extends PanelMenu.Button {
      *
      * @returns {Array<{x: number, y: number, w: number, h: number}>}
      */
-    _liveRects() {
-        const rects = [];
-        for (const identifier of this._adopted.keys()) {
-            const storedRect = this._layout.get(identifier);
-            const rect = storedRect ? this._effectiveCustomRect(storedRect) : null;
-            if (rect)
-                rects.push(rect);
+    _moduleOf(identifier) {
+        return this._builtInModules.find(module => module.id === identifier) ?? null;
+    }
+
+    _visibleTileIds() {
+        const ids = [];
+        for (const module of this._builtInModules) {
+            if (!this._hiddenBuiltIns.has(module.id) &&
+                this._builtInLayout.has(module.id))
+                ids.push(module.id);
         }
-        return rects;
+        for (const identifier of this._adopted.keys())
+            ids.push(identifier);
+        return ids;
+    }
+
+    _absRect(identifier) {
+        if (this._moduleOf(identifier))
+            return this._builtInLayout.get(identifier) ?? null;
+
+        const stored = this._layout.get(identifier);
+        return stored ? this._effectiveCustomRect(stored) : null;
+    }
+
+    _setAbsRect(identifier, rect) {
+        if (this._moduleOf(identifier)) {
+            this._builtInLayout.set(identifier, {...rect});
+            return;
+        }
+        this._layout.set(identifier, this._storedCustomRect(rect));
+    }
+
+    _tileAtCell(col, row, exclude) {
+        for (const identifier of this._visibleTileIds()) {
+            if (identifier === exclude)
+                continue;
+            const rect = this._absRect(identifier);
+            if (rect && col >= rect.x && col < rect.x + rect.w &&
+                row >= rect.y && row < rect.y + rect.h)
+                return identifier;
+        }
+        return null;
+    }
+
+    _liveRects() {
+        return this._visibleTileIds()
+            .map(identifier => this._absRect(identifier))
+            .filter(Boolean);
     }
 
     _effectiveCustomRect(rect) {
@@ -3244,8 +3451,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
     }
 
     _nextFreeRect() {
-        const rect = this._firstFreeSlot(
-            [...this._builtInGridRects, ...this._liveRects()],
+        const rect = this._firstFreeSlot(this._liveRects(),
             DEFAULT_SPAN_W, DEFAULT_SPAN_H);
         return this._storedCustomRect(rect);
     }
@@ -3268,58 +3474,186 @@ export class ControlCenterPanel extends PanelMenu.Button {
 
     /**
      * Pushes items that overlap another one into the first free slot. The item
-     * the user just placed wins its cell, so dragging A onto B moves B.
+     * the user just placed wins its cell.
      *
      * @param {string} [priority] identifier to keep in place
      */
     _resolveCollisions(priority = null) {
-        const order = [...this._adopted.keys()].filter(id => this._layout.has(id));
+        const order = this._visibleTileIds();
         if (priority && order.includes(priority)) {
             order.splice(order.indexOf(priority), 1);
             order.unshift(priority);
         }
 
-        const occupied = [...this._builtInGridRects];
-
+        const occupied = [];
         for (const identifier of order) {
-            const rect = this._effectiveCustomRect(this._layout.get(identifier));
+            const rect = this._absRect(identifier);
+            if (!rect)
+                continue;
             if (!occupied.some(other => rectsOverlap(rect, other))) {
                 occupied.push(rect);
                 continue;
             }
 
             const free = this._firstFreeSlot(occupied, rect.w, rect.h);
-            this._layout.set(identifier, this._storedCustomRect(free));
+            this._setAbsRect(identifier, free);
             occupied.push(free);
         }
     }
 
-    /** Number of rows the custom grid currently needs. */
+    /** Number of rows the shared grid currently needs. */
     _rowCount() {
         let rows = 0;
-        for (const rect of [...this._builtInGridRects, ...this._liveRects()])
+        for (const rect of this._liveRects())
             rows = Math.max(rows, rect.y + rect.h);
         return Math.max(1, rows);
     }
 
-    /** Re-places every adopted control (and its edit overlay) in its cell. */
+    _placeTile(identifier, rect) {
+        const module = this._moduleOf(identifier);
+        if (module) {
+            this._placeChild(module.frame, rect, this._toggleGrid, this._customLayout);
+            return;
+        }
+
+        const record = this._adopted.get(identifier);
+        if (record)
+            this._placeCustomRecord(record, rect);
+
+        const overlay = this._overlays.get(identifier);
+        if (overlay) {
+            this._placeChild(overlay, rect, this._customGrid, this._customLayout);
+            this._shapeOverlay(overlay, rect);
+        }
+    }
+
+    _overlayFor(identifier) {
+        const module = this._moduleOf(identifier);
+        return this._overlays.get(module
+            ? this._builtInOverlayKey(module) : identifier) ?? null;
+    }
+
+    _shapeOverlay(overlay, rect) {
+        if (rect.w > 1 && rect.h > 1)
+            overlay.add_style_class_name('cc-edit-shape-card');
+        else
+            overlay.remove_style_class_name('cc-edit-shape-card');
+    }
+
+    _setEditHover(identifier, hovered) {
+        const module = this._moduleOf(identifier);
+        const actor = module ? module.frame : this._adopted.get(identifier)?.item;
+        if (!actor)
+            return;
+
+        actor.remove_all_transitions();
+        actor.set_pivot_point(0.5, 0.5);
+        const scale = hovered ? 1.06 : 1;
+        if (!animationsEnabled()) {
+            actor.set({scale_x: scale, scale_y: scale});
+            return;
+        }
+
+        actor.ease({
+            scale_x: scale,
+            scale_y: scale,
+            duration: hovered ? 120 : 170,
+            mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
+        });
+    }
+
+    /** Re-places every tile (built-in and added) and the vacant-slot dots. */
     _relayoutCustomGrid() {
         this._resolveCollisions();
 
-        for (const [identifier, record] of this._adopted) {
-            const storedRect = this._layout.get(identifier);
-            if (!storedRect)
+        for (const identifier of this._visibleTileIds()) {
+            const rect = this._absRect(identifier);
+            if (!rect)
                 continue;
-            const rect = this._effectiveCustomRect(storedRect);
-
-            this._placeCustomRecord(record, rect);
-
-            const overlay = this._overlays.get(identifier);
+            this._placeTile(identifier, rect);
+            const overlay = this._overlayFor(identifier);
             if (overlay)
-                this._placeChild(overlay, rect, this._customGrid, this._customLayout);
+                this._shapeOverlay(overlay, rect);
         }
 
-        this._toggleGrid.visible = this._builtInGridRects.length > 0 || this._adopted.size > 0;
+        this._updateSlotDots();
+        this._toggleGrid.visible = this._visibleTileIds().length > 0;
+    }
+
+    _updateSlotDots(rects = null) {
+        if (!this._editMode) {
+            for (const dot of this._slotDots.values()) {
+                dot.get_parent()?.remove_child(dot);
+                dot.destroy();
+            }
+            this._slotDots.clear();
+            return;
+        }
+
+        const occupied = new Set();
+        let rows = 1;
+        for (const rect of rects ?? this._liveRects()) {
+            rows = Math.max(rows, rect.y + rect.h);
+            for (let y = rect.y; y < rect.y + rect.h; y++) {
+                for (let x = rect.x; x < rect.x + rect.w; x++)
+                    occupied.add(`${x},${y}`);
+            }
+        }
+
+        const desired = new Set();
+        for (let y = 0; y < rows; y++) {
+            for (let x = 0; x < CUSTOM_COLUMNS; x++) {
+                if (!occupied.has(`${x},${y}`))
+                    desired.add(`${x},${y}`);
+            }
+        }
+
+        const accent = currentAccentName();
+        for (const key of desired) {
+            let dot = this._slotDots.get(key);
+            if (!dot) {
+                dot = new St.Widget({
+                    style_class: `cc-slot-dot cc-accent-${accent}`,
+                    reactive: false,
+                    can_focus: false,
+                    opacity: 0,
+                });
+                this._slotDots.set(key, dot);
+                this._customGrid.insert_child_at_index(dot, 0);
+                const [x, y] = key.split(',').map(Number);
+                this._placeChild(dot, {x, y, w: 1, h: 1},
+                    this._customGrid, this._customLayout);
+            }
+            dot.remove_all_transitions();
+            if (!animationsEnabled())
+                dot.opacity = 71;
+            else
+                dot.ease({
+                    opacity: 71,
+                    duration: 200,
+                    mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
+                });
+        }
+
+        for (const [key, dot] of [...this._slotDots]) {
+            if (desired.has(key))
+                continue;
+            this._slotDots.delete(key);
+            dot.remove_all_transitions();
+            const finish = () => {
+                dot.get_parent()?.remove_child(dot);
+                dot.destroy();
+            };
+            if (!animationsEnabled())
+                finish();
+            else
+                dot.ease({
+                    opacity: 0,
+                    duration: 180,
+                    mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
+                    onComplete: finish,
+                });
+        }
     }
 
     /**
@@ -3376,91 +3710,395 @@ export class ControlCenterPanel extends PanelMenu.Button {
      * @param {'move'|'resize'} mode
      */
     _beginDrag(identifier, mode) {
-        const storedRect = this._layout.get(identifier);
-        if (!storedRect || !this._adopted.has(identifier) || this._drag)
+        const rect = this._absRect(identifier);
+        if (!rect || this._drag)
             return;
-        const rect = this._effectiveCustomRect(storedRect);
+        if (mode === 'resize' && this._moduleOf(identifier))
+            return;
 
-        const event = Clutter.get_current_event();
-        const point = event ? this._gridPoint(event) : null;
+        const point = this._gridPointer();
         if (!point)
             return;
 
-        const cell = this._cellAt(point.x, point.y);
+        const {cellW, cellH} = this._cellPixelSize();
+        const base = new Map();
+        for (const id of this._visibleTileIds())
+            base.set(id, {...this._absRect(id)});
 
         this._drag = {
             identifier,
             mode,
-            rect,
+            rect: {...rect},
             origin: {...rect},
-            // Remember which cell was grabbed so the item keeps its offset
-            // under the pointer instead of snapping its corner to it.
-            grabCol: cell.col,
-            grabRow: cell.row,
+            cellW,
+            cellH,
+            grabX: point.x - rect.x * cellW,
+            grabY: point.y - rect.y * cellH,
+            base,
+            applied: new Map(base),
+            preview: new Map(),
         };
 
         this._customGrid.add_style_class_name('cc-dragging');
-        this._stageMotionId = global.stage.connect('motion-event', (_actor, motionEvent) => {
-            this._onDragMotion(motionEvent);
-            return Clutter.EVENT_PROPAGATE;
-        });
-        this._stageReleaseId = global.stage.connect('button-release-event', () => {
-            this._endDrag();
-            return Clutter.EVENT_PROPAGATE;
-        });
+        this._setEditLift(identifier, true);
+
+        // The press grabs the pointer, so the overlay keeps receiving motion and
+        // release; the stage's captured-event is not delivered while grabbed.
+        const grab = this._overlayFor(identifier) ?? this._tileActors(identifier)[0];
+        this._dragGrab = grab ?? null;
+        if (grab) {
+            this._stageMotionId = grab.connect('motion-event', () => {
+                this._onDragMotion();
+                return Clutter.EVENT_PROPAGATE;
+            });
+            this._stageReleaseId = grab.connect('button-release-event', () => {
+                this._endDrag();
+                return Clutter.EVENT_STOP;
+            });
+        }
     }
 
-    _onDragMotion(event) {
+    _gridPointer() {
+        const [x, y] = global.get_pointer();
+        const [ok, localX, localY] =
+            this._customGrid.transform_stage_point(x, y);
+        return ok ? {x: localX, y: localY} : null;
+    }
+
+    _cellPixelSize() {
+        const width = this._customGrid.get_width();
+        const height = this._customGrid.get_height();
+        const rows = this._rowCount();
+        return {
+            cellW: Math.max(1,
+                (width - (CUSTOM_COLUMNS - 1) * CUSTOM_SPACING) / CUSTOM_COLUMNS),
+            cellH: Math.max(1,
+                (height - (rows - 1) * CUSTOM_SPACING) / rows),
+        };
+    }
+
+    _onDragMotion() {
         const drag = this._drag;
         if (!drag)
             return;
 
-        const point = this._gridPoint(event);
+        const point = this._gridPointer();
         if (!point)
             return;
 
-        const cell = this._cellAt(point.x, point.y);
-
         if (drag.mode === 'move') {
-            drag.rect.x = Math.clamp(drag.origin.x + cell.col - drag.grabCol, 0,
-                CUSTOM_COLUMNS - drag.rect.w);
-            drag.rect.y = Math.max(0, drag.origin.y + cell.row - drag.grabRow);
-        } else {
-            drag.rect.w = Math.clamp(cell.col - drag.rect.x + 1, 1,
-                CUSTOM_COLUMNS - drag.rect.x);
-            drag.rect.h = Math.max(1, cell.row - drag.rect.y + 1);
+            const {cellW, cellH} = drag;
+
+            // Layout layer: snap to the cell under the pointer and reflow.
+            const col = clamp(Math.floor(point.x / (cellW + CUSTOM_SPACING)),
+                0, CUSTOM_COLUMNS - drag.rect.w);
+            const row = Math.max(0,
+                Math.floor(point.y / (cellH + CUSTOM_SPACING)));
+            const moved = col !== drag.rect.x || row !== drag.rect.y;
+            if (moved) {
+                drag.rect.x = col;
+                drag.rect.y = row;
+                this._placeTile(drag.identifier, drag.rect);
+            }
+
+            // Visual layer: glide under the pointer, offset from the cell.
+            const freeX = point.x - drag.grabX;
+            const freeY = point.y - drag.grabY;
+            for (const actor of this._tileActors(drag.identifier)) {
+                actor.translation_x = freeX - drag.rect.x * cellW;
+                actor.translation_y = freeY - drag.rect.y * cellH;
+            }
+
+            if (!moved)
+                return;
+
+            const preview = this._previewRects(drag.base,
+                drag.identifier, drag.rect);
+            for (const [id, rect] of preview) {
+                if (id === drag.identifier)
+                    continue;
+                const applied = drag.applied.get(id);
+                if (applied && applied.x === rect.x && applied.y === rect.y &&
+                    applied.w === rect.w && applied.h === rect.h)
+                    continue;
+                this._moveTileEased(id, rect, applied, drag.cellW, drag.cellH);
+                drag.applied.set(id, rect);
+            }
+            drag.preview = preview;
+            this._updateSlotDots([...preview.values()]);
+            return;
         }
 
-        const record = this._adopted.get(drag.identifier);
-        if (record)
-            this._placeCustomRecord(record, drag.rect);
+        const cell = this._cellAt(point.x, point.y);
+        drag.rect.w = clamp(cell.col - drag.rect.x + 1, 1,
+            CUSTOM_COLUMNS - drag.rect.x);
+        drag.rect.h = Math.max(1, cell.row - drag.rect.y + 1);
+        this._placeTile(drag.identifier, drag.rect);
+    }
 
-        const overlay = this._overlays.get(drag.identifier);
+
+
+
+
+
+
+    _previewRects(base, draggedId, draggedRect) {
+        const rects = new Map(base);
+        rects.set(draggedId, {...draggedRect});
+
+        const order = [draggedId,
+            ...[...base.keys()].filter(id => id !== draggedId)];
+        const occupied = [];
+        const out = new Map();
+        const hole = base.get(draggedId);
+        let holeUsed = false;
+
+        for (const id of order) {
+            let rect = rects.get(id);
+            if (!rect)
+                continue;
+
+            if (id !== draggedId && occupied.some(other => rectsOverlap(rect, other))) {
+                // Prefer the cell the dragged tile vacated, then the nearest
+                // free cell, so nothing jumps across the panel.
+                const fitsHole = !holeUsed && hole &&
+                    hole.w === rect.w && hole.h === rect.h &&
+                    !occupied.some(other =>
+                        rectsOverlap({...rect, x: hole.x, y: hole.y}, other));
+                if (fitsHole) {
+                    rect = {...rect, x: hole.x, y: hole.y};
+                    holeUsed = true;
+                } else {
+                    rect = this._nearestFreeSlot(occupied, rect.w, rect.h, rect);
+                }
+            }
+
+            out.set(id, rect);
+            occupied.push(rect);
+        }
+        return out;
+    }
+
+    _nearestFreeSlot(occupied, w, h, from) {
+        const maxRow = occupied.reduce((max, rect) =>
+            Math.max(max, rect.y + rect.h), 0) + h + 1;
+        let best = null;
+        let bestDistance = Infinity;
+
+        for (let y = 0; y <= maxRow; y++) {
+            for (let x = 0; x + w <= CUSTOM_COLUMNS; x++) {
+                const rect = {x, y, w, h};
+                if (occupied.some(other => rectsOverlap(rect, other)))
+                    continue;
+                const distance = Math.abs(x - from.x) + Math.abs(y - from.y);
+                if (distance < bestDistance) {
+                    bestDistance = distance;
+                    best = rect;
+                }
+            }
+        }
+        return best ?? this._firstFreeSlot(occupied, w, h);
+    }
+
+    _tileActors(identifier) {
+        const module = this._moduleOf(identifier);
+        if (module)
+            return [module.frame];
+
+        const actors = [];
+        const record = this._adopted.get(identifier);
+        if (record) {
+            actors.push(record.item);
+            if (record.tint)
+                actors.push(record.tint);
+        }
+        const overlay = this._overlays.get(identifier);
         if (overlay)
-            this._placeChild(overlay, drag.rect, this._customGrid, this._customLayout);
+            actors.push(overlay);
+        return actors;
+    }
+
+
+    _moveTileEased(identifier, rect, from, cellW, cellH) {
+        const actors = this._tileActors(identifier);
+        this._placeTile(identifier, rect);
+        if (!from)
+            return;
+
+        const dx = (from.x - rect.x) * cellW;
+        const dy = (from.y - rect.y) * cellH;
+        if (dx === 0 && dy === 0)
+            return;
+
+        // Carry any in-flight offset so the tile keeps gliding from where it
+        // is instead of snapping for a frame.
+        for (const actor of actors)
+            this._springTile([actor], actor.translation_x + dx, actor.translation_y + dy);
+    }
+
+    _springTile(actors, dx, dy) {
+        if (!animationsEnabled()) {
+            for (const actor of actors) {
+                actor.translation_x = 0;
+                actor.translation_y = 0;
+            }
+            return;
+        }
+
+        for (const actor of actors) {
+            if (!isActorValid(actor))
+                continue;
+            const x = new Spring(dx, 220.0, 30.0);
+            const y = new Spring(dy, 220.0, 30.0);
+            x.target = 0.0;
+            y.target = 0.0;
+            actor.translation_x = dx;
+            actor.translation_y = dy;
+            this._tileSprings.set(actor, {x, y});
+        }
+        this._ensureTileSpringTicker();
+    }
+
+    _ensureTileSpringTicker() {
+        if (this._tileSpringTickId)
+            return;
+        this._tileSpringLastUs = 0;
+        this._tileSpringTickId = global.stage.connect('before-update',
+            () => this._tileSpringStep());
+    }
+
+    _tileSpringStep() {
+        const now = GLib.get_monotonic_time();
+        if (!this._tileSpringLastUs) {
+            this._tileSpringLastUs = now;
+            return;
+        }
+        let dt = (now - this._tileSpringLastUs) / 1e6;
+        this._tileSpringLastUs = now;
+        dt = Math.min(Math.max(dt, 0.001), 0.05);
+
+        for (const [actor, springs] of this._tileSprings) {
+            if (!isActorValid(actor)) {
+                this._tileSprings.delete(actor);
+                continue;
+            }
+            springs.x.step(dt);
+            springs.y.step(dt);
+            actor.translation_x = springs.x.value;
+            actor.translation_y = springs.y.value;
+            if (springs.x.settled && springs.y.settled) {
+                actor.translation_x = 0;
+                actor.translation_y = 0;
+                this._tileSprings.delete(actor);
+            }
+        }
+
+        if (this._tileSprings.size === 0) {
+            try {
+                global.stage.disconnect(this._tileSpringTickId);
+            } catch {
+                // Stage going away.
+            }
+            this._tileSpringTickId = 0;
+        }
+    }
+
+    _stopTileSprings() {
+        this._tileSprings.clear();
+        if (this._tileSpringTickId) {
+            try {
+                global.stage.disconnect(this._tileSpringTickId);
+            } catch {
+                // Stage going away.
+            }
+            this._tileSpringTickId = 0;
+        }
+    }
+
+    _setEditLift(identifier, lifted) {
+        const scale = lifted ? 1.08 : 1;
+        for (const actor of this._tileActors(identifier)) {
+            actor.remove_all_transitions();
+            actor.set_pivot_point(0.5, 0.5);
+            if (!animationsEnabled()) {
+                actor.set({scale_x: scale, scale_y: scale});
+                continue;
+            }
+            actor.ease({
+                scale_x: scale,
+                scale_y: scale,
+                duration: lifted ? 140 : 220,
+                mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
+            });
+        }
     }
 
     _endDrag() {
-        if (this._stageMotionId) {
-            global.stage.disconnect(this._stageMotionId);
-            this._stageMotionId = 0;
-        }
-        if (this._stageReleaseId) {
-            global.stage.disconnect(this._stageReleaseId);
-            this._stageReleaseId = 0;
+        if (this._dragGrab) {
+            if (this._stageMotionId) {
+                try {
+                    this._dragGrab.disconnect(this._stageMotionId);
+                } catch {
+                    // Grab actor already gone.
+                }
+                this._stageMotionId = 0;
+            }
+            if (this._stageReleaseId) {
+                try {
+                    this._dragGrab.disconnect(this._stageReleaseId);
+                } catch {
+                    // Grab actor already gone.
+                }
+                this._stageReleaseId = 0;
+            }
+            this._dragGrab = null;
         }
 
         const drag = this._drag;
         this._drag = null;
         this._customGrid.remove_style_class_name('cc-dragging');
-
         if (!drag)
             return;
 
-        this._layout.set(drag.identifier, this._storedCustomRect(drag.rect));
+        const actors = this._tileActors(drag.identifier);
+        const offsets = actors.map(actor => ({
+            actor,
+            x: actor.translation_x,
+            y: actor.translation_y,
+        }));
+
+        this._setAbsRect(drag.identifier, drag.rect);
+        for (const [id, rect] of drag.preview) {
+            if (id !== drag.identifier)
+                this._setAbsRect(id, rect);
+        }
+
+        const committed = this._absRect(drag.identifier);
+        if (committed)
+            this._placeTile(drag.identifier, committed);
+
+        for (const {actor, x, y} of offsets) {
+            actor.remove_all_transitions();
+            if (!animationsEnabled()) {
+                actor.set({
+                    scale_x: 1, scale_y: 1,
+                    translation_x: 0, translation_y: 0,
+                });
+                continue;
+            }
+            actor.ease({
+                scale_x: 1,
+                scale_y: 1,
+                duration: 320,
+                mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
+            });
+            this._springTile([actor], x, y);
+        }
+
         this._resolveCollisions(drag.identifier);
         this._relayoutCustomGrid();
         this._saveLayout();
+        this._saveBuiltInLayout();
     }
 
     /**
@@ -3483,7 +4121,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
         const cellH = Math.max(1, (height - (rows - 1) * CUSTOM_SPACING) / rows);
 
         return {
-            col: Math.clamp(Math.floor(x / (cellW + CUSTOM_SPACING)), 0, CUSTOM_COLUMNS - 1),
+            col: clamp(Math.floor(x / (cellW + CUSTOM_SPACING)), 0, CUSTOM_COLUMNS - 1),
             row: Math.max(0, Math.floor(y / (cellH + CUSTOM_SPACING))),
         };
     }
@@ -3527,6 +4165,22 @@ export class ControlCenterPanel extends PanelMenu.Button {
         } catch (e) {
             console.warn(`${LOG_PREFIX} cannot read ${BUILTIN_SIZES_KEY}: ${e.message}`);
         }
+
+        try {
+            for (const raw of this._settings.get_strv(BUILTIN_LAYOUT_KEY)) {
+                const entry = JSON.parse(raw);
+                if (typeof entry?.t !== 'string')
+                    continue;
+                this._builtInLayout.set(entry.t, {
+                    x: Math.max(0, entry.x | 0),
+                    y: Math.max(0, entry.y | 0),
+                    w: Math.max(1, entry.w | 0),
+                    h: Math.max(1, entry.h | 0),
+                });
+            }
+        } catch (e) {
+            console.warn(`${LOG_PREFIX} cannot read ${BUILTIN_LAYOUT_KEY}: ${e.message}`);
+        }
     }
 
     /** @returns {Map<string, {x: number, y: number, w: number, h: number}>} */
@@ -3550,7 +4204,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
                 const isDefaultLayout = migrateDefault && !hasBaselineLayout &&
                     entry.x === 0 && entry.y === 0;
                 layout.set(entry.t, {
-                    x: isDefaultLayout ? 2 : Math.clamp(entry.x | 0, 0,
+                    x: isDefaultLayout ? 2 : clamp(entry.x | 0, 0,
                         CUSTOM_COLUMNS - DEFAULT_SPAN_W),
                     y: isDefaultLayout ? 4 : Math.max(0, entry.y | 0) +
                         (hasBaselineLayout ? 0 : BUILTIN_GRID_BASE_ROWS),
@@ -3600,6 +4254,24 @@ export class ControlCenterPanel extends PanelMenu.Button {
         }
 
         this._settings.set_strv(CUSTOM_LAYOUT_KEY, entries);
+    }
+
+    _saveBuiltInLayout() {
+        if (!this._settings)
+            return;
+
+        const entries = [];
+        for (const module of this._builtInModules) {
+            const rect = this._builtInLayout.get(module.id);
+            if (!rect)
+                continue;
+            entries.push(JSON.stringify({
+                t: module.id, x: rect.x, y: rect.y, w: rect.w, h: rect.h,
+                v: CUSTOM_LAYOUT_SIZE_VERSION,
+            }));
+        }
+
+        this._settings.set_strv(BUILTIN_LAYOUT_KEY, entries);
     }
 
     /* -------------------------------------------------------- liquid glass */
@@ -3724,6 +4396,22 @@ export class ControlCenterPanel extends PanelMenu.Button {
         this._refreshAdaptiveTheme().catch(() => {});
     }
 
+    /**
+     * Starts the backdrop loop just after the menu has painted. Reading the
+     * backdrop goes through a screen capture, and letting that run on the open
+     * path is what makes the menu feel sluggish before it appears.
+     */
+    _scheduleAdaptiveThemeStart() {
+        if (this._themeStartId || this._themeLoopId)
+            return;
+
+        this._themeStartId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 90, () => {
+            this._themeStartId = 0;
+            this._startAdaptiveThemeLoop();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
     _stopAdaptiveThemeLoop() {
         if (!this._themeLoopId)
             return;
@@ -3760,6 +4448,10 @@ export class ControlCenterPanel extends PanelMenu.Button {
         if (this._themeRetryId) {
             GLib.source_remove(this._themeRetryId);
             this._themeRetryId = 0;
+        }
+        if (this._themeStartId) {
+            GLib.source_remove(this._themeStartId);
+            this._themeStartId = 0;
         }
         this._stopAdaptiveThemeLoop();
     }
@@ -4349,7 +5041,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
             return;
 
         const maxVolume = this._mixerControl.get_vol_max_norm();
-        const value = stream.is_muted ? 0 : Math.clamp(stream.volume / maxVolume, 0, 1);
+        const value = stream.is_muted ? 0 : clamp(stream.volume / maxVolume, 0, 1);
 
         this._volumeSliderSyncing = true;
         this._volumeRow.slider.value = value;
@@ -4452,7 +5144,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
         }
 
         this._brightnessSliderSyncing = true;
-        this._brightnessRow.slider.value = Math.clamp(value, 0, 1);
+        this._brightnessRow.slider.value = clamp(value, 0, 1);
         this._brightnessSliderSyncing = false;
     }
 
@@ -4503,7 +5195,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
         else
             this._resetMediaArtwork();
 
-        setIcon(this._playPauseButton.icon,
+        this._playPauseButton.setIcon(
             playing ? 'ext:media-pause' : 'ext:media-play');
 
         // Dim the transport row while there is nothing to control.
@@ -4896,6 +5588,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
     destroy() {
         this._destroyed = true;
         this._cancelAdaptiveTheme();
+        this._stopTileSprings();
         this._menuGlass?.destroy();
         this._menuGlass = null;
 
@@ -5243,32 +5936,9 @@ class CCStatusIndicator extends PanelMenu.Button {
                 this.menu.box.add_style_class_name('cc-blur-active');
         }
 
-        this._menuGlass = glassAvailable
-            ? new MenuGlass({
-                path,
-                owner: 'status-menu',
-                menu: this.menu,
-                // With Follow BMS the complete status sheet is one region;
-                // native glass uses the same single-sheet geometry otherwise.
-                collect: () => blurOnly && glassSetting('follow-bms', false)
-                    ? [] : blurOnly ? [this.menu.box] : collectBubbles(this.menu.box),
-                ...(blurOnly
-                    ? {
-                        onActive: active => {
-                            this._statusBackdropActive = active;
-                            this._syncStatusGlass(active || this._statusBmsActive);
-                        },
-                        onBlurredElsewhere: active => {
-                            this._statusBmsActive = active;
-                            this._statusHasBackdropSample = active;
-                            this._syncStatusGlass(this._statusBackdropActive || active);
-                        },
-                    }
-                    : bubbleMaterialHandlers(this.menu.box)),
-                radiusOf: actor => blurOnly ? 22 : glassRadiusOf(actor),
-                material: blurOnly ? STATUS_MENU_GLASS : MENU_GLASS,
-            })
-            : null;
+        // The status sheet is blurred by Blur My Shell or the plain effect in
+        // blur.js; there is no glass surface to host here.
+        this._menuGlass = null;
 
         this._section = new PopupMenu.PopupMenuSection();
         this.menu.addMenuItem(this._section);

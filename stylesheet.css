@@ -735,8 +735,9 @@
 .cc-pill-content {
     spacing: 10px;
     /* The tile's padding, moved off the button so the tint layer can cover the
-     * whole capsule. */
-    padding: 8px 10px;
+     * whole capsule. A little more on the left, with the roomier disc below,
+     * nests the icon inside the capsule's curve. */
+    padding: 7px 10px 7px 13px;
 }
 
 .cc-pill.cc-size-small .cc-pill-content {
@@ -747,6 +748,8 @@
 .cc-pill.cc-size-small .cc-pill-icon-circle {
     width: 28px;
     height: 28px;
+    min-width: 28px;
+    min-height: 28px;
 }
 
 /* Bluetooth and AirDrop become icon-only circles when individually resized. */
@@ -754,6 +757,8 @@
 .cc-airdrop-pill.cc-size-small .cc-pill-icon-circle {
     width: 36px;
     height: 36px;
+    min-width: 36px;
+    min-height: 36px;
 }
 
 .cc-pill.cc-size-small .cc-pill-title {
@@ -786,8 +791,12 @@
 }
 
 .cc-pill-icon-circle {
-    width: 36px;
-    height: 36px;
+    width: 40px;
+    height: 40px;
+    /* Pin both axes: next to a long subtitle the box layout would otherwise
+     * squeeze the disc horizontally and distort the glyph. */
+    min-width: 40px;
+    min-height: 40px;
     border-radius: 999px;
     background-color: rgba(255, 255, 255, 0.16);
     color: rgba(255, 255, 255, 0.96);
@@ -884,16 +893,20 @@
 
 .cc-pill-text {
     spacing: 3px;
+    /* Never let the text's natural width push the icon disc narrower. */
+    min-width: 0;
 }
 
 .cc-pill-title {
     font-size: 12px;
     font-weight: 600;
+    min-width: 0;
     color: rgba(255, 255, 255, 0.96);
 }
 
 .cc-pill-subtitle {
     font-size: 10px;
+    min-width: 0;
     color: rgba(255, 255, 255, 0.62);
 }
 
@@ -907,6 +920,7 @@
 
 .cc-pill-chip-label {
     font-size: 10px;
+    min-width: 0;
     color: rgba(255, 255, 255, 0.64);
 }
 
@@ -1038,9 +1052,11 @@
 }
 
 .cc-media-card.cc-size-medium .cc-media-art {
-    width: 42px;
-    height: 42px;
-    border-radius: 10px;
+    /* Inner radius = outer radius (24) - padding (7 + 2 margin). */
+    width: 38px;
+    height: 38px;
+    border-radius: 13px;
+    margin: 2px;
 }
 
 .cc-media-card.cc-size-medium .cc-media-meta {
@@ -1050,14 +1066,11 @@
 /* Reserve the same artwork and transport geometry in both media states so
  * starting or stopping playback never shifts the card's layout. */
 .cc-media-card .cc-media-art {
-    width: 44px;
-    height: 44px;
-    border-radius: 10px;
-}
-
-.cc-media-card.cc-size-medium .cc-media-art {
-    width: 42px;
-    height: 42px;
+    /* Inner radius = outer radius (28) - padding (8 + 2 margin). */
+    width: 40px;
+    height: 40px;
+    border-radius: 16px;
+    margin: 2px;
 }
 
 /* Match the reference tile's artwork position in both Playing and idle states. */
@@ -1074,7 +1087,8 @@
 }
 
 .cc-media-card .cc-media-controls {
-    margin-bottom: 10px;
+    /* Sit the transport row a little lower, inside the card's bottom curve. */
+    margin-bottom: 6px;
 }
 
 .cc-media-card .cc-media-button {
@@ -1094,9 +1108,11 @@
 }
 
 .cc-media-card.cc-size-small .cc-media-art {
-    width: 28px;
-    height: 28px;
-    border-radius: 8px;
+    /* Inner radius = outer radius (20) - padding (6 + 2 margin). */
+    width: 26px;
+    height: 26px;
+    border-radius: 10px;
+    margin: 2px;
 }
 
 .cc-media-card.cc-size-small .cc-media-meta {
@@ -1109,7 +1125,7 @@
 
 .cc-media-card.cc-size-small .cc-media-title,
 .cc-media-card.cc-size-small .cc-media-empty {
-    font-size: 11px;
+    font-size: 10px;
 }
 
 .cc-media-card.cc-size-small .cc-media-controls {
@@ -1117,7 +1133,7 @@
 }
 
 .cc-media-card.cc-size-small .cc-media-controls {
-    margin-bottom: 7px;
+    margin-bottom: 4px;
 }
 
 .cc-media-card.cc-size-small .cc-media-button {
@@ -1151,12 +1167,14 @@
     min-width: 0;
     max-width: 220px;
     text-align: left;
+    /* Line the title/artist up with the artwork's left edge (art margin). */
+    padding-left: 2px;
 }
 
 .cc-media-empty {
     min-width: 0;
     max-width: 220px;
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 700;
     text-align: left;
     color: rgba(255, 255, 255, 0.96);
@@ -1165,7 +1183,7 @@
 .cc-media-title {
     min-width: 0;
     max-width: 220px;
-    font-size: 13px;
+    font-size: 12px;
     font-weight: 700;
     text-align: left;
     color: rgba(255, 255, 255, 0.96);
@@ -1196,7 +1214,7 @@
 
 .cc-media-button:hover,
 .cc-media-button:focus {
-    background-color: rgba(255, 255, 255, 0.12);
+    background-color: transparent;
 }
 
 /* macOS transport controls are bare glyphs: no disc, no rim. */
@@ -1251,7 +1269,8 @@
     font-size: 12px;
     font-weight: 700;
     color: rgba(255, 255, 255, 0.96);
-    padding-left: 0;
+    /* A touch more room above and to the left of the Display / Sound label. */
+    padding: 2px 0 0 3px;
 }
 
 .cc-slider-row {
@@ -1386,6 +1405,8 @@
 .cc-bottom-done {
     background-color: rgba(10, 132, 255, 0.85);
     color: #ffffff;
+    /* A touch wider than the label so the pill reads as a primary button. */
+    min-width: 64px;
 }
 
 .cc-bottom-done .cc-edit-controls-content {
@@ -1405,14 +1426,21 @@
  * -------------------------------------------------------------------------- */
 
 .cc-edit-overlay {
-    background-color: rgba(10, 132, 255, 0.10);
-    border: 2px solid #0a84ff;
-    /* Must match the capsule of the control underneath. */
+    background-color: transparent;
+    border: 2px solid transparent;
     border-radius: 999px;
 }
 
-.cc-edit-overlay:hover {
-    background-color: rgba(10, 132, 255, 0.18);
+.cc-edit-overlay:hover,
+.cc-edit-overlay:focus {
+    background-color: rgba(255, 255, 255, 0.18);
+    border-color: rgba(255, 255, 255, 0.95);
+}
+
+/* A tile that spans more than one cell keeps the card's rounded rectangle
+ * instead of collapsing into a circle. */
+.cc-edit-overlay.cc-edit-shape-card {
+    border-radius: 28px;
 }
 
 .cc-edit-grip {
@@ -1443,20 +1471,50 @@
     width: 22px;
     height: 22px;
     border-radius: 999px;
-    background-color: #ffffff;
-    border: 2px solid #0a84ff;
     margin: 2px;
-    color: #0a84ff;
+    border: none;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.30);
 }
 
+/* The circle takes the user's GNOME accent colour; the glyph is the bundled
+ * xmark, white or black, whichever reads on that colour (see CCEditOverlay). */
+.cc-accent-blue { background-color: #3584e4; }
+.cc-accent-teal { background-color: #2190a4; }
+.cc-accent-green { background-color: #3a944a; }
+.cc-accent-yellow { background-color: #e5a50a; }
+.cc-accent-orange { background-color: #ed5b00; }
+.cc-accent-red { background-color: #e01b24; }
+.cc-accent-pink { background-color: #d56199; }
+.cc-accent-purple { background-color: #9141ac; }
+.cc-accent-slate { background-color: #6f8396; }
+
 .cc-edit-remove:hover {
-    background-color: #ffecec;
-    border-color: #ff453a;
-    color: #ff453a;
+    box-shadow: inset 0 0 0 999px rgba(255, 255, 255, 0.16),
+        0 1px 3px rgba(0, 0, 0, 0.30);
 }
 
 .cc-edit-remove-icon {
     icon-size: 13px;
+}
+
+/* On a dark menu the accent is darkened so the badge still reads as a disc. */
+.cc-slot-dot {
+    border-radius: 999px;
+}
+
+.cc-theme-dark .cc-slot-dot {
+    box-shadow: inset 0 0 0 999px rgba(0, 0, 0, 0.34);
+}
+
+.cc-theme-dark .cc-edit-remove {
+    box-shadow: inset 0 0 0 999px rgba(0, 0, 0, 0.34),
+        0 1px 3px rgba(0, 0, 0, 0.30);
+}
+
+.cc-theme-dark .cc-edit-remove:hover {
+    box-shadow: inset 0 0 0 999px rgba(0, 0, 0, 0.34),
+        inset 0 0 0 999px rgba(255, 255, 255, 0.16),
+        0 1px 3px rgba(0, 0, 0, 0.30);
 }
 
 /* --------------------------------------------------------------------------
@@ -1751,6 +1809,20 @@
     background-gradient-end: rgba(255, 255, 255, 0.07);
     border: 1px solid rgba(255, 255, 255, 0.28);
     box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.42);
+}
+
+/* Hover feedback: a faint white lift. The base fill above is more specific
+ * than the generic `.cc-pill:hover`, so it is restated here. */
+.cc-bubbles.cc-blur-active .cc-pill:hover,
+.cc-bubbles.cc-blur-active .cc-pill:focus,
+.cc-bubbles.cc-blur-active .cc-icon-button:hover,
+.cc-bubbles.cc-blur-active .cc-icon-button:focus,
+.cc-bubbles.cc-blur-active .cc-bottom-button:hover,
+.cc-bubbles.cc-blur-active .cc-gallery-row:hover,
+.cc-bubbles.cc-blur-active .cc-segment-button:hover,
+.cc-bubbles.cc-blur-active.cc-menu .cc-custom-grid .quick-toggle:hover {
+    background-color: rgba(255, 255, 255, 0.28);
+    background-gradient-direction: none;
 }
 
 .cc-bubbles.cc-blur-active .cc-pill:checked,
@@ -2517,9 +2589,12 @@
     color: rgba(60, 62, 70, 0.38);
 }
 
-/* The shortcut of the circle the pointer is on. */
+/* The shortcut of the circle the pointer is on. Fixed width so showing it
+ * never reflows the capsule (which used to make the circles blink). */
 .cc-spot-badge {
-    padding: 1px 8px;
+    width: 52px;
+    padding: 1px 0;
+    text-align: center;
     border-radius: 999px;
     background-color: rgba(60, 62, 70, 0.12);
     color: rgba(60, 62, 70, 0.70);
@@ -3338,4 +3413,59 @@
 .cc-menu.cc-bubbles .cc-custom-grid .quick-toggle-has-menu.bms-popup-blurred:checked .quick-toggle-icon {
     background-color: #ffffff !important;
     color: #0a84ff !important;
+}
+
+/* --------------------------------------------------------------------------
+ * Bare transport glyphs
+ *
+ * The playback buttons are icon-only at every blur level: the tile fill, rim
+ * and shadow that the generic icon button (and the Blur My Shell active state)
+ * adds are removed here. Only hover, focus and press give feedback, so the
+ * glyphs stay clearly pressable without a frame.
+ * -------------------------------------------------------------------------- */
+
+.cc-bubbles .cc-media-button,
+.cc-bubbles.cc-blur-active .cc-media-button,
+.cc-menu.cc-glass-host .cc-media-button {
+    background-color: transparent;
+    background-gradient-direction: none;
+    border: none;
+    box-shadow: none;
+}
+
+.cc-bubbles .cc-media-button .cc-tile-tint,
+.cc-bubbles.cc-blur-active .cc-media-button .cc-tile-tint,
+.cc-menu.cc-glass-host .cc-media-button .cc-tile-tint {
+    background-color: transparent;
+    background-gradient-direction: none;
+    border: none;
+    box-shadow: none;
+}
+
+.cc-bubbles .cc-media-button:hover,
+.cc-bubbles .cc-media-button:focus,
+.cc-bubbles .cc-media-button:active,
+.cc-bubbles.cc-blur-active .cc-media-button:hover,
+.cc-bubbles.cc-blur-active .cc-media-button:focus,
+.cc-bubbles.cc-blur-active .cc-media-button:active {
+    background-color: transparent;
+    background-gradient-direction: none;
+    border: none;
+    box-shadow: none;
+}
+
+/* --------------------------------------------------------------------------
+ * Control Center drop shadow
+ *
+ * A transparent actor behind the bubbles that carries a soft box shadow. Its
+ * opacity is animated on open (see _fadeDropShadow), so the whole panel lifts
+ * off the wallpaper instead of appearing flat. The transparent fill keeps the
+ * shadow outside the cluster, never in the gaps between tiles.
+ * -------------------------------------------------------------------------- */
+
+.cc-drop-shadow {
+    border-radius: 26px;
+    background-color: transparent;
+    box-shadow: 0 12px 30px 1px rgba(0, 0, 0, 0.32),
+        0 3px 9px rgba(0, 0, 0, 0.18);
 }

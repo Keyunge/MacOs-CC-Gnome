@@ -48,7 +48,6 @@ import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {attachBlur, detachBlur} from './blur.js';
-import {GlassRim} from './glass.js';
 import {iconProps, setIcon} from './icons.js';
 import {
     blurMyShellIsDark,
@@ -56,7 +55,6 @@ import {
     FrameLoop,
     glassAvailable,
     glassSetting,
-    GlassSurface,
     offerToBlurMyShell,
     refreshBlurMyShell,
     sampleScreenLuminance,
@@ -85,7 +83,7 @@ const BUBBLE_BLUR = {sigma: 26, brightness: 1.06, radius: 30};
 // How often the colour of the text is re-checked against what is behind it, ms.
 // Sampling the stage requires a GPU readback; checking every millisecond can
 // starve input and does not make the colour switch feel faster.
-const ADAPT_INTERVAL_MS = 80;
+
 
 const SEARCH_DELAY_MS = 80;
 const PROVIDER_TIMEOUT_MS = 4000;
@@ -822,6 +820,8 @@ export class Spotlight {
     #glassDrawing = false;
     #samplingOnly = false;
     #blurredElsewhere = false;
+    #luminanceEma = null;
+    #circleHideId = 0;
     #followingBms = null;
     #bmsReported = null;
     #monitor = null;
@@ -949,19 +949,9 @@ export class Spotlight {
 
         this.#column.add_child(this.#top);
 
-        if (glassAvailable) {
-            this.#glass = new GlassSurface({
-                path: this.#path,
-                owner: 'spotlight',
-                group: 'spotlight',
-                material: SPOTLIGHT_GLASS,
-            });
-            this.#glass.actor.reactive = false;
-            this.#backdrop.add_child(this.#glass.actor);
-        }
-
-        // Also keep this loop when the native renderer is unavailable: Follow
-        // BMS still needs to offer/rescan Spotlight's surfaces on older Shells.
+        // Blur comes from Blur My Shell (or the plain Shell effect); Spotlight has
+        // no glass surface of its own any more. The loop still offers and
+        // rescans its surfaces with Blur My Shell while it is shown.
         this.#glassLoop = new FrameLoop(() => this.#syncGlass());
 
         this.#backdrop.add_child(this.#column);
@@ -1033,7 +1023,6 @@ export class Spotlight {
         content.add_child(this.#body);
 
         this.#panel.add_child(content);
-        this.#panel.add_child(new GlassRim({radius: 'full'}));
 
         return this.#panel;
     }
@@ -1098,11 +1087,15 @@ export class Spotlight {
         input.add_child(this.#ghost);
         this.#header.add_child(input);
 
+        // Always allocated (opacity 0 when idle): toggling `visible` here would
+        // reflow the header on every hover, which made the circles flicker.
         this.#badge = new St.Label({
             style_class: 'cc-spot-badge',
+            x_align: Clutter.ActorAlign.CENTER,
             y_align: Clutter.ActorAlign.CENTER,
-            visible: false,
+            opacity: 0,
         });
+        this.#badge.clutter_text.set_line_alignment(Pango.Alignment.CENTER);
         this.#header.add_child(this.#badge);
 
         this.#topHitIcon = new St.Bin({
@@ -1165,7 +1158,6 @@ export class Spotlight {
             y_align: Clutter.ActorAlign.CENTER,
         });
         host.add_child(icon);
-        host.add_child(new GlassRim({radius: 'full'}));
         button.set_child(host);
 
         attachBlur(button, BUBBLE_BLUR);
@@ -1173,7 +1165,10 @@ export class Spotlight {
 
         button.connect('clicked', () => this.#toggleMode(view.mode));
         // Pointing at a circle names it in the field, with its shortcut.
-        button.connect('notify::hover', () => this.#preview(button.hover ? view : null));
+        button.connect('notify::hover', () => {
+            this.#preview(button.hover ? view : null);
+            this.#updateCircles();
+        });
 
         this.#circles.set(view.mode, button);
         this.#circleIcons.set(view.mode, icon);
@@ -1271,16 +1266,6 @@ export class Spotlight {
             this.#column.remove_style_class_name('cc-glass-active');
             this.#resetTextColors();
         }
-
-        const setRims = actor => {
-            for (const child of actor.get_children()) {
-                if (child instanceof GlassRim)
-                    child.visible = !active;
-                else
-                    setRims(child);
-            }
-        };
-        setRims(this.#column);
     }
 
     /** Once per frame while shown: a piece of glass behind each bubble. */
@@ -1452,21 +1437,20 @@ export class Spotlight {
     /* --------------------------------------------------------- adaptive text */
 
     /**
-     * The colour of the text follows what is behind the glass. Every
-     * ADAPT_INTERVAL_MS the brightness under the panel and under each circle is
-     * measured (glassSurface.js) and the text is dark over a bright backdrop,
-     * light over a dark one. Only while the glass is really drawing: the fallback
-     * has a light fill of its own, which dark text suits.
+     * Chooses the text colour from the brightness behind the top row, once,
+     * after the popup has painted. The panel and the circles share the sample.
      */
     #startAdapting() {
         if (this.#adaptId)
             return;
 
-        this.#adaptId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, ADAPT_INTERVAL_MS, () => {
-            this.#adapt().catch(e => console.warn(`${LOG_PREFIX} adapting the text failed: ${e.message}`));
-            return GLib.SOURCE_CONTINUE;
+        // One read, after the popup has painted. Reading the screen hides the
+        // pointer for the capture, so it must never run on a timer.
+        this.#adaptId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 120, () => {
+            this.#adaptId = 0;
+            this.#adapt().catch(() => {});
+            return GLib.SOURCE_REMOVE;
         });
-        this.#adapt().catch(() => {});
     }
 
     #stopAdapting() {
@@ -1482,30 +1466,51 @@ export class Spotlight {
 
         this.#adapting = true;
         try {
+            const glassSampling = this.#glass?.ready &&
+                (this.#glassDrawing || this.#samplingOnly);
+
+            // Without our renderer the fallback reads the screen. Capture once
+            // for the whole top row instead of once per bubble: the panel and
+            // the four circles sit on the same strip of wallpaper, and ten
+            // captures per tick were stalling the compositor.
+            let sharedLuminance = null;
+            if (!glassSampling) {
+                const screen = await sampleScreenLuminance(screenRect(this.#top));
+                if (screen !== null && screen !== undefined)
+                    sharedLuminance = Math.pow(screen, 2.2);
+            }
+
             for (const actor of [this.#panel, ...this.#circles.values()]) {
                 if (!this.#isOpen || !actor.visible || !actor.mapped)
                     continue;
 
                 const rect = screenRect(actor);
-                // Under Blur my Shell there is no glass of ours in front to
-                // measure the glass of; its blurred backdrop is read as it is.
                 const bms = this.#blurredElsewhere && blurredByBlurMyShell(actor);
                 let luminance = null;
 
-                if (this.#glass?.ready && (this.#glassDrawing || this.#samplingOnly))
+                if (glassSampling)
                     luminance = await this.#glass.sampleLuminance(rect, bms);
 
-                // No glass of ours to read (the renderer is unavailable, BMS
-                // drew everything, or the shaders are not loaded yet): read the
-                // screen itself, so the text adapts on every setup.
-                if (luminance === null || luminance === undefined) {
+                if ((luminance === null || luminance === undefined) &&
+                    glassSampling) {
                     const screen = await sampleScreenLuminance(rect);
                     if (screen !== null && screen !== undefined)
                         luminance = Math.pow(screen, 2.2);
                 }
 
+                if (luminance === null || luminance === undefined)
+                    luminance = sharedLuminance;
+
                 if (luminance === null || luminance === undefined || !this.#isOpen)
                     continue;
+
+                // Smooth the sample: a value sitting on the light/dark border
+                // would otherwise flip the text (and restart the caret) on
+                // every tick.
+                this.#luminanceEma = this.#luminanceEma === null
+                    ? luminance
+                    : this.#luminanceEma * 0.5 + luminance * 0.5;
+                luminance = this.#luminanceEma;
 
                 if (bms)
                     this.#followBmsBackdrop(actor, luminance);
@@ -1694,10 +1699,10 @@ export class Spotlight {
             // coordinates (for example, on an unusual input device).
         }
 
-        // Let the panel menu or application beneath the overlay receive the
-        // same click; close() restores prior focus only if nothing else took it.
+        // Swallow the click: a click away dismisses Spotlight and does not
+        // also act on whatever is underneath.
         this.close();
-        return Clutter.EVENT_PROPAGATE;
+        return Clutter.EVENT_STOP;
     }
 
     #startOutsideEventWatch() {
@@ -1837,7 +1842,9 @@ export class Spotlight {
 
         this.#resetState();
         this.#setPickableSubtree(this.#backdrop, true);
-        this.#backdrop.reactive = false;
+        // Reactive so an outside click lands on the backdrop and dismisses
+        // Spotlight instead of reaching the app underneath.
+        this.#backdrop.reactive = true;
         this.#backdrop.show();
 
         if (glassSetting('follow-bms', false))
@@ -1886,6 +1893,10 @@ export class Spotlight {
         this.#backdrop.reactive = false;
         this.#glassLoop?.stop();
         this.#stopAdapting();
+        if (this.#circleHideId) {
+            GLib.source_remove(this.#circleHideId);
+            this.#circleHideId = 0;
+        }
         if (this.#bmsRescanId) {
             GLib.source_remove(this.#bmsRescanId);
             this.#bmsRescanId = 0;
@@ -1960,6 +1971,7 @@ export class Spotlight {
         this.#more.child.icon_name = 'view-list-symbolic';
         this.#altHeld = false;
         this.#pointerOver = false;
+        this.#luminanceEma = null;
         this.#previewMode = null;
         this.#entry.set_text('');
         this.#groups = [];
@@ -2273,12 +2285,30 @@ export class Spotlight {
      * only while the panel is a capsule: a view has its own header.
      */
     #updateCircles() {
-        const show = (this.#altHeld || this.#pointerOver) && !this.#expanded &&
+        // Read the hover of the panel and the circles directly: a container's
+        // `hover` drops when the pointer moves onto one of its reactive
+        // children, which made the row show and hide over and over.
+        const hovering = this.#top.hover || this.#panel.hover ||
+            [...this.#circles.values()].some(circle => circle.hover);
+        const show = (this.#altHeld || hovering) && !this.#expanded &&
             this.#mode === MODE_SEARCH;
 
+        if (show) {
+            if (this.#circleHideId) {
+                GLib.source_remove(this.#circleHideId);
+                this.#circleHideId = 0;
+            }
+            this.#showCircles();
+            return;
+        }
+
+        this.#scheduleHideCircles();
+    }
+
+    #showCircles() {
         let index = 0;
         for (const circle of this.#circles.values()) {
-            if (show && !circle.visible) {
+            if (!circle.visible) {
                 const delay = spotlightStaggerDelay(index, 30);
                 circle.show();
                 circle.set_pivot_point(0.5, 0.5);
@@ -2296,15 +2326,35 @@ export class Spotlight {
                     delay,
                     mode: Clutter.AnimationMode.EASE_OUT_BACK,
                 });
-            } else if (!show && circle.visible) {
-                circle.remove_all_transitions();
-                circle.hide();
             }
             index++;
         }
+    }
 
-        if (!show)
+    /** Delay the hide so a flickering hover cannot restart the reveal. */
+    #scheduleHideCircles() {
+        if (this.#circleHideId)
+            return;
+
+        this.#circleHideId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 160, () => {
+            this.#circleHideId = 0;
+
+            const hovering = this.#top.hover || this.#panel.hover ||
+                [...this.#circles.values()].some(circle => circle.hover);
+            const show = (this.#altHeld || hovering) && !this.#expanded &&
+                this.#mode === MODE_SEARCH;
+            if (show)
+                return GLib.SOURCE_REMOVE;
+
+            for (const circle of this.#circles.values()) {
+                if (circle.visible) {
+                    circle.remove_all_transitions();
+                    circle.hide();
+                }
+            }
             this.#preview(null);
+            return GLib.SOURCE_REMOVE;
+        });
     }
 
     /**
@@ -2323,7 +2373,7 @@ export class Spotlight {
         this.#previewMode = view?.mode ?? null;
         this.#entry.hint_text = view ? this.#viewLabel(view.mode) : this.#viewLabel(this.#mode);
         this.#badge.text = view?.key ?? '';
-        this.#badge.visible = view !== null;
+        this.#badge.opacity = view !== null ? 255 : 0;
     }
 
     /* --------------------------------------------------------------- hints */

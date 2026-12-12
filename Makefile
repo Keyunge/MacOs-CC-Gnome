@@ -16,11 +16,11 @@
 
 SRC_DIR    := $(CURDIR)
 BUILD_DIR  := $(SRC_DIR)/build
-FILES      := metadata.json extension.js prefs.js controlCenterPanel.js spotlight.js shortcuts.js appearance.js monitor.js logging.js blur.js glass.js glassSurface.js dockGlass.js icons.js stylesheet.css
+FILES      := metadata.json extension.js prefs.js controlCenterPanel.js spotlight.js shortcuts.js appearance.js monitor.js logging.js blur.js glassSurface.js dockGlass.js icons.js mediaButtons.js stylesheet.css
 JS_FILES   := $(filter %.js,$(FILES))
-# Folders shipped whole: the menu-bar icon, the vendored Liquid Glass renderer (lg/)
-# and its shaders. Each is copied when present.
-ASSET_DIRS := icons icons-sfsymbols lg shaders
+# Folders shipped whole: the menu-bar icon and the vendored helpers kept in lg/.
+# Each is copied when present.
+ASSET_DIRS := icons icons-sfsymbols lg
 
 # --- Derived values ---------------------------------------------------------
 
@@ -162,11 +162,7 @@ check:
 		icons-sfsymbols/calculator-symbolic-black.svg; do \
 		[ -f "$$f" ] || { echo "  FAIL  missing built-in icon $$f"; exit 1; }; \
 	done; echo "  ok    recording, timer and calculator icon variants are present"
-	@if grep -q 'can_focus' lg/rendering/backdropGlass.js; then \
-		echo "  FAIL  the Clutter glass actor must not use St.Widget-only focus properties"; exit 1; \
-	else \
-		echo "  ok    Clutter glass actor uses supported non-interactive properties"; \
-	fi
+	
 	@for f in $(JS_FILES); do \
 		if grep -q "from '\.\./" "$$f"; then \
 			echo "  FAIL  $$f imports a path outside the extension"; exit 1; \
@@ -182,11 +178,7 @@ check:
 			esac; \
 		done; \
 	done; echo "  ok    every local import resolves and is shipped"
-	@if [ -d lg ] && [ -f shaders/glass.frag ] && [ -f shaders/downsample.frag ] && [ -f shaders/upsample.frag ]; then \
-		echo "  ok    the glass renderer (lg/, shaders/) is present"; \
-	else \
-		echo "  warn  lg/ or shaders/ is missing: the glass renderer will not load, plain blur is used"; \
-	fi
+	
 	@grep -q '"51"' metadata.json \
 		&& echo "  ok    shell-version lists 51" \
 		|| { echo "  FAIL  shell-version does not list 51"; exit 1; }

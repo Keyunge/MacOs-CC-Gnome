@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //
-// Settings window: panel clock, appearance profiles and Liquid Glass surfaces.
+// Settings window: panel clock, appearance profiles and blur integration.
 // Appearance choices are read from the installed XDG theme directories.
 
 import Adw from 'gi://Adw';
@@ -11,7 +11,7 @@ import Gtk from 'gi://Gtk';
 
 import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 
-const GLASS_SCHEMA = 'org.gnome.shell.extensions.macos-control-center.glass';
+const BLUR_MY_SHELL_UUID = 'blur-my-shell@aunetx';
 const USER_THEME_SCHEMA = 'org.gnome.shell.extensions.user-theme';
 
 function hasDirectory(path) {
@@ -397,144 +397,69 @@ export default class ControlCenterPreferences extends ExtensionPreferences {
         shortcutPage.add(shortcutGroup);
         window.add(shortcutPage);
 
-        let settings;
-        try {
-            settings = this.getSettings(GLASS_SCHEMA);
-        } catch (e) {
-            // The schema is compiled by `make install`; without it there is nothing to bind.
-            const page = new Adw.PreferencesPage({title: _('Liquid Glass')});
-            const group = new Adw.PreferencesGroup({
-                title: _('The glass settings are not installed'),
-                description: _('Run "make install" in the extension\'s folder, which compiles the settings schema, then log out and back in.'),
-            });
-            page.add(group);
-            window.add(page);
-            return;
-        }
-
+        // --- blur -------------------------------------------------------------
+        // Blur is delegated to Blur My Shell. The extension opts its surfaces
+        // into BMS's popup blur and otherwise falls back to GNOME Shell's own
+        // blur, so there is no renderer of our own to tune here.
         const page = new Adw.PreferencesPage({
-            title: _('Liquid Glass'),
+            title: _('Blur'),
             icon_name: 'preferences-desktop-appearance-symbolic',
         });
         window.add(page);
 
-        /**
-         * @param {Adw.PreferencesGroup} group
-         * @param {string} title
-         * @param {string} subtitle
-         * @param {string} key
-         * @param {number} lower
-         * @param {number} upper
-         * @param {number} step
-         * @param {number} digits
-         */
-        const addSlider = (group, title, subtitle, key, lower, upper, step, digits) => {
-            const row = new Adw.ActionRow({title, subtitle});
-            const scale = new Gtk.Scale({
-                orientation: Gtk.Orientation.HORIZONTAL,
-                adjustment: new Gtk.Adjustment({
-                    lower,
-                    upper,
-                    step_increment: step,
-                    page_increment: step * 5,
-                }),
-                digits,
-                draw_value: true,
-                value_pos: Gtk.PositionType.RIGHT,
-                hexpand: true,
-                width_request: 280,
-                valign: Gtk.Align.CENTER,
-            });
-            settings.bind(key, scale.get_adjustment(), 'value', Gio.SettingsBindFlags.DEFAULT);
+        const dataDirs = [GLib.get_user_data_dir(), ...GLib.get_system_data_dirs()];
+        const bmsInstalled = dataDirs.some(dir => GLib.file_test(
+            GLib.build_filenamev([dir, 'gnome-shell', 'extensions', BLUR_MY_SHELL_UUID]),
+            GLib.FileTest.IS_DIR));
 
-            row.add_suffix(scale);
-            row.activatable_widget = scale;
-            group.add(row);
-        };
+        let bmsEnabled = false;
+        try {
+            const shellSettings = new Gio.Settings({schema_id: 'org.gnome.shell'});
+            const enabled = shellSettings.get_strv('enabled-extensions');
+            const disabled = shellSettings.get_strv('disabled-extensions');
+            bmsEnabled = bmsInstalled &&
+                enabled.includes(BLUR_MY_SHELL_UUID) &&
+                !disabled.includes(BLUR_MY_SHELL_UUID);
+        } catch {
+            bmsEnabled = false;
+        }
 
-        // --- the control centre and its menus ----------------------------------
-        const menus = new Adw.PreferencesGroup({
-            title: _('Control Center and menus'),
-            description: _('The glass behind the control centre and the Wi-Fi, Bluetooth and battery menus.'),
+        const status = !bmsInstalled
+            ? _('Not installed')
+            : bmsEnabled ? _('Installed and enabled') : _('Installed but disabled');
+
+        const group = new Adw.PreferencesGroup({
+            title: _('Blur My Shell'),
+            description: _('The Control Center, its menus and Spotlight are blurred by Blur My Shell when it is installed and enabled. The blur, its pipeline and its strength are configured in Blur My Shell.'),
         });
-        const bmsSwitch = new Adw.SwitchRow({
-            title: _('Follow Blur My Shell'),
-            subtitle: _('Use BMS on supported surfaces; Dash2Dock Animated and Glide Dock use this extension’s Liquid Glass fallback.'),
-        });
-        settings.bind('follow-bms', bmsSwitch, 'active', Gio.SettingsBindFlags.DEFAULT);
-        menus.add(bmsSwitch);
-        addSlider(menus, _('Blur'), _('How strongly the backdrop is blurred'),
-            'menu-blur', 1, 40, 1, 0);
-        addSlider(menus, _('Tint'), _('How much of the glass colour is mixed in'),
-            'menu-tint', 0, 1, 0.01, 2);
-        addSlider(menus, _('Brightness'), _('Below 1 darkens the backdrop, above 1 brightens it'),
-            'menu-brightness', 0.5, 1.5, 0.01, 2);
-        addSlider(menus, _('Saturation'), _('Above 1 makes the colours richer'),
-            'menu-saturation', 0, 2.5, 0.05, 2);
-        page.add(menus);
 
-        // --- spotlight -----------------------------------------------------------
-        const spotlight = new Adw.PreferencesGroup({
-            title: _('Spotlight'),
-            description: _('Spotlight uses dark text, so keep its glass fairly light.'),
+        const bmsRow = new Adw.ActionRow({
+            title: _('Provider'),
+            subtitle: status,
         });
-        addSlider(spotlight, _('Blur'), _('How strongly the backdrop is blurred'),
-            'spot-blur', 1, 40, 1, 0);
-        addSlider(spotlight, _('Tint'), _('How much white is mixed in'),
-            'spot-tint', 0, 1, 0.01, 2);
-        addSlider(spotlight, _('Brightness'), _('Below 1 darkens the backdrop, above 1 brightens it'),
-            'spot-brightness', 0.5, 1.5, 0.01, 2);
-        addSlider(spotlight, _('Saturation'), _('Above 1 makes the colours richer'),
-            'spot-saturation', 0, 2.5, 0.05, 2);
-        page.add(spotlight);
-
-        // --- the dock -----------------------------------------------------------------
-        const dock = new Adw.PreferencesGroup({
-            title: _('Dock'),
-            description: _('Glass behind the dock. Dash to Dock, the Ubuntu Dock, Dash2Dock Animated and Glide Dock are recognised on their own; any other dock is picked up when it has a background actor. Without a dock these do nothing.'),
-        });
-        const dockSwitch = new Adw.SwitchRow({
-            title: _('Glass on the dock'),
-            subtitle: _('Keeps Liquid Glass on Dash2Dock Animated and Glide Dock when BMS does not detect them.'),
-        });
-        settings.bind('dock-glass', dockSwitch, 'active', Gio.SettingsBindFlags.DEFAULT);
-        dock.add(dockSwitch);
-        addSlider(dock, _('Blur'), _('How strongly the backdrop is blurred'),
-            'dock-blur', 1, 40, 1, 0);
-        addSlider(dock, _('Tint'), _('How much white is mixed in'),
-            'dock-tint', 0, 1, 0.01, 2);
-        addSlider(dock, _('Brightness'), _('Below 1 darkens the backdrop, above 1 brightens it'),
-            'dock-brightness', 0.5, 1.5, 0.01, 2);
-        addSlider(dock, _('Saturation'), _('Above 1 makes the colours richer'),
-            'dock-saturation', 0, 2.5, 0.05, 2);
-        addSlider(dock, _('Corner radius'), _('In pixels'),
-            'dock-corner', 0, 60, 1, 0);
-        page.add(dock);
-
-        // --- shared ------------------------------------------------------------------
-        const shape = new Adw.PreferencesGroup({title: _('Shape')});
-        addSlider(shape, _('Corner smoothing'),
-            _('0 is a plain circular corner; towards 1 the corner becomes a continuous curve, as on macOS'),
-            'corner-smoothing', 0, 1, 0.01, 2);
-        page.add(shape);
-
-        // --- reset ---------------------------------------------------------------------
-        const reset = new Adw.PreferencesGroup();
-        const resetRow = new Adw.ActionRow({title: _('Restore the defaults')});
-        const resetButton = new Gtk.Button({
-            label: _('Reset'),
+        const openButton = new Gtk.Button({
+            label: _('Open'),
             valign: Gtk.Align.CENTER,
+            sensitive: bmsInstalled,
         });
-        resetButton.add_css_class('destructive-action');
-        resetButton.connect('clicked', () => {
-            for (const key of settings.settings_schema.list_keys())
-                settings.reset(key);
+        openButton.connect('clicked', () => {
+            try {
+                Gio.Subprocess.new(
+                    ['gnome-extensions', 'prefs', BLUR_MY_SHELL_UUID],
+                    Gio.SubprocessFlags.NONE);
+            } catch (e) {
+                console.warn(`macos-control-center: could not open Blur My Shell preferences: ${e.message}`);
+            }
         });
-        resetRow.add_suffix(resetButton);
-        reset.add(resetRow);
-        page.add(reset);
+        bmsRow.add_suffix(openButton);
+        bmsRow.activatable_widget = openButton;
+        group.add(bmsRow);
 
-        // The window keeps the settings alive for as long as it is open.
-        window._glassSettings = settings;
+        const fallbackRow = new Adw.ActionRow({
+            title: _('Without Blur My Shell'),
+            subtitle: _('GNOME Shell\'s plain blur effect is used instead.'),
+        });
+        group.add(fallbackRow);
+        page.add(group);
     }
 }
