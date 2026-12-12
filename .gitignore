@@ -1,0 +1,5 @@
+build/
+dist/
+*.zip
+*.log
+schemas/gschemas.compiled

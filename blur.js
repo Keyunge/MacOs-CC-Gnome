@@ -23,7 +23,7 @@
 
 import Shell from 'gi://Shell';
 
-import {glassAvailable, glassSetting} from './glassSurface.js';
+import {glassAvailable, followBlurMyShell} from './glassSurface.js';
 
 const EFFECT_NAME = 'cc-blur';
 const LOG_PREFIX = '[macos-control-center/blur]';
@@ -36,32 +36,9 @@ try {
     Rounded = null;
 }
 
-/**
- * The namespace, but only when its classes can really be touched.
- *
- * A `Blur` typelib whose shared library failed to load (for example one built
- * against a different libmutter-clutter than the running Shell) still imports,
- * but every class in it resolves to the `void` fundamental. Reading
- * `Rounded.BlurEffect` then throws "Unsupported type void, deriving from
- * fundamental void". Probe it once, inside a guard, so a broken library looks
- * exactly like a missing one instead of aborting the whole extension at load.
- */
-function usableRoundedBlur() {
-    if (!Rounded)
-        return null;
-    try {
-        if (typeof Rounded.BlurEffect !== 'function' || !Rounded.BlurMode)
-            return null;
-        return Rounded;
-    } catch {
-        return null;
-    }
-}
-
-const RoundedBlur = usableRoundedBlur();
-
 /** Whether every bubble can be blurred with real rounded corners. */
-export const roundedBlurAvailable = RoundedBlur !== null;
+export const roundedBlurAvailable = Rounded !== null &&
+    typeof Rounded.BlurEffect === 'function';
 
 /**
  * Which blur this session has:
@@ -87,7 +64,8 @@ if (glassAvailable) {
     }
 }
 
-console.log(`${LOG_PREFIX} blur backend: ${backend}`);
+// Diagnostic detail, not a warning: keep it out of the default journal.
+console.debug(`${LOG_PREFIX} blur backend: ${backend}`);
 
 let warned = false;
 
@@ -110,8 +88,8 @@ function warnOnce(message) {
  */
 function createEffect(sigma, brightness, cornerRadius, allowSquare) {
     if (roundedBlurAvailable) {
-        return new RoundedBlur.BlurEffect({
-            mode: RoundedBlur.BlurMode.BACKGROUND,
+        return new Rounded.BlurEffect({
+            mode: Rounded.BlurMode.BACKGROUND,
             radius: Math.round(sigma * 2),
             brightness,
             corner_radius: cornerRadius,
@@ -162,7 +140,7 @@ export function attachBlur(actor, {
 } = {}) {
     // BMS owns normal popup backdrops. A few status popovers can explicitly
     // request the extension's native blur as their own material.
-    if (glassSetting('follow-bms', false) && !allowWithBms)
+    if (followBlurMyShell() && !allowWithBms)
         return null;
 
     // The glass surfaces blur for themselves.

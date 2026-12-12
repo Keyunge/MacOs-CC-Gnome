@@ -7,8 +7,8 @@
 //
 // Besides the control centre button this file places the Wi-Fi, Bluetooth and
 // battery glyphs, active Quick Settings indicators, a direct Spotlight
-// launcher, and the clock fixed at the far right. Dropdown glyphs and state
-// indicators are ordered here rather than inside the control centre.
+// launcher. Dropdown glyphs and state indicators are ordered here rather than
+// inside the control centre.
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
@@ -24,6 +24,7 @@ import {
     BatteryStatusIndicator,
     BluetoothStatusIndicator,
     ControlCenterPanel,
+    PANEL_GLYPH_INK,
     isAirplaneModeToggle,
     isCaffeineToggle,
     WifiStatusIndicator,
@@ -31,8 +32,11 @@ import {
 import {DockWatcher} from './dockGlass.js';
 import {setGlassSettings} from './glassSurface.js';
 import {setIconsPath, setPanelIcon} from './icons.js';
+import {isActorValid} from './lg/actors/lifecycle.js';
 import {GlobalShortcut} from './shortcuts.js';
 import {Spotlight} from './spotlight.js';
+import {attachBlur, detachBlur} from './blur.js';
+import {DesktopWidgets} from './desktopWidgets.js';
 
 const LIQUID_GLASS_UUID = 'liquid-glass@thinkingcoding1231.gmail.com';
 const LIQUID_GLASS_SCHEMA = `org.gnome.shell.extensions.${LIQUID_GLASS_UUID}`;
@@ -43,6 +47,7 @@ class SpotlightPanelButton extends PanelMenu.Button {
         super._init(0.0, gettext('Spotlight Search'));
 
         this._onActivate = onActivate;
+        this._panelEnabled = true;
         // This is a direct action rather than a popup. Keep the input gesture
         // on the PanelMenu.Button itself; the panel's St.Bin wrapper is only
         // layout and does not participate in the native click path.
@@ -65,6 +70,14 @@ class SpotlightPanelButton extends PanelMenu.Button {
         this._syncPanelIconTone();
         this._panelStyleSignal = Main.panel.connect('style-changed',
             () => this._syncPanelIconTone());
+    }
+
+    setPanelEnabled(enabled) {
+        this._panelEnabled = Boolean(enabled);
+        if (this.container)
+            this.container.visible = this._panelEnabled;
+        else
+            this.visible = this._panelEnabled;
     }
 
     _syncPanelIconTone() {
@@ -94,6 +107,77 @@ class SpotlightPanelButton extends PanelMenu.Button {
 
         return Clutter.EVENT_PROPAGATE;
     }
+});
+
+const SiriPanelButton = GObject.registerClass(
+class SiriPanelButton extends PanelMenu.Button {
+    _init({gettext, onActivate}) {
+        super._init(0.0, gettext('Siri'));
+
+        this._onActivate = onActivate;
+        this._panelEnabled = true;
+
+        this.add_style_class_name('cc-panel-button');
+        this.add_style_class_name('cc-siri-panel-button');
+
+        // Siri is a placeholder for now: the button opens a menu that explains
+        // the feature is still in development.
+        this.menu.box.add_style_class_name('cc-siri-menu-box');
+        // Tag it like the other panel menus so Liquid Glass / BMS treat it as
+        // a menu surface even when BMS does not follow it.
+        this.menu.box.add_style_class_name('cc-menu');
+        if (!this.menu.box.has_style_class_name('popup-menu-content'))
+            this.menu.box.add_style_class_name('popup-menu-content');
+        if (!this.menu.box.has_style_class_name('quick-settings'))
+            this.menu.box.add_style_class_name('quick-settings');
+        // Conventional blur fallback so the popup keeps a glassy sheet even
+        // when BMS does not follow it and Liquid Glass is unavailable.
+        try { attachBlur(this.menu.box, {sigma: 18, radius: 24, force: true}); } catch (e) {}
+        this.menu.box.add_child(new St.Label({
+            text: 'Siri',
+            style_class: 'cc-siri-menu-title',
+        }));
+        this.menu.box.add_child(new St.Label({
+            text: 'This option is in development. Please bear with us.',
+            style_class: 'cc-siri-menu-message',
+        }));
+        this._panelIcon = new St.Icon({
+            icon_name: 'system-search-symbolic',
+            style_class: 'system-status-icon cc-panel-icon cc-siri-panel-icon',
+            x_align: Clutter.ActorAlign.CENTER,
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        this.add_child(this._panelIcon);
+        this._syncPanelIconTone();
+        this._panelStyleSignal = Main.panel.connect('style-changed',
+            () => this._syncPanelIconTone());
+    }
+
+    setPanelEnabled(enabled) {
+        this._panelEnabled = Boolean(enabled);
+        if (this.container)
+            this.container.visible = this._panelEnabled;
+        else
+            this.visible = this._panelEnabled;
+    }
+
+    _syncPanelIconTone() {
+        if (!this._panelIcon)
+            return;
+
+        const darkText = Main.panel.has_style_class_name('kiwi-panel-dark-text');
+        setPanelIcon(this._panelIcon, 'ext:siri-panel', darkText);
+    }
+
+    destroy() {
+        if (this._panelStyleSignal) {
+            Main.panel.disconnect(this._panelStyleSignal);
+            this._panelStyleSignal = 0;
+        }
+        this._panelIcon = null;
+        super.destroy();
+    }
+
 });
 
 const QuickTogglePanelIndicator = GObject.registerClass(
@@ -142,9 +226,9 @@ class QuickTogglePanelIndicator extends PanelMenu.Button {
         this._panelIcon.remove_style_class_name(oldTone);
         this._panelIcon.add_style_class_name(nextTone);
 
-        // Caffeine is the only Quick Toggle mirrored into the panel. Its
+        // Siri is the only Quick Toggle mirrored into the panel. Its
         // bundled glyph has a matching dark variant for bright panel themes.
-        setPanelIcon(this._panelIcon, 'ext:caffeine', darkText);
+        setPanelIcon(this._panelIcon, 'ext:siri-panel', darkText);
         this._panelIcon.opacity = 255;
     }
 
@@ -194,6 +278,7 @@ class QuickTogglePanelIndicator extends PanelMenu.Button {
     }
 });
 
+
 export default class ControlCenterExtension extends Extension {
     #panel = null;
     #indicators = [];
@@ -204,6 +289,8 @@ export default class ControlCenterExtension extends Extension {
     #clockDisplay = null;
     #clockObject = null;
     #clockSignalId = 0;
+    #clockObjectDestroyId = 0;
+    #clockDisplayDestroyId = 0;
     #clockTimer = 0;
     #clockOriginalText = null;
     #clockSettings = null;
@@ -228,19 +315,26 @@ export default class ControlCenterExtension extends Extension {
     #statusAreaArrangeIdle = 0;
     #docks = null;
     #sessionModeConnected = false;
+    #notificationCenter = null;
+    #desktopWidgets = null;
 
     enable() {
         // GDM (login screen) is a separate session mode and is never touched.
-        // On the lock screen, keep the native Quick Settings hidden without
-        // adding any Liquid Glass layer to Wack Sonoma's lock screen.
+        // On GNOME's native lock screen do not show the extension at all.
+        // On Wack Sonoma lock screen (unlock-dialog) show it.
         if (Main.sessionMode?.isPrimary) {
+            if (this.#isLockScreen()) {
+                this.#connectSessionMode();
+                this.#restoreNativeQuickSettings();
+                return;
+            }
             this.#enablePrimary();
             return;
         }
         if (this.#isLockScreen()) {
-            this.#hideNativeQuickSettings();
-            this.#arrangeStatusArea();
             this.#connectSessionMode();
+            this.#restoreNativeQuickSettings();
+            return;
         }
     }
 
@@ -262,46 +356,119 @@ export default class ControlCenterExtension extends Extension {
             console.warn(`macos-control-center: the glass settings are not available: ${e.message}`);
         }
 
-        // Register global shortcuts before constructing the panel and Spotlight;
-        // those synchronous UI builds used to delay the first available press.
-        this.#setupShortcuts();
+        try {
+            this.#setupShortcuts();
+        } catch (e) {
+            console.warn(`macos-control-center: shortcuts setup failed: ${e.message}`);
+        }
 
-        this.#panel = new ControlCenterPanel(this);
+        try {
+            this.#panel = new ControlCenterPanel(this);
+        } catch (e) {
+            console.error(`macos-control-center: panel setup failed: ${e.message}`);
+            return;
+        }
+        this.#forgetOnDestroy(this.#panel, () => {
+            this.#panel = null;
+            this.#panelItems.delete('control-center');
+        });
+
 
         // Match the reference order while keeping Bluetooth available:
         // battery, Bluetooth, Wi-Fi, Spotlight, Control Center.
-        const params = {gettext, path: this.path};
-        const glyphs = [
-            ['battery', new BatteryStatusIndicator(params)],
-            ['bluetooth', new BluetoothStatusIndicator(params)],
-            ['wifi', new WifiStatusIndicator(params)],
-            ['spotlight', new SpotlightPanelButton({
+        const params = {gettext, path: this.path, settings: this.getSettings()};
+        const glyphs = [];
+
+        let battery = null;
+        try {
+            battery = new BatteryStatusIndicator(params);
+        } catch (e) {
+            console.error(`macos-control-center: battery indicator setup failed: ${e.message}`);
+        }
+        if (battery)
+            glyphs.push(['battery', battery]);
+
+        let bluetooth = null;
+        try {
+            bluetooth = new BluetoothStatusIndicator(params);
+        } catch (e) {
+            console.error(`macos-control-center: bluetooth indicator setup failed: ${e.message}`);
+        }
+        if (bluetooth)
+            glyphs.push(['bluetooth', bluetooth]);
+
+        let wifi = null;
+        try {
+            wifi = new WifiStatusIndicator(params);
+        } catch (e) {
+            console.error(`macos-control-center: wifi indicator setup failed: ${e.message}`);
+        }
+        if (wifi)
+            glyphs.push(['wifi', wifi]);
+
+        let spotlightButton = null;
+        try {
+            spotlightButton = new SpotlightPanelButton({
                 gettext,
                 onActivate: () => this.#toggleSpotlight(),
-            })],
-        ];
+            });
+        } catch (e) {
+            console.error(`macos-control-center: spotlight button setup failed: ${e.message}`);
+        }
+        if (spotlightButton)
+            glyphs.push(['spotlight', spotlightButton]);
 
-        // A stale indicator of an earlier enable would still hold the role, and
-        // addToStatusArea() throws on a taken role: hand its place over.
-        Main.panel.statusArea[this.uuid]?.destroy();
-        Main.panel.addToStatusArea(this.uuid, this.#panel, 0, 'right');
+        let siriButton = null;
+        try {
+            siriButton = new SiriPanelButton({gettext});
+        } catch (e) {
+            console.error(`macos-control-center: siri button setup failed: ${e.message}`);
+        }
+        if (siriButton)
+            glyphs.push(['siri', siriButton]);
+
+        try {
+            Main.panel.statusArea[this.uuid]?.destroy();
+            Main.panel.addToStatusArea(this.uuid, this.#panel, 0, 'right');
+        } catch (e) {
+            console.error(`macos-control-center: panel addToStatusArea failed: ${e.message}`);
+            this.#panel.destroy();
+            this.#panel = null;
+            return;
+        }
+
         for (const [name, indicator] of glyphs) {
             // Roles are namespaced by the UUID, so the only realistic holder of
             // one of these names is a stale indicator of an earlier enable that
             // never got its disable().
             const role = `${this.uuid}-${name}`;
-            Main.panel.statusArea[role]?.destroy();
-
-            Main.panel.addToStatusArea(role, indicator, 0, 'right');
-            this.#indicators.push(indicator);
+            try {
+                Main.panel.statusArea[role]?.destroy();
+                Main.panel.addToStatusArea(role, indicator, 0, 'right');
+                this.#indicators.push(indicator);
+                this.#forgetOnDestroy(indicator, () => {
+                    const index = this.#indicators.indexOf(indicator);
+                    if (index !== -1)
+                        this.#indicators.splice(index, 1);
+                    for (const [id, item] of this.#panelItems) {
+                        if (item.button === indicator)
+                            this.#panelItems.delete(id);
+                    }
+                });
+            } catch (e) {
+                console.error(`macos-control-center: indicator ${name} addToStatusArea failed: ${e.message}`);
+                try { indicator.destroy(); } catch {}
+            }
         }
 
-        const spotlightButton = glyphs.find(([name]) => name === 'spotlight')?.[1];
+
         this.#panelItems = new Map([
             ['control-center', {button: this.#panel, icon: this.#panel._panelIcon,
                 settingKey: 'show-panel-control-center'}],
             ['spotlight', {button: spotlightButton, icon: spotlightButton?._panelIcon,
                 settingKey: 'show-panel-spotlight'}],
+            ['siri', {button: siriButton, icon: siriButton?._panelIcon,
+                settingKey: null}],
             ['wifi', {button: glyphs.find(([name]) => name === 'wifi')?.[1],
                 icon: glyphs.find(([name]) => name === 'wifi')?.[1]?._icon,
                 settingKey: 'show-panel-wifi'}],
@@ -312,27 +479,72 @@ export default class ControlCenterExtension extends Extension {
                 icon: glyphs.find(([name]) => name === 'battery')?.[1]?._icon,
                 settingKey: 'show-panel-battery'}],
         ]);
-        this.#setupQuickToggleIndicators(gettext);
-        this.#setupAdaptivePanelSizing();
 
-        this.#excludeBlurOnlyMenusFromLiquidGlass();
-        this.#arrangeStatusArea();
-        this.#hideNativeQuickSettings();
-        this.#setupClockFormat();
+        try {
+            this.#setupQuickToggleIndicators(gettext);
+        } catch (e) {
+            console.error(`macos-control-center: quick toggle indicators setup failed: ${e.message}`);
+        }
+
+        try {
+            this.#excludeBlurOnlyMenusFromLiquidGlass();
+        } catch (e) {
+            console.error(`macos-control-center: blur-only menus setup failed: ${e.message}`);
+        }
+
+        try {
+            this.#arrangeStatusArea();
+        } catch (e) {
+            console.error(`macos-control-center: status area arrangement failed: ${e.message}`);
+        }
+
+        try {
+            this.#hideNativeQuickSettings();
+        } catch (e) {
+            console.error(`macos-control-center: hide native quick settings failed: ${e.message}`);
+        }
+
+        // The clock keeps GNOME's own actor, so its language and format come
+        // from the shell's settings and stay correct without a reload.
+        try {
+            this.#setupClockFormat();
+        } catch (e) {
+            console.error(`macos-control-center: clock format setup failed: ${e.message}`);
+        }
+
+        try {
+            this.#setupAdaptivePanelSizing();
+        } catch (e) {
+            console.error(`macos-control-center: adaptive panel sizing setup failed: ${e.message}`);
+        }
+
         if (this.#pendingControlCenterToggle) {
             this.#pendingControlCenterToggle = false;
-            this.#panel.menu.toggle();
+            try {
+                if (this.#panel?.menu)
+                    this.#panel.menu.toggle();
+            } catch (e) {
+                console.error(`macos-control-center: panel toggle failed: ${e.message}`);
+            }
         }
 
         // Spotlight builds its search UI and starts provider discovery; dock
         // discovery also scans other extensions. Let the panel paint first.
-        this.#scheduleDeferredStartup();
+        try {
+            this.#scheduleDeferredStartup();
+        } catch (e) {
+            console.error(`macos-control-center: deferred startup setup failed: ${e.message}`);
+        }
 
         // The Shell moves the clock back to the centre box on every session
         // mode change (lock, unlock, login screen), so the arrangement has to
         // be re-applied. #arrangeStatusArea() handles both the normal session
         // and the lock screen (without moving the lock clock).
-        this.#connectSessionMode();
+        try {
+            this.#connectSessionMode();
+        } catch (e) {
+            console.error(`macos-control-center: session mode connect failed: ${e.message}`);
+        }
     }
 
     /**
@@ -345,6 +557,10 @@ export default class ControlCenterExtension extends Extension {
         this.#sessionModeConnected = true;
         Main.sessionMode.connectObject('updated',
             () => {
+                if (this.#isLockScreen()) {
+                    this.#syncLockMode();
+                    return;
+                }
                 this.#arrangeStatusArea();
                 this.#hideNativeQuickSettings();
                 this.#syncLockMode();
@@ -361,19 +577,68 @@ export default class ControlCenterExtension extends Extension {
     }
 
     /**
+     * Wack Sonoma replaces the GNOME lock screen. The extension may show on
+     * Wack, but not on GNOME's native lock screen.
+     * @returns {boolean}
+     */
+    #isWackLockScreen() {
+        if (!this.#isLockScreen())
+            return false;
+        try {
+            const ext = Main.extensionManager?.lookup?.('wack-lockscreen-clock@rinzler69-wastaken.github.com');
+            return ext?.state === 1 || ext?.state === 2;
+        } catch {
+            return false;
+        }
+    }
+
+    /** Show or hide every own panel item, plus our panel and clock. */
+    #setPanelVisible(visible) {
+        const show = !!visible;
+        for (const indicator of this.#indicators ?? []) {
+            const a = indicator?.container;
+            if (isActorValid(a))
+                a.visible = show;
+        }
+        for (const {button} of this.#panelItems?.values?.() ?? []) {
+            const a = button?.container;
+            if (isActorValid(a))
+                a.visible = show;
+        }
+        for (const {indicator} of this.#quickToggleIndicators?.values?.() ?? []) {
+            const a = indicator?.container;
+            if (isActorValid(a))
+                a.visible = show;
+        }
+        if (isActorValid(this.#panel))
+            this.#panel.visible = show;
+        if (isActorValid(this.#panel?.container))
+            this.#panel.container.visible = show;
+        const clock = Main.panel?.statusArea?.dateMenu?.container;
+        if (isActorValid(clock)) {
+            if (show)
+                clock.visible = true;
+            else if (this.#clockVisibleInNormalSession !== null)
+                clock.visible = false;
+        }
+    }
+
+    /**
      * Entering and leaving the lock screen while the extension stays enabled.
      * The native Quick Settings button remains hidden on the lock screen; Wack
      * owns its clock visuals and receives no Liquid Glass layer from this add-on.
      */
     #syncLockMode() {
         if (this.#isLockScreen()) {
-            // Replace the lock screen's Quick Settings with the extension's
-            // bar and Control Center: the buttons stay, the native menu goes.
-            this.#hideNativeQuickSettings();
-            this.#arrangeStatusArea();
-            this.#scheduleAdaptivePanelSizing();
+            // Do not show the extension on the lock screen (native or Wack).
+            this.#restoreNativeQuickSettings();
+            this.#setPanelVisible(false);
             return;
         }
+
+        // Back in the normal session (or on Wack): show extension, hide native.
+        this.#hideNativeQuickSettings();
+        this.#setPanelVisible(true);
 
         // The Shell can start in unlock-dialog; the normal session then has no
         // panel yet, so build it now that the mode allows it.
@@ -406,6 +671,9 @@ export default class ControlCenterExtension extends Extension {
         this.#clearShortcuts();
         this.#clearQuickToggleIndicators();
         this.#clearAdaptivePanelSizing();
+        this.#disableNotificationCenter();
+        try { this.#desktopWidgets?.disable(); } catch (e) { console.error(`macos-control-center: desktop widgets disable failed: ${e.message}`); }
+        this.#desktopWidgets = null;
 
         this.#removeClockFormat();
         if (this.#isLockScreen())
@@ -414,13 +682,15 @@ export default class ControlCenterExtension extends Extension {
             this.#restoreClock();
         this.#restoreNativeQuickSettings();
 
-        for (const indicator of this.#indicators)
+        // A copy: each indicator's destroy signal removes it from the list.
+        for (const indicator of [...this.#indicators])
             indicator.destroy();
         this.#indicators = [];
         // PanelMenu.Button.destroy() destroys the button and its container,
         // which is what removes it from the status area.
         this.#panel?.destroy();
         this.#panel = null;
+
 
         // Last: every surface above has let go of the settings by now.
         setGlassSettings(null);
@@ -470,6 +740,38 @@ export default class ControlCenterExtension extends Extension {
         this.#pendingControlCenterToggle = !this.#pendingControlCenterToggle;
     }
 
+    async #enableNotificationCenter() {
+        if (this.#notificationCenter)
+            return;
+        try {
+            console.log('macos-control-center: enabling merged notification center');
+            // Cache-busting import: a plain disable/enable must load the
+            // file on disk, not the module GNOME cached at shell start.
+            // Without this, fixes to notificationCenter.js never take
+            // effect until logout, and the drawer stays broken.
+            const uri = Gio.File.new_for_path(
+                GLib.build_filenamev([this.path, 'notificationCenter.js'])).get_uri();
+            const mod = await import(`${uri}?v=${Date.now()}`);
+            this.#notificationCenter = mod.crea({path: this.path});
+            this.#notificationCenter.enable();
+            console.log('macos-control-center: merged notification center enabled');
+        } catch (e) {
+            console.error(`macos-control-center: notification center setup failed: ${e.message}`);
+            console.error(e?.stack ?? e);
+            try { this.#notificationCenter?.disable(); } catch (_e) {}
+            this.#notificationCenter = null;
+        }
+    }
+
+    #disableNotificationCenter() {
+        try {
+            this.#notificationCenter?.disable();
+        } catch (e) {
+            console.error(`macos-control-center: notification center disable failed: ${e.message}`);
+        }
+        this.#notificationCenter = null;
+    }
+
     #scheduleDeferredStartup() {
         if (this.#deferredStartupId)
             return;
@@ -501,6 +803,21 @@ export default class ControlCenterExtension extends Extension {
                 this.#docks = null;
             }
 
+            // Notification Center is part of this extension (single toggle).
+            // It starts after the first frame so it never blocks panel paint.
+            this.#enableNotificationCenter();
+
+            // Desktop widgets (merged Liquid Glass Widgets). Own glass only:
+            // never offered to macOS CC glass nor BMS. All off by default.
+            try {
+                if (!this.#desktopWidgets)
+                    this.#desktopWidgets = new DesktopWidgets(this);
+                this.#desktopWidgets.enable();
+            } catch (e) {
+                console.error(`macos-control-center: desktop widgets failed: ${e.message}`);
+                this.#desktopWidgets = null;
+            }
+
             return GLib.SOURCE_REMOVE;
         });
     }
@@ -526,7 +843,7 @@ export default class ControlCenterExtension extends Extension {
             () => this.#scheduleAdaptivePanelSizing(), this);
         for (const key of [
             'show-panel-control-center', 'show-panel-spotlight', 'show-panel-wifi',
-            'show-panel-bluetooth', 'show-panel-battery',
+            'show-panel-bluetooth', 'show-panel-battery', 'show-panel-battery-percentage',
         ]) {
             this.#panelSettings.connectObject(`changed::${key}`,
                 () => this.#scheduleAdaptivePanelSizing(), this);
@@ -542,10 +859,13 @@ export default class ControlCenterExtension extends Extension {
     }
 
     #watchStatusAreaBox(rightBox = Main.panel._rightBox ?? null) {
+        if (!isActorValid(rightBox))
+            rightBox = null;
         if (rightBox === this.#statusAreaBox)
             return;
 
-        this.#statusAreaBox?.disconnectObject(this);
+        if (isActorValid(this.#statusAreaBox))
+            this.#statusAreaBox.disconnectObject(this);
         this.#statusAreaBox = rightBox;
         this.#statusAreaBox?.connectObject('child-added',
             () => this.#scheduleStatusAreaArrangement(), this);
@@ -557,7 +877,7 @@ export default class ControlCenterExtension extends Extension {
 
         this.#statusAreaArrangeIdle = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
             this.#statusAreaArrangeIdle = 0;
-            if (this.#panel)
+            if (this.#panel && isActorValid(Main.panel))
                 this.#arrangeStatusArea();
             return GLib.SOURCE_REMOVE;
         });
@@ -569,7 +889,8 @@ export default class ControlCenterExtension extends Extension {
 
         this.#panelSizingIdle = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
             this.#panelSizingIdle = 0;
-            this.#applyAdaptivePanelSizing();
+            if (this.#panel && isActorValid(Main.panel))
+                this.#applyAdaptivePanelSizing();
             return GLib.SOURCE_REMOVE;
         });
     }
@@ -579,54 +900,102 @@ export default class ControlCenterExtension extends Extension {
         // monitor scale factors and screen-size changes without per-device values.
         const panelHeight = Main.panel.height || Main.panel.get_height() || 40;
         const scale = Math.max(0.75, Math.min(1.4, panelHeight / 32));
-        const iconSize = Math.max(16, Math.min(26,
-            Math.round(this.#panelSettings.get_int('panel-icon-size') * scale)));
-        // Spotlight and Control Center are the two primary actions in the bar.
-        // Keep them matched and slightly larger than the connectivity glyphs.
-        const primaryIconSize = Math.min(32, Math.round(iconSize * 1.2),
-            Math.max(iconSize, Math.round(panelHeight * 0.84)));
-        const spotlightSize = Math.max(iconSize,
-            Math.round(primaryIconSize * 0.9));
-        // Keep the battery's visible artwork close to macOS proportions: a
-        // 22–23px-wide body, about 12px tall, centered in its own panel slot.
-        const batterySize = Math.max(23, Math.min(24, Math.round(iconSize * 1.4)));
-        // Keep St.Icon's image canvas square and un-clipped; the PNG artwork
-        // itself has a horizontal silhouette that renders about 22–23×12px.
-        const batteryHeight = batterySize;
+        const prefSize = this.#panelSettings.get_int('panel-icon-size');
+        const prefSpacing = this.#panelSettings.get_int('panel-icon-spacing');
+
+        // panel-icon-size drives the visible mark height for the whole set. The
+        // per-glyph ink fraction below keeps different artworks (ring vs. glyph)
+        // visually consistent with each other while still respecting the user's
+        // preference. Default pref 19 at scale 1 gives ~15px mark height.
+        const markHeight = Math.max(10, Math.round(prefSize * scale * 0.82));
+        // Fallback for icons without a measured ink fraction (e.g. adopted
+        // third-party quick-toggle indicators).
+        const iconSize = Math.max(14, Math.min(48, Math.round(prefSize * scale)));
+        // Battery: fixed capsule size (38x15 px at default scale).
+        const batteryScale = (prefSize / 19) * scale;
+        const batteryWidth = Math.max(24, Math.min(48, Math.round(38 * batteryScale)));
+        const batteryHeight = Math.max(10, Math.min(20, Math.round(15 * batteryScale)));
+        const MARK_INK_HEIGHT = {
+            'wifi': 0.6923,
+            'bluetooth': 0.6923,
+            'control-center': 0.6923,
+            'spotlight': 0.6923,
+            'siri': 0.6923,
+        };
         // The preference is the gap between icons; PanelMenu.Button applies
         // padding on both sides, so divide it across the two adjacent buttons.
-        const horizontalPadding = Math.max(3, Math.min(8,
-            Math.round(this.#panelSettings.get_int('panel-icon-spacing') / 2)));
-        // Give the horizontal battery glyph a wider menu-bar slot. Its icon
-        // canvas remains square so the artwork stays crisp and unclipped.
-        const batteryPadding = Math.max(horizontalPadding,
-            Math.min(12, Math.round(10 * scale)));
-        const batterySeparator = Math.max(10, Math.min(23, Math.round(16 * scale)));
-
+        const horizontalPadding = Math.max(2, Math.min(12,
+            Math.round(prefSpacing * scale / 2)));
+        const showBatteryPercent = this.#panelSettings.get_boolean('show-panel-battery-percentage');
+        // Give extra horizontal room when the percentage label is shown next to the icon.
+        const batteryPadding = Math.max(horizontalPadding, Math.min(showBatteryPercent ? 18 : 12,
+            Math.round((showBatteryPercent ? 14 : 10) * scale)));
         for (const [id, {button, icon, settingKey}] of this.#panelItems) {
-            if (!button || !icon)
+            if (!isActorValid(button) || !isActorValid(icon)) {
+                this.#panelItems.delete(id);
                 continue;
+            }
 
             const enabled = settingKey
                 ? this.#panelSettings.get_boolean(settingKey) : true;
             if (typeof button.setPanelEnabled === 'function')
                 button.setPanelEnabled(enabled);
-            else
+            else if (isActorValid(button.container))
                 button.container.visible = enabled;
+            else
+                button.visible = enabled;
 
-            const size = id === 'battery' ? batterySize
-                : id === 'control-center' ? primaryIconSize
-                    : id === 'spotlight' ? spotlightSize : iconSize;
-            // Bluetooth's mark is narrower and lighter than Wi-Fi. A modest
-            // optical correction and the extension's slightly heavier glyph
-            // keep it legible while following the panel's adaptive size.
-            const glyphSize = id === 'bluetooth'
-                ? Math.min(30, Math.round(size * 1.20)) : size;
-            const height = id === 'battery' ? batteryHeight : glyphSize;
-            const leftMargin = id === 'battery' ? batterySeparator : 0;
-            const itemPadding = id === 'battery' ? batteryPadding : horizontalPadding;
-            icon.set_style(`width: ${glyphSize}px; height: ${height}px; icon-size: ${glyphSize}px; padding: 0; margin: 0;`);
-            button.set_style(`-natural-hpadding: ${itemPadding}px; -minimum-hpadding: ${itemPadding}px; padding: 0; margin-left: ${leftMargin}px;`);
+            const isPanelGlyph = id === 'battery' || id === 'wifi' || id === 'bluetooth';
+            if (id === 'battery') {
+                // Wide capsule box (38x15 at default scale). PanelGlyph clips/stretches
+                // the 5%-step artwork into it without losing the terminal.
+                button.setGlyphSize?.(batteryWidth, batteryHeight);
+                // Extra room when the percentage label is shown next to the icon.
+                const bMinWidth = showBatteryPercent
+                    ? Math.round(batteryWidth + 48 * scale)
+                    : 0;
+                const bStyle = `-natural-hpadding: ${batteryPadding}px; -minimum-hpadding: ${batteryPadding}px; padding: 0; margin-left: 0px;${bMinWidth ? ` min-width: ${bMinWidth}px;` : ''}`;
+                if (button.style !== bStyle)
+                    button.set_style(bStyle);
+                if (isActorValid(button.container) && button.container.style !== bStyle)
+                    button.container.set_style(bStyle);
+                continue;
+            } else if (isPanelGlyph) {
+                // Wi-Fi / Bluetooth: a bit larger, matching Spotlight's presence.
+                const target = Math.max(14, Math.round(26 * scale));
+                if (id === 'wifi') {
+                    const iconSize = Math.max(10, Math.round(target / 0.873));
+                    const boxW = Math.max(1, Math.round(iconSize * 0.873));
+                    const boxH = Math.max(1, Math.round(iconSize * 0.77 * 61 / 74));
+                    button.setGlyphSize?.(boxW, boxH, iconSize);
+                } else {
+                    const iconSize = Math.max(10, Math.round(target / 0.792));
+                    const boxW = Math.max(1, Math.round(iconSize * 0.4375));
+                    const boxH = Math.max(1, Math.round(iconSize * 0.792));
+                    button.setGlyphSize?.(boxW, boxH, iconSize);
+                }
+            } else {
+                // St.Icon icons (control-center, spotlight, siri): set the
+                // icon_size property directly so the artwork follows the
+                // preference.
+                const inkHeight = MARK_INK_HEIGHT[id] ?? 0.6923;
+                let glyphSize = Math.max(10, Math.round(markHeight / inkHeight));
+                if (id === 'siri')
+                    glyphSize = Math.max(10, Math.round(20 * scale));
+                if (isActorValid(icon))
+                    icon.icon_size = glyphSize;
+            }
+            // No extra leading margin: items are spaced like every other
+            // item in the bar. Apply to the button AND its container, since
+            // PanelMenu.Button wraps the button in a St.Bin whose padding is
+            // what the panel actually measures.
+            const style = `-natural-hpadding: ${horizontalPadding}px; -minimum-hpadding: ${horizontalPadding}px; padding-left: ${horizontalPadding}px; padding-right: ${horizontalPadding}px; margin-left: 0px;`;
+            // Guard: set_style() re-parses CSS and relayouts every call. This
+            // pass runs on many signals, so skip when nothing changed.
+            if (button.style !== style)
+                button.set_style(style);
+            if (isActorValid(button.container) && button.container.style !== style)
+                button.container.set_style(style);
         }
     }
 
@@ -679,27 +1048,8 @@ export default class ControlCenterExtension extends Extension {
             return;
         }
 
-        if (!isCaffeineToggle(item))
-            return;
-
-        if (this.#quickToggleIndicators.has(item))
-            return;
-
-        const sequence = ++this.#quickToggleSequence;
-        const role = `${this.uuid}-quick-toggle-${sequence}`;
-        const indicator = new QuickTogglePanelIndicator({
-            gettext,
-            item,
-            onDestroyed: () => this.#removeQuickToggleIndicator(item),
-        });
-        Main.panel.statusArea[role]?.destroy();
-        Main.panel.addToStatusArea(role, indicator, 0, 'right');
-        const id = `quick-toggle-${sequence}`;
-        this.#quickToggleIndicators.set(item, {indicator, role, id});
-        this.#panelItems.set(id, {button: indicator, icon: indicator._panelIcon,
-            settingKey: null});
-        this.#arrangeStatusArea();
-        this.#scheduleAdaptivePanelSizing();
+        // Caffeine panel icon is hidden by request.
+        return;
     }
 
     #trackAirplaneModeToggle(item) {
@@ -726,7 +1076,8 @@ export default class ControlCenterExtension extends Extension {
 
     #syncAirplaneModeIndicator() {
         const wifi = this.#panelItems.get('wifi')?.button;
-        wifi?.setAirplaneModeActive(Boolean(this.#airplaneModeToggle?.checked));
+        if (isActorValid(wifi))
+            wifi.setAirplaneModeActive(Boolean(this.#airplaneModeToggle?.checked));
     }
 
     #removeQuickToggleIndicator(item) {
@@ -744,16 +1095,14 @@ export default class ControlCenterExtension extends Extension {
     #clearQuickToggleIndicators() {
         this.#untrackAirplaneModeToggle();
         for (const [grid, id] of this.#quickToggleGridSignalIds) {
-            try {
+            if (isActorValid(grid))
                 grid.disconnect(id);
-            } catch {
-                // Quick Settings may already be rebuilding during disable.
-            }
         }
         this.#quickToggleGridSignalIds = [];
         this.#quickSettingsGrid = null;
 
-        for (const {indicator} of this.#quickToggleIndicators.values())
+        // A copy: onDestroyed() deletes the entry from the map.
+        for (const {indicator} of [...this.#quickToggleIndicators.values()])
             indicator.destroy();
         this.#quickToggleIndicators.clear();
         this.#quickToggleSequence = 0;
@@ -810,29 +1159,29 @@ export default class ControlCenterExtension extends Extension {
      */
     #hideNativeQuickSettings() {
         const quickSettings = Main.panel?.statusArea?.quickSettings;
-        if (quickSettings?.container)
+        if (isActorValid(quickSettings?.container))
             quickSettings.container.hide();
-        else if (quickSettings)
+        else if (isActorValid(quickSettings))
             quickSettings.visible = false;
     }
 
     /** Restore GNOME's native Quick Settings button on disable. */
     #restoreNativeQuickSettings() {
         const quickSettings = Main.panel?.statusArea?.quickSettings;
-        if (quickSettings?.container)
+        if (isActorValid(quickSettings?.container))
             quickSettings.container.show();
-        else if (quickSettings)
+        else if (isActorValid(quickSettings))
             quickSettings.visible = true;
     }
 
     /**
-     * The status area lays its items out in insertion order: core connectivity,
-     * Spotlight, active Quick Settings beside Control Center, then the clock at the
-     * far right so it stays beside the system indicators.
+     * The status area lays its items out in insertion order, so the clock is
+     * placed first and stays at the left of the bar, with the extension's own
+     * indicators behind it and the system ones on the right.
      *
-     * The normal session keeps the native date menu at the far right. On the
-     * lock screen its button is hidden and the Shell's lock-screen layout is
-     * left alone; only the extension's bar is laid out there.
+     * On the lock screen the clock is hidden with the rest of the session's
+     * controls and the Shell's lock-screen layout is left alone; only the
+     * extension's bar is laid out there.
      */
     #arrangeStatusArea() {
         const rightBox = Main.panel._rightBox;
@@ -840,60 +1189,55 @@ export default class ControlCenterExtension extends Extension {
         if (!rightBox)
             return;
 
-        const [battery, bluetooth, wifi, spotlight] = this.#indicators;
+        const clock = isActorValid(Main.panel.statusArea.dateMenu?.container)
+            ? Main.panel.statusArea.dateMenu.container : null;
+        const [battery, bluetooth, wifi, spotlight, siri] = this.#indicators;
+        // Clock at the far right of the bar: Control Center, then Siri, then
+        // the clock.
         const group = [
-            battery?.container,
-            bluetooth?.container,
-            wifi?.container,
-            spotlight?.container,
+            ...[battery, bluetooth, wifi, spotlight]
+                .map((indicator) => indicator?.container),
             ...[...this.#quickToggleIndicators.values()]
                 .map(({indicator}) => indicator.container),
             this.#panel?.container,
-        ];
+            siri?.container,
+            clock,
+        ].filter(actor => isActorValid(actor));
 
         if (this.#isLockScreen()) {
-            this.#hideClockOnLockScreen();
-            for (const actor of group) {
-                if (!actor)
-                    continue;
-                this.#placeStatusActor(rightBox, actor);
-            }
+            this.#setPanelVisible(false);
             return;
         }
 
-        this.#restoreClockAfterLockScreen();
         if (!Main.sessionMode?.isPrimary)
             return;
 
-        const clock = Main.panel.statusArea.dateMenu?.container ?? null;
-        if (clock && this.#clockVisibleInNormalSession === null)
-            this.#clockVisibleInNormalSession = clock.visible;
+        this.#restoreClockAfterLockScreen();
 
-        // Where the clock came from, so disable() can hand it back. Clutter has
-        // no index getter, so the index comes from the parent's children.
-        if (clock && !this.#clockHome) {
+        if (this.#clockHome === null && isActorValid(clock) && isActorValid(clock.get_parent())) {
+            // Where the clock came from, so disable() can hand it back.
             const home = clock.get_parent();
-            if (home)
-                this.#clockHome = [home, home.get_children().indexOf(clock)];
+            this.#clockHome = [home, home.get_children().indexOf(clock)];
         }
-
-        group.push(clock);
 
         for (const actor of group) {
             if (!actor)
                 continue;
             this.#placeStatusActor(rightBox, actor);
         }
+
     }
 
     #hideClockOnLockScreen() {
         const dateMenu = Main.panel.statusArea.dateMenu;
         const clock = dateMenu?.container;
-        if (!clock)
+        if (!isActorValid(clock))
             return;
 
-        if (!this.#clockHiddenForLockScreen)
+        if (!this.#clockHiddenForLockScreen) {
             this.#clockVisibleBeforeLockHide = clock.visible;
+            this.#clockVisibleInNormalSession = clock.visible;
+        }
         dateMenu.menu?.close();
         clock.hide();
         this.#clockHiddenForLockScreen = true;
@@ -904,7 +1248,7 @@ export default class ControlCenterExtension extends Extension {
             return;
 
         const clock = Main.panel.statusArea.dateMenu?.container;
-        if (clock && this.#clockVisibleInNormalSession !== null)
+        if (isActorValid(clock) && this.#clockVisibleInNormalSession !== null)
             clock.visible = this.#clockVisibleInNormalSession;
 
         this.#clockVisibleBeforeLockHide = null;
@@ -916,15 +1260,33 @@ export default class ControlCenterExtension extends Extension {
             return;
 
         const clock = Main.panel.statusArea.dateMenu?.container;
-        if (clock && this.#clockVisibleBeforeLockHide !== null)
+        if (isActorValid(clock) && this.#clockVisibleBeforeLockHide !== null)
             clock.visible = this.#clockVisibleBeforeLockHide;
 
         this.#clockVisibleBeforeLockHide = null;
         this.#clockHiddenForLockScreen = false;
     }
 
+    /**
+     * The Shell destroys the status area from C on lock or session teardown
+     * without calling disable(), so a stale button would still be referenced
+     * here afterwards. Dropping it on its own destroy signal keeps disable()
+     * and the layout pass away from already freed actors.
+     *
+     * @param {Clutter.Actor} actor
+     * @param {() => void} forget
+     */
+    #forgetOnDestroy(actor, forget) {
+        if (!actor?.connect)
+            return;
+        actor.connect('destroy', forget);
+    }
+
     /** Reorder a panel item without detaching its menu or gesture actions. */
     #placeStatusActor(rightBox, actor) {
+        if (!isActorValid(rightBox) || !isActorValid(actor))
+            return;
+
         if (actor.get_parent() !== rightBox) {
             actor.get_parent()?.remove_child(actor);
             rightBox.add_child(actor);
@@ -937,13 +1299,19 @@ export default class ControlCenterExtension extends Extension {
             rightBox.set_child_above_sibling(actor, lastChild);
     }
 
-    /** Gives the clock back to the box it was in before the first arrange. */
+    /**
+     * Gives the clock back to the box it was in before the first arrange, so
+     * switching the extension off leaves the bar exactly as GNOME built it.
+     */
     #restoreClock() {
         const clock = Main.panel.statusArea.dateMenu?.container;
         const home = this.#clockHome;
         this.#clockHome = null;
 
         if (!clock || !home)
+            return;
+
+        if (!isActorValid(clock) || !isActorValid(home[0]))
             return;
 
         const [box, index] = home;
@@ -956,7 +1324,7 @@ export default class ControlCenterExtension extends Extension {
 
     /** Apply the selected language and time format to GNOME's existing panel clock. */
     #updateClockFormat() {
-        if (!this.#clockDisplay)
+        if (!isActorValid(this.#clockDisplay))
             return;
 
         const now = new Date();
@@ -987,7 +1355,7 @@ export default class ControlCenterExtension extends Extension {
         const dateMenu = Main.panel.statusArea.dateMenu;
         this.#clockDisplay = dateMenu?._clockDisplay ?? null;
 
-        if (!this.#clockDisplay) {
+        if (!isActorValid(this.#clockDisplay)) {
             console.warn('macos-control-center: could not find GNOME panel clock label');
             return;
         }
@@ -1004,6 +1372,29 @@ export default class ControlCenterExtension extends Extension {
         if (this.#clockObject?.connect) {
             this.#clockSignalId = this.#clockObject.connect('notify::clock',
                 () => this.#updateClockFormat());
+            // The Shell rebuilds the date menu across lock/unlock: drop the
+            // references while the objects are still readable so later
+            // teardown and the timer never touch a freed clock.
+            try {
+                if (GObject.signal_lookup('destroy', this.#clockObject.constructor.$gtype) !== 0) {
+                    this.#clockObjectDestroyId = this.#clockObject.connect('destroy', () => {
+                        this.#clockObject = null;
+                        this.#clockDisplay = null;
+                    });
+                }
+            } catch {
+                // GnomeWallClock may not expose a 'destroy' GObject signal.
+            }
+            try {
+                if (this.#clockDisplay?.connect &&
+                    GObject.signal_lookup('destroy', this.#clockDisplay.constructor.$gtype) !== 0) {
+                    this.#clockDisplayDestroyId = this.#clockDisplay.connect('destroy', () => {
+                        this.#clockDisplay = null;
+                    });
+                }
+            } catch {
+                // Label may not expose a 'destroy' GObject signal.
+            }
         }
 
         this.#updateClockFormat();
@@ -1021,8 +1412,19 @@ export default class ControlCenterExtension extends Extension {
         }
 
         if (this.#clockObject && this.#clockSignalId) {
-            this.#clockObject.disconnect(this.#clockSignalId);
+            if (isActorValid(this.#clockObject))
+                try { this.#clockObject.disconnect(this.#clockSignalId); } catch {}
             this.#clockSignalId = 0;
+        }
+        if (this.#clockObject && this.#clockObjectDestroyId) {
+            if (isActorValid(this.#clockObject))
+                try { this.#clockObject.disconnect(this.#clockObjectDestroyId); } catch {}
+            this.#clockObjectDestroyId = 0;
+        }
+        if (this.#clockDisplay && this.#clockDisplayDestroyId) {
+            if (isActorValid(this.#clockDisplay))
+                try { this.#clockDisplay.disconnect(this.#clockDisplayDestroyId); } catch {}
+            this.#clockDisplayDestroyId = 0;
         }
 
         if (this.#clockSettings) {
@@ -1031,10 +1433,9 @@ export default class ControlCenterExtension extends Extension {
             this.#clockSettingsSignalIds = [];
         }
 
-        const dateMenu = Main.panel.statusArea.dateMenu;
-        if (this.#clockObject?.notify)
+        if (isActorValid(this.#clockObject) && this.#clockObject.notify)
             this.#clockObject.notify('clock');
-        else if (this.#clockDisplay && this.#clockOriginalText !== null)
+        else if (isActorValid(this.#clockDisplay) && this.#clockOriginalText !== null)
             this.#clockDisplay.text = this.#clockOriginalText;
 
         this.#clockDisplay = null;
@@ -1042,4 +1443,5 @@ export default class ControlCenterExtension extends Extension {
         this.#clockOriginalText = null;
         this.#clockSettings = null;
     }
+
 }

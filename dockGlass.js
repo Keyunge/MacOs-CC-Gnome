@@ -49,6 +49,7 @@ import {
     glassAvailable,
     glassModules,
     glassSetting,
+    followBlurMyShell,
     onGlassSettingsChanged,
 } from './glassSurface.js';
 
@@ -65,7 +66,7 @@ const TRANSPARENT_CLASS = 'cc-dock-transparent';
 
 /** A dock may start after us, and recreates its actors for some settings. */
 const SEARCH_DELAY_MS = 2000;
-const RESCAN_INTERVAL_MS = 2000;
+const RESCAN_INTERVAL_MS = 5000;
 const RESCAN_IDLE_TICKS = 2;
 
 /** How deep below a dock container its background actor may be. */
@@ -381,7 +382,7 @@ class DockGlass {
 
     /** Glass comes and goes with the setting, and follows the look chosen. */
     #settingsChanged() {
-        const followsBms = glassSetting('follow-bms', false);
+        const followsBms = followBlurMyShell();
         const needsExtensionFallback = followsBms &&
             BMS_DOCK_GLASS_FALLBACKS.has(this.#match?.id);
         const enabled = glassSetting('dock-glass', true) &&
@@ -424,6 +425,18 @@ class DockGlass {
         glass.set_size(1, 1);
         glass.hide();
         group.insert_child_below(glass, root);
+
+        // The Shell can destroy the glass actor from C (session teardown or a
+        // dock rebuild) without calling destroy() here. Dropping the reference
+        // on the signal keeps #detach() from touching a freed actor.
+        glass.connect('destroy', () => {
+            if (this.#glass !== glass)
+                return;
+            this.#glass = null;
+            this.#active = false;
+            this.#loop?.stop();
+            this.#loop = null;
+        });
 
         glass.setPadding(PADDING);
         glass.setIsDock(true);
@@ -538,7 +551,7 @@ class DockGlass {
 
         const match = matchDock(this.#root);
         if (match?.id !== this.#match?.id)
-            console.log(`${LOG_PREFIX} glass behind ${match ? match.id : 'no dock'}`);
+            console.debug(`${LOG_PREFIX} glass behind ${match ? match.id : 'no dock'}`);
         this.#match = match;
         return this.#match;
     }
@@ -879,7 +892,7 @@ export class DockWatcher {
         }
 
         if (added > 0)
-            console.log(`${LOG_PREFIX} docks with glass: ${this.#docks.length}`);
+            console.debug(`${LOG_PREFIX} docks with glass: ${this.#docks.length}`);
         return added > 0;
     }
 

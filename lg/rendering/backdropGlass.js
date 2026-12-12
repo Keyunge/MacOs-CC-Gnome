@@ -28,7 +28,7 @@ export const GlassActor = GObject.registerClass({ GTypeName: 'MacOsCC_LG_GlassAc
         this._owner = params.owner ?? '?';
         this._diagOwnerLabel = '';
         this._extensionPath = params.extensionPath;
-        this._logger = params.logger;
+        this._logger = params.logger ?? { log: (...a) => console.log('[macos-control-center/glass]', ...a), warn: (...a) => console.warn('[macos-control-center/glass]', ...a), error: (...a) => console.error('[macos-control-center/glass]', ...a) };
         this._shadersLoaded = false;
         this._diagEnabled = false;
         this._liveGeometryHook = null;

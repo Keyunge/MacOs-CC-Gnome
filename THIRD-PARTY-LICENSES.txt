@@ -1,0 +1,11 @@
+Merged component: Liquid Glass Widgets for GNOME
+Source: https://github.com/Niwmua/liquidglass-gnome-widgets
+Original KDE project: https://github.com/jaxparrow07/liquidglass-kde-widgets
+License: GNU GPL v3 or later (see LICENSE-GPL3.txt in this folder)
+
+The desktop widgets (widgets/, lib/, helpers/, icons/weather, icons/music)
+use ONLY their own LiquidGlass backdrop. They are not connected to the
+macOS Control Center glass layer or to Blur My Shell.
+
+This extension as a whole now includes GPL-3.0 code. Distribute it
+under GPL-3.0-or-later terms and keep this notice.

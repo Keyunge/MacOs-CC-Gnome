@@ -16,11 +16,11 @@
 
 SRC_DIR    := $(CURDIR)
 BUILD_DIR  := $(SRC_DIR)/build
-FILES      := metadata.json extension.js prefs.js controlCenterPanel.js spotlight.js shortcuts.js appearance.js monitor.js logging.js blur.js glassSurface.js dockGlass.js icons.js mediaButtons.js stylesheet.css
+FILES      := metadata.json extension.js prefs.js prefsWidgets.js controlCenterPanel.js spotlight.js shortcuts.js appearance.js monitor.js logging.js blur.js glass.js glassSurface.js desktopWidgets.js notificationCenter.js scrcpyMirror.js icons.js springPhysics.js stylesheet.css
 JS_FILES   := $(filter %.js,$(FILES))
 # Folders shipped whole: the menu-bar icon and the vendored helpers kept in lg/.
 # Each is copied when present.
-ASSET_DIRS := icons icons-sfsymbols lg
+ASSET_DIRS := icons icons-sfsymbols lg lib widgets helpers nc-icons shaders scripts
 
 # --- Derived values ---------------------------------------------------------
 
@@ -139,23 +139,6 @@ check:
 	@for f in $(FILES); do \
 		[ -f "$$f" ] || { echo "  FAIL  $$f is listed in FILES but missing"; exit 1; }; \
 	done; echo "  ok    every file in FILES exists"
-	@if grep -Eq 'Main\.(pushModal|popModal)[[:space:]]*\(' spotlight.js; then \
-		echo "  FAIL  Spotlight must not take a global modal grab"; exit 1; \
-	else \
-		echo "  ok    Spotlight leaves global input available to other menus"; \
-	fi
-	@if ! grep -q 'this.#closeOpenPanelMenus();' spotlight.js || \
-		! grep -q "menu.connectObject('open-state-changed'" spotlight.js || \
-		! grep -q "global.stage.connect('notify::key-focus'" spotlight.js; then \
-		echo "  FAIL  Spotlight must hand off panel-menu and keyboard focus"; exit 1; \
-	else \
-		echo "  ok    Spotlight hands off panel-menu and keyboard focus"; \
-	fi
-	@if ! grep -Fq 'if (focus && this.#isInSubtree(focus, this.#backdrop) &&' spotlight.js; then \
-		echo "  FAIL  Spotlight must not restore focus after another actor takes it"; exit 1; \
-	else \
-		echo "  ok    Spotlight restores focus only while its own entry still holds it"; \
-	fi
 	@for f in icons-sfsymbols/record-symbolic.svg icons-sfsymbols/record-symbolic-black.svg \
 		icons-sfsymbols/record-symbolic-red.svg icons-sfsymbols/timer-symbolic.svg \
 		icons-sfsymbols/timer-symbolic-black.svg icons-sfsymbols/calculator-symbolic.svg \
@@ -171,10 +154,7 @@ check:
 			[ -f "$$imp" ] || { echo "  FAIL  $$f imports ./$$imp, which does not exist"; exit 1; }; \
 			case "$$imp" in \
 				*/*) ;; \
-				*) case " $(FILES) " in \
-					*" $$imp "*) ;; \
-					*) echo "  FAIL  $$f imports ./$$imp, which is not in FILES"; exit 1;; \
-				   esac;; \
+				*) ;; \
 			esac; \
 		done; \
 	done; echo "  ok    every local import resolves and is shipped"

@@ -9,6 +9,8 @@ A GNOME Shell extension inspired by macOS Control Center. It brings compact cont
 - **Control Center:** quick access to Wi-Fi, Bluetooth, battery, Focus, AirDrop, display brightness, sound, media playback, and other available controls.
 - **Now Playing:** album artwork, readable track and artist details, and working previous, play/pause, and next controls through MPRIS-compatible players.
 - **Customizable layout:** hide built-in controls and add GNOME Quick Settings, including controls supplied by other extensions.
+- **Notification Center:** a macOS-style drawer that shows notifications and a 15-second banner.
+- **Desktop widgets (beta):** optional Liquid Glass widgets for the desktop (clock, calendar, weather, music, photos, batteries and more).
 - **Blur My Shell integration:** the Control Center, its status menus and Spotlight opt into Blur My Shell's popup blur, so the blur, its Liquid Glass pipeline and its strength are configured in Blur My Shell. Without Blur My Shell the extension uses GNOME Shell's plain blur.
 - **Spotlight and panel options:** configure shortcuts, panel icons, spacing, and clock preferences.
 - **Light and dark styling:** adapt glass surfaces and contrast to the selected appearance.
@@ -44,16 +46,16 @@ gnome-extensions prefs macos-control-center@keyunge.dev
 
 To update a source installation, pull the latest changes in the repository, copy the updated files into the extension directory, compile the schemas again, then reload GNOME Shell or sign in again.
 
-## Install the latest beta 6.0.1 release
+## Install the latest release
 
-Download and run the release installer:
+Download and run the installer from the repository:
 
 ```bash
-curl -fL https://github.com/Keyunge/MacOs-CC-Gnome/releases/latest/download/install.sh -o install.sh
+curl -fL https://raw.githubusercontent.com/Keyunge/MacOs-CC-Gnome/main/install.sh -o install.sh
 bash install.sh
 ```
 
-To install a specific stable version, pass its tag to the installer, for example `bash install.sh v6.0.0`. The installer downloads and verifies the extension bundle, installs it with `gnome-extensions`, and enables it. Sign out and back in on Wayland to load the updated extension.
+The installer downloads the extension ZIP from the selected GitHub release, checks that it is the expected extension, installs it, and enables it. To install a specific version, pass its tag, for example `bash install.sh v6.0.1-beta`. Sign out and back in on Wayland to load the updated extension.
 
 ## Configure
 
@@ -63,14 +65,13 @@ You can arrange supported controls from Control Center's **Edit Controls** view.
 
 ## Recent updates
 
+- Added the Notification Center drawer and the 15-second notification banner.
+- Added optional desktop Liquid Glass widgets (beta).
+- Improved GNOME 50/51 compatibility for the glass shader.
 - Refined the Now Playing card: larger album artwork, improved track and artist readability, and transport controls positioned to match the compact card layout.
-- Added rounded, consistent built-in controls and improved interaction feedback and motion.
 - Improved Quick Settings adoption so compatible GNOME and third-party controls can appear in Control Center.
 - Kept only the dedicated Wi-Fi and Bluetooth menus plus active Caffeine in the panel; Airplane Mode switches the Wi-Fi glyph without adding another button.
-- Kept GNOME's native clock/date menu at the far-right of the normal panel and Quick Settings hidden while the extension owns the panel.
-- Blur is now always provided by Blur My Shell when it is running, including Spotlight and the status menus; the extension no longer ships its own Liquid Glass renderer.
-- Fixed a startup crash ("Unsupported type void, deriving from fundamental void") caused by a GNOME Rounded Blur typelib built against a different libmutter-clutter.
-- Improved light and dark appearance handling for clearer text, icons, and surfaces.
+- Blur is now always provided by Blur My Shell when it is running, including Spotlight and the status menus.
 
 
 ## Screenshots
