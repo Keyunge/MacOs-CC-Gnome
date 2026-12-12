@@ -44,7 +44,7 @@ gnome-extensions prefs macos-control-center@keyunge.dev
 
 To update a source installation, pull the latest changes in the repository, copy the updated files into the extension directory, compile the schemas again, then reload GNOME Shell or sign in again.
 
-## Install the latest stable release
+## Install the latest beta 6.0.1 release
 
 Download and run the release installer:
 
