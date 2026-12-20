@@ -10,6 +10,7 @@ import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk';
 
 import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
+import {addDesktopWidgetsPages} from './prefsWidgets.js';
 
 const GLASS_SCHEMA = 'org.gnome.shell.extensions.macos-control-center.glass';
 const USER_THEME_SCHEMA = 'org.gnome.shell.extensions.user-theme';
@@ -94,16 +95,31 @@ export default class ControlCenterPreferences extends ExtensionPreferences {
             description: _('Choose the language and 12-hour or 24-hour clock shown in the top panel.'),
         });
 
+        const clockLanguages = [
+            ['en', 'English'],
+            ['es', 'Español'],
+            ['zh-CN', '中文'],
+            ['ja', '日本語'],
+            ['ko', '한국어'],
+            ['hi', 'हिन्दी'],
+            ['ru', 'Русский'],
+            ['pt', 'Português'],
+        ];
+        const selectedLanguage = clockSettings.get_string('clock-language');
         const languageRow = new Adw.ComboRow({
             title: _('Language'),
-            model: Gtk.StringList.new([_('English'), _('Spanish')]),
-            selected: clockSettings.get_string('clock-language') === 'es' ? 1 : 0,
+            model: Gtk.StringList.new(clockLanguages.map(([, name]) => name)),
+            selected: Math.max(0, clockLanguages.findIndex(([locale]) => locale === selectedLanguage)),
         });
         languageRow.connect('notify::selected', () => {
-            clockSettings.set_string('clock-language', languageRow.selected === 1 ? 'es' : 'en');
+            const language = clockLanguages[languageRow.selected];
+            if (language)
+                clockSettings.set_string('clock-language', language[0]);
         });
         clockSettings.connect('changed::clock-language', () => {
-            languageRow.selected = clockSettings.get_string('clock-language') === 'es' ? 1 : 0;
+            const selected = clockLanguages.findIndex(
+                ([locale]) => locale === clockSettings.get_string('clock-language'));
+            languageRow.selected = Math.max(0, selected);
         });
         clockGroup.add(languageRow);
 
@@ -149,8 +165,15 @@ export default class ControlCenterPreferences extends ExtensionPreferences {
             });
             panelGroup.add(row);
         };
-        addPanelSpinRow('panel-icon-size', _('Icon size'), _('Base size in logical pixels'), 14, 26);
-        addPanelSpinRow('panel-icon-spacing', _('Icon spacing'), _('Space around each icon in logical pixels'), 3, 16);
+        addPanelSpinRow('panel-icon-spacing', _('Icon spacing'), _('Gap between neighboring icons in the top bar'), 3, 16);
+
+        const compactPanelRow = new Adw.SwitchRow({
+            title: _('Compact macOS Panel (24px)'),
+            subtitle: _('Adjust top bar height, icon sizes, and padding to match macOS proportions'),
+        });
+        clockSettings.bind('compact-macos-panel', compactPanelRow, 'active',
+            Gio.SettingsBindFlags.DEFAULT);
+        panelGroup.add(compactPanelRow);
 
         panelPage.add(panelGroup);
 
@@ -158,7 +181,7 @@ export default class ControlCenterPreferences extends ExtensionPreferences {
             title: _('Panel items'),
             description: _('Choose which controls appear in the top panel. Battery is shown only when a battery is detected.'),
         });
-        const addPanelSwitch = (key, title, subtitle) => {
+        const addPanelSwitch = (key, title, subtitle, group = panelItemsGroup) => {
             const row = new Adw.SwitchRow({
                 title,
                 subtitle,
@@ -169,14 +192,26 @@ export default class ControlCenterPreferences extends ExtensionPreferences {
             clockSettings.connect(`changed::${key}`, () => {
                 row.active = clockSettings.get_boolean(key);
             });
-            panelItemsGroup.add(row);
+            group.add(row);
         };
         addPanelSwitch('show-panel-control-center', _('Control Center'), _('Open Control Center from the panel'));
         addPanelSwitch('show-panel-spotlight', _('Spotlight'), _('Open Spotlight search from the panel'));
         addPanelSwitch('show-panel-wifi', _('Wi-Fi'), _('Open Wi-Fi controls and nearby networks'));
         addPanelSwitch('show-panel-bluetooth', _('Bluetooth'), _('Open Bluetooth controls and nearby devices'));
         addPanelSwitch('show-panel-battery', _('Battery'), _('Open battery status and power modes'));
+        addPanelSwitch('show-panel-battery-percentage', _('Show battery percentage'), _("Show the battery percentage next to the battery icon in the panel."));
+        addPanelSwitch('show-panel-siri', _('Siri'), _('Show the Siri button in the panel'));
         panelPage.add(panelItemsGroup);
+
+        const notificationGroup = new Adw.PreferencesGroup({
+            title: _('Notifications'),
+            description: _('The Notification Center shows banners and a drawer on the right side of the screen. Turn it off if another extension already shows your notifications.'),
+        });
+        addPanelSwitch('notifications-enabled', _('Notification Center'),
+            _('Show notification banners and the notification drawer'), notificationGroup);
+        addPanelSwitch('notifications-glass', _('Liquid Glass for notifications'),
+            _('Off: solid cards that follow the system light or dark appearance'), notificationGroup);
+        panelPage.add(notificationGroup);
         window.add(panelPage);
 
         // --- light and dark appearance ---------------------------------------
@@ -308,6 +343,40 @@ export default class ControlCenterPreferences extends ExtensionPreferences {
         addThemeChoice(darkAppearance, _('Pointer theme'), 'dark-cursor-theme', themeLists.cursor);
         addWallpaperChoice(darkAppearance, 'dark', _('Wallpaper'));
         appearancePage.add(darkAppearance);
+
+        // --- window buttons ---------------------------------------------------
+        const windowButtonsGroup = new Adw.PreferencesGroup({
+            title: _('Window buttons'),
+            description: _('Glass Kiwi traffic-light buttons on the left. GTK apps (deb, Flatpak and AppImage) get them in their own title bar; Electron and Chromium-family apps (VS Code, Discord, Slack, Spotify and similar) get a Shell overlay with the same glass buttons. Browsers keep their own frame.'),
+        });
+        const windowButtonsSwitch = new Adw.SwitchRow({
+            title: _('macOS traffic-light window buttons'),
+            subtitle: _('Place close, minimize and maximize on the left and style them like macOS. Turn this off to use the theme buttons again.'),
+        });
+        clockSettings.bind('window-buttons-enabled', windowButtonsSwitch, 'active',
+            Gio.SettingsBindFlags.DEFAULT);
+        windowButtonsGroup.add(windowButtonsSwitch);
+
+        const windowButtonStyles = ['glass', 'solid'];
+        const windowButtonStyleRow = new Adw.ComboRow({
+            title: _('Button style'),
+            subtitle: _('Crystal adds a glass highlight; solid uses flat colour'),
+            model: Gtk.StringList.new([_('Crystal glass'), _('Solid colour')]),
+            selected: Math.max(0,
+                windowButtonStyles.indexOf(clockSettings.get_string('window-buttons-style'))),
+        });
+        windowButtonStyleRow.connect('notify::selected', () => {
+            clockSettings.set_string('window-buttons-style',
+                windowButtonStyles[windowButtonStyleRow.selected] ?? 'glass');
+        });
+        clockSettings.connect('changed::window-buttons-style', () => {
+            const selected = windowButtonStyles.indexOf(
+                clockSettings.get_string('window-buttons-style'));
+            if (selected >= 0 && windowButtonStyleRow.selected !== selected)
+                windowButtonStyleRow.selected = selected;
+        });
+        windowButtonsGroup.add(windowButtonStyleRow);
+        appearancePage.add(windowButtonsGroup);
 
         // --- global keyboard shortcuts ----------------------------------------
         const shortcutPage = new Adw.PreferencesPage({
@@ -442,6 +511,12 @@ export default class ControlCenterPreferences extends ExtensionPreferences {
             title: _('Control Center and menus'),
             description: _('The glass behind the control centre and the Wi-Fi, Bluetooth and battery menus.'),
         });
+        const bmsSwitch = new Adw.SwitchRow({
+            title: _('Follow Blur My Shell'),
+            subtitle: _('Use BMS on supported surfaces; Dash2Dock Animated and Glide Dock use this extension’s Liquid Glass fallback.'),
+        });
+        settings.bind('follow-bms', bmsSwitch, 'active', Gio.SettingsBindFlags.DEFAULT);
+        menus.add(bmsSwitch);
         addSlider(menus, _('Blur'), _('How strongly the backdrop is blurred'),
             'menu-blur', 1, 40, 1, 0);
         addSlider(menus, _('Tint'), _('How much of the glass colour is mixed in'),
@@ -470,9 +545,12 @@ export default class ControlCenterPreferences extends ExtensionPreferences {
         // --- the dock -----------------------------------------------------------------
         const dock = new Adw.PreferencesGroup({
             title: _('Dock'),
-            description: _('Glass behind Dash to Dock or the Ubuntu Dock. Without one of them these do nothing.'),
+            description: _('Glass behind the dock. Dash to Dock, the Ubuntu Dock, Dash2Dock Animated and Glide Dock are recognised on their own; any other dock is picked up when it has a background actor. Without a dock these do nothing.'),
         });
-        const dockSwitch = new Adw.SwitchRow({title: _('Glass on the dock')});
+        const dockSwitch = new Adw.SwitchRow({
+            title: _('Glass on the dock'),
+            subtitle: _('Keeps Liquid Glass on Dash2Dock Animated and Glide Dock when BMS does not detect them.'),
+        });
         settings.bind('dock-glass', dockSwitch, 'active', Gio.SettingsBindFlags.DEFAULT);
         dock.add(dockSwitch);
         addSlider(dock, _('Blur'), _('How strongly the backdrop is blurred'),
@@ -512,5 +590,12 @@ export default class ControlCenterPreferences extends ExtensionPreferences {
 
         // The window keeps the settings alive for as long as it is open.
         window._glassSettings = settings;
+
+        // Desktop widgets (merged Liquid Glass Widgets). Own glass only.
+        try {
+            addDesktopWidgetsPages(window, this);
+        } catch (e) {
+            console.error(`macos-control-center: widget prefs failed: ${e.message}`);
+        }
     }
 }

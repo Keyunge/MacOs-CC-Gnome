@@ -14,7 +14,7 @@
 //
 // Where the real glass renderer runs (glassSurface.js), most surfaces use it
 // instead of this effect. A caller can explicitly request conventional blur
-// with `force`, which the Wi-Fi and battery popovers use.
+// with `force` when BMS is not the selected provider.
 //
 // Without it the Shell's own Shell.BlurEffect is used. That is rectangular, so a
 // blurred capsule shows a little blurred backdrop in its four corners, outside
@@ -23,7 +23,7 @@
 
 import Shell from 'gi://Shell';
 
-import {glassAvailable} from './glassSurface.js';
+import {glassAvailable, followBlurMyShell, blurMyShellRunning, blurredByBlurMyShell} from './glassSurface.js';
 
 const EFFECT_NAME = 'cc-blur';
 const LOG_PREFIX = '[macos-control-center/blur]';
@@ -64,7 +64,8 @@ if (glassAvailable) {
     }
 }
 
-console.log(`${LOG_PREFIX} blur backend: ${backend}`);
+// Diagnostic detail, not a warning: keep it out of the default journal.
+console.debug(`${LOG_PREFIX} blur backend: ${backend}`);
 
 let warned = false;
 
@@ -126,6 +127,7 @@ function createEffect(sigma, brightness, cornerRadius, allowSquare) {
  * @param {number|'full'} [params.radius] corner radius in px, or 'full' for a capsule/circle
  * @param {boolean} [params.allowSquare] accept the rectangular fallback (default true)
  * @param {boolean} [params.force] use regular blur even while Liquid Glass is available
+ * @param {boolean} [params.allowWithBms] permit a scoped native blur over BMS surfaces
  * @returns {Clutter.Effect|null} the effect, or null when nothing was attached
  */
 export function attachBlur(actor, {
@@ -134,7 +136,14 @@ export function attachBlur(actor, {
     radius = 0,
     allowSquare = true,
     force = false,
+    allowWithBms = false,
 } = {}) {
+    // BMS owns normal popup backdrops. A few status popovers can explicitly
+    // request the extension's native blur as their own material.
+    // Also skip when BMS is already blurring this actor, to avoid double blur.
+    if (!allowWithBms && (followBlurMyShell() || (blurMyShellRunning() && blurredByBlurMyShell(actor))))
+        return null;
+
     // The glass surfaces blur for themselves.
     if (glassAvailable && !force)
         return null;

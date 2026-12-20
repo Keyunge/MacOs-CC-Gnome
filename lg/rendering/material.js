@@ -17,9 +17,9 @@ export class MaterialSettings {
         this._uniforms.set('resolution_x', 0.0);
         this._uniforms.set('resolution_y', 0.0);
         this._uniforms.set('corner_radius', 60.0);
-        this._uniforms.set('brightness', 1.0);
-        this._uniforms.set('contrast', 1.0);
-        this._uniforms.set('saturation', 1.0);
+                    this._uniforms.set('brightness', 1.0);
+            this._uniforms.set('contrast', 1.0);
+            this._uniforms.set('saturation', 1.0);
         this._uniforms.set('padding', 20.0);
         // How far the drop shadow can extend before the glass actor's clip,
         // unlike the small optical 'padding'. The managers set the real value.
@@ -56,37 +56,35 @@ export class MaterialSettings {
         this._uniforms.set('blur_tex_w', 0.0);
         this._uniforms.set('blur_tex_h', 0.0);
         this._uniforms.set('edge_taps_enabled', 1.0);
+        // Defaults first, so a missing settings key never leaves a uniform at 0.
+        this._uniforms.set('max_z', 88.0);
+        this._uniforms.set('displacement_scale', 10.5);
+        this._uniforms.set('edge_smoothing', 2.0);
+        this._uniforms.set('profile_shape_n', 3.6);
+        this._uniforms.set('ior', 2.40);
+        this._uniforms.set('chroma_strength', 0.0);
+        this._uniforms.set('corner_smoothing', 1.0);
+        this._uniforms.set('highlight_backdrop_color', 1.0);
+        this._uniforms.set('specular_intensity', 0.0);
+        this._uniforms.set('shininess', 42.0);
+        this._uniforms.set('rim_width', 2.3);
+        this._uniforms.set('rim_intensity', 0.5);
+        this._uniforms.set('rim_directional_power', 1.9);
+        this._uniforms.set('rim_power', 3.0);
+        this._uniforms.set('rim_light_color_intensity', 1.0);
+        this._uniforms.set('sheen_intensity', 0.0);
+        this._uniforms.set('light_angle_deg', 90.0);
+        this._uniforms.set('shadow_radius', 50.0);
+        this._uniforms.set('shadow_intensity', 0.22);
+        this._uniforms.set('ao_intensity', 0.65);
+        this._uniforms.set('ao_radius', 1.0);
+        this._uniforms.set('tint_strength', 0.0);
+        this._uniforms.set('tint_r', 1.0);
+        this._uniforms.set('tint_g', 1.0);
+        this._uniforms.set('tint_b', 1.0);
         this._settingsIds = [];
         if (this._settings) {
             this._bindSettings();
-        }
-        else {
-            // Without settings, the schema's defaults.
-            this._uniforms.set('max_z', 88.0);
-            this._uniforms.set('displacement_scale', 10.5);
-            this._uniforms.set('edge_smoothing', 0.5);
-            this._uniforms.set('profile_shape_n', 3.6);
-            this._uniforms.set('ior', 2.40);
-            this._uniforms.set('chroma_strength', 0.0);
-            this._uniforms.set('corner_smoothing', 0.6);
-            this._uniforms.set('highlight_backdrop_color', 1.0);
-            this._uniforms.set('specular_intensity', 0.0);
-            this._uniforms.set('shininess', 42.0);
-            this._uniforms.set('rim_width', 2.3);
-            this._uniforms.set('rim_intensity', 0.5);
-            this._uniforms.set('rim_directional_power', 1.9);
-            this._uniforms.set('rim_power', 3.0);
-            this._uniforms.set('rim_light_color_intensity', 1.0);
-            this._uniforms.set('sheen_intensity', 0.0);
-            this._uniforms.set('light_angle_deg', 90.0);
-            this._uniforms.set('shadow_radius', 50.0);
-            this._uniforms.set('shadow_intensity', 0.22);
-            this._uniforms.set('ao_intensity', 0.65);
-            this._uniforms.set('ao_radius', 1.0);
-            this._uniforms.set('tint_strength', 0.0);
-            this._uniforms.set('tint_r', 1.0);
-            this._uniforms.set('tint_g', 1.0);
-            this._uniforms.set('tint_b', 1.0);
         }
     }
     clear() {
@@ -121,14 +119,16 @@ export class MaterialSettings {
         if (!settings)
             return;
         mappings.forEach(map => {
-            this._uniforms.set(map.uniform, settings.get_double(map.key));
-            // Without a repaint only the parts of the glass that something else
-            // damaged would pick up the new value.
-            const id = settings.connect(`changed::${map.key}`, () => {
+            try {
                 this._uniforms.set(map.uniform, settings.get_double(map.key));
-                this._repaintIfDirty();
-            });
-            this._settingsIds.push(id);
+                const id = settings.connect(`changed::${map.key}`, () => {
+                    try { this._uniforms.set(map.uniform, settings.get_double(map.key)); } catch (e) {}
+                    this._repaintIfDirty();
+                });
+                this._settingsIds.push(id);
+            } catch (e) {
+                // Key not in this schema: keep the default above.
+            }
         });
         const applyBackdropHighlights = () => {
             this._uniforms.set('highlight_backdrop_color', settings.get_boolean('glass-backdrop-highlights') ? 1.0 : 0.0);

@@ -104,8 +104,10 @@ uniform float dock_h;
 
 // Multi-region mode, for Quick Settings' toggle-button glass: up to
 // MAX_GLASS_REGIONS separate rounded rects drawn from the same blurred
-// texture. The regions must not overlap, and they get no drop shadow.
-#define MAX_GLASS_REGIONS 16
+// texture. Regions normally do not overlap, except a small region nested
+// inside a larger one (a slider thumb inside its card): there the smaller
+// region wins for the pixels it covers. They get no drop shadow.
+#define MAX_GLASS_REGIONS 24
 uniform float multi_region_mode; // 0 = the single dock_* rect, 1 = regions
 uniform float region_count;
 uniform float region_x[MAX_GLASS_REGIONS]; // includes the padding
@@ -121,6 +123,13 @@ uniform float region_base_strength[MAX_GLASS_REGIONS];
 // Corner radius of each region, px. 0 = the surface's corner_radius. Lets a
 // capsule, a card and a circle share one surface and each keep its own shape.
 uniform float region_radius[MAX_GLASS_REGIONS];
+// Per-region lens boost (1 = normal). Lets a nested thumb look slightly more
+// refractive than the card it sits on.
+uniform float region_boost[MAX_GLASS_REGIONS];
+// Interactive hover glow: pointer in [0..1] local space and smoothed intensity.
+uniform float region_hover_x[MAX_GLASS_REGIONS];
+uniform float region_hover_y[MAX_GLASS_REGIONS];
+uniform float region_hover_intensity[MAX_GLASS_REGIONS];
 
 #ifdef LG_SHAPE_TEXTURE
 // The outline as distance fields over the dock_* rect, for glass text: the
@@ -185,13 +194,19 @@ float sdRoundRect(vec2 p, vec2 b, vec2 corner) {
 // The region this pixel is most inside of, with its local frame and colours.
 // Far outside every region the local position stays large, which main()
 // already treats as transparent.
-void findActiveRegion(vec2 pixel_coord, float pad, out vec2 outLocalPos, out vec2 outBoxSize, out vec3 outTint, out float outBaseStrength, out float outRadius) {
+void findActiveRegion(vec2 pixel_coord, float pad, out vec2 outLocalPos, out vec2 outBoxSize, out vec3 outTint, out float outBaseStrength, out float outRadius, out float outBoost, out vec2 outHover, out float outHoverIntensity) {
     float bestD = 1.0e6;
+    float bestArea = 1.0e12;
+    bool bestInside = false;
+    bool found = false;
     outLocalPos = vec2(1.0e6);
     outBoxSize = vec2(1.0);
     outTint = vec3(1.0);
     outBaseStrength = 0.0;
     outRadius = corner_radius;
+    outBoost = 1.0;
+    outHover = vec2(0.5);
+    outHoverIntensity = 0.0;
 
     int count = int(min(region_count, float(MAX_GLASS_REGIONS)));
 
@@ -214,13 +229,34 @@ void findActiveRegion(vec2 pixel_coord, float pad, out vec2 outLocalPos, out vec
         // region loses to any neighbour.
         rad = min(rad, min(rBox.x, rBox.y));
         float d = sdCircleRoundRect(rLocal, rBox, rad);
-        if (d < bestD) {
+
+        // Prefer a region that contains the pixel. If several contain it (nested
+        // regions, e.g. slider thumb over slider card), prefer the smallest one
+        // so the inner shape wins.
+        bool inside = d <= 0.0;
+        float area = rBox.x * rBox.y;
+        bool take = !found;
+        if (!take) {
+            if (inside && !bestInside) take = true;
+            else if (inside == bestInside) {
+                if (inside) take = area < bestArea || (abs(area - bestArea) < 0.01 && d > bestD);
+                else take = d < bestD;
+            }
+        }
+
+        if (take) {
+            found = true;
             bestD = d;
+            bestArea = area;
+            bestInside = inside;
             outRadius = rad;
             outLocalPos = rLocal;
             outBoxSize = rBox;
             outTint = vec3(region_tint_r[i], region_tint_g[i], region_tint_b[i]);
             outBaseStrength = region_base_strength[i];
+            outBoost = region_boost[i] > 0.0 ? region_boost[i] : 1.0;
+            outHover = vec2(region_hover_x[i], region_hover_y[i]);
+            outHoverIntensity = clamp(region_hover_intensity[i], 0.0, 1.0);
         }
     }
 }
@@ -606,9 +642,12 @@ void main() {
     // The element's own colour strength; 0 outside multi-region mode.
     float activeBaseStrength = 0.0;
     float activeRadius = corner_radius;
+    float activeBoost = 1.0;
+    vec2 activeHover = vec2(0.5);
+    float activeHoverIntensity = 0.0;
 
     if (multi_region_mode > 0.5) {
-        findActiveRegion(pixel_coord, padding, local_pos, box_size, activeTint, activeBaseStrength, activeRadius);
+        findActiveRegion(pixel_coord, padding, local_pos, box_size, activeTint, activeBaseStrength, activeRadius, activeBoost, activeHover, activeHoverIntensity);
     } else {
         // The actor can be much larger than the glass (a monitor-sized
         // capture), so the shape comes from dock_*, not from the resolution.
@@ -685,9 +724,15 @@ void main() {
         vec3 lightDirFlat = normalize(vec3(cos(radians(light_angle_deg)),
                                            sin(radians(light_angle_deg)), 0.38));
         float facing = max(lightDirFlat.z, 0.0);
-        float specFlat = pow(facing, max(shininess, 1.0)) * specular_intensity * 0.65;
-        float sheenFlat = pow(facing, 1.65) * sheen_intensity;
-        float lightFlat = (specFlat + sheenFlat) * surface_light_enabled;
+        float specFlat = pow(facing, max(shininess, 1.0)) * specular_intensity * activeBoost * 0.65;
+        float sheenFlat = pow(facing, 1.65) * sheen_intensity * activeBoost;
+        float hoverGlowFlat = 0.0;
+        if (activeHoverIntensity > 0.001) {
+            vec2 hoverLocalFlat = (activeHover - 0.5) * (box_size * 2.0);
+            float hoverDistFlat = length(local_pos - hoverLocalFlat) / max(max(box_size.x, box_size.y), 1.0);
+            hoverGlowFlat = exp(-hoverDistFlat * hoverDistFlat * 10.0) * activeHoverIntensity;
+        }
+        float lightFlat = (specFlat + sheenFlat + hoverGlowFlat * 0.14) * surface_light_enabled;
 
         vec3 litFlat = flatRgb + lightFlat - (flatRgb * lightFlat);
         float maxChannelFlat = max(litFlat.r, max(litFlat.g, litFlat.b));
@@ -776,9 +821,9 @@ void main() {
     vec3 shadowColor = vec3(0.03, 0.04, 0.08);
 
 #ifdef LG_SHAPE_TEXTURE
-    vec2 gradH = shapeHeightGradient(local_pos, box_size, max_z, resolution);
+    vec2 gradH = shapeHeightGradient(local_pos, box_size, max_z * activeBoost, resolution);
 #else
-    vec2 gradH = heightGradient(local_pos, box_size, corner, lensBand, max_z * lensScale, resolution);
+    vec2 gradH = heightGradient(local_pos, box_size, corner, lensBand, max_z * lensScale * activeBoost, resolution);
 #endif
     vec3 normal = getNormal(gradH);
 
@@ -883,12 +928,12 @@ void main() {
     baseColor *= (1.0 - aoMask * ao_intensity * aoLight);
 
     float rimShape = mix(pow(edgeBand, 0.85), rimFresnel, 0.55) * edgeBand;
-    float finalRimLight = rimShape * lightMask * rim_intensity * rim_light_color_intensity;
+    float finalRimLight = rimShape * lightMask * rim_intensity * activeBoost * rim_light_color_intensity;
     finalRimLight *= response;
 
     float specularDot = max(dot(reflectDir, viewDir), 0.0);
     float specularLight = pow(specularDot, max(shininess, 1.0));
-    specularLight *= specular_intensity * response;
+    specularLight *= specular_intensity * activeBoost * response;
     float specMask = mix(0.25, 1.0, insideMask) * clamp(edgeBand + insideMask * 0.65, 0.0, 1.0);
     specularLight *= specMask;
 
@@ -897,11 +942,20 @@ void main() {
     float sheenFacing = max(dot(normal, lightDir), 0.0);
     float surfaceSheen = pow(sheenFacing, 1.65);
     surfaceSheen *= mix(1.0, 0.55, edgeBand);
-    float sheenLight = surfaceSheen * sheen_intensity;
+    float sheenLight = surfaceSheen * sheen_intensity * activeBoost;
 
     float alpha = insideMask;
 
-    float addedLight = (specularLight + finalRimLight + idleRim + sheenLight) * surface_light_enabled;
+    float hoverGlow = 0.0;
+    float hoverRimBoost = 0.0;
+    if (activeHoverIntensity > 0.001) {
+        vec2 hoverLocal = (activeHover - 0.5) * (box_size * 2.0);
+        float hoverDist = length(local_pos - hoverLocal) / max(max(box_size.x, box_size.y), 1.0);
+        hoverGlow = exp(-hoverDist * hoverDist * 9.0) * activeHoverIntensity;
+        hoverRimBoost = exp(-hoverDist * hoverDist * 16.0) * activeHoverIntensity;
+    }
+
+    float addedLight = (specularLight + finalRimLight * (1.0 + hoverRimBoost * 0.45) + idleRim + sheenLight + hoverGlow * 0.12) * surface_light_enabled;
 
     // Screen blend, which cannot blow out a white background the way adding
     // does.

@@ -20,6 +20,8 @@
 // Where it cannot run (GNOME 45, a Shell without the Cogl API it needs) the
 // module reports `glassAvailable = false` and the callers keep their plain blur.
 
+import Clutter from 'gi://Clutter';
+import GdkPixbuf from 'gi://GdkPixbuf';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
@@ -29,6 +31,11 @@ import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 const LOG_PREFIX = '[macos-control-center/glass]';
+
+/* Fade of a menu glass surface when its menu closes. Short, so the glass
+ * never holds the eye after the menu is gone. */
+const GLASS_OUT_MS = 80;
+const GLASS_OUT_RISE = 6;
 
 /** Everything taken from ./lg, or null when it cannot be used. */
 let Lg = null;
@@ -72,7 +79,7 @@ export const glassAvailable = Lg !== null;
 const PADDING = 20;
 
 /** glass.frag's MAX_GLASS_REGIONS. */
-const MAX_REGIONS = 16;
+const MAX_REGIONS = 24;
 
 /* ------------------------------------------------------------------------ *
  * The look the user chose in the extension's settings.
@@ -106,6 +113,20 @@ const SMOOTHING_KEY = 'corner-smoothing';
 let glassSettings = null;
 let glassSettingsId = 0;
 const lookListeners = new Set();
+const blurMyShellOffers = new Map();
+
+function removeBlurMyShellOffers() {
+    for (const [actor, destroyId] of blurMyShellOffers) {
+        try {
+            actor.remove_style_class_name(BMS_BLUR_TARGET);
+            if (destroyId)
+                actor.disconnect(destroyId);
+        } catch {
+            // The popup may have disappeared during a settings change.
+        }
+    }
+    blurMyShellOffers.clear();
+}
 
 /**
  * Hands the module the extension's glass settings (or null to let go of them).
@@ -119,7 +140,11 @@ export function setGlassSettings(settings) {
 
     glassSettings = settings;
     glassSettingsId = settings
-        ? settings.connect('changed', () => lookListeners.forEach(listener => listener()))
+        ? settings.connect('changed', () => {
+            if (!followBlurMyShell())
+                removeBlurMyShellOffers();
+            lookListeners.forEach(listener => listener());
+        })
         : 0;
 
     lookListeners.forEach(listener => listener());
@@ -136,9 +161,11 @@ export function glassSetting(key, fallback) {
     try {
         if (!glassSettings)
             return fallback;
-        return typeof fallback === 'boolean'
-            ? glassSettings.get_boolean(key)
-            : glassSettings.get_double(key);
+        if (typeof fallback === 'boolean')
+            return glassSettings.get_boolean(key);
+        if (typeof fallback === 'string')
+            return glassSettings.get_string(key);
+        return glassSettings.get_double(key);
     } catch {
         return fallback;
     }
@@ -192,11 +219,11 @@ export function chosenSmoothing() {
 /** The default look: a fairly strong white tint, for a bright glass. */
 const DEFAULT_MATERIAL = {
     tint: [1, 1, 1],
-    tintStrength: 0.36,
-    cornerRadius: 18,
-    blurRadius: 8,
+    tintStrength: 0.0,
+    cornerRadius: 60,
+    blurRadius: 12,
     brightness: 1.0,
-    saturation: 1.5,
+    saturation: 1.0,
     contrast: 1.0,
 };
 
@@ -205,7 +232,11 @@ const DEFAULT_MATERIAL = {
  * @param {number[]} rect
  */
 function usable(rect) {
-    return rect.every(Number.isFinite) && rect[2] >= 1 && rect[3] >= 1;
+    // Only x, y, w and h decide whether a region can be drawn; the optional
+    // tint, hover and radius fields after them may be undefined.
+    const [x, y, w, h] = rect;
+    return Number.isFinite(x) && Number.isFinite(y) &&
+        Number.isFinite(w) && Number.isFinite(h) && w >= 1 && h >= 1;
 }
 
 /* ------------------------------------------------------------------------ *
@@ -235,6 +266,14 @@ function luminanceOf(r, g, b) {
     return 0.2126 * srgbToLinear(r) + 0.7152 * srgbToLinear(g) + 0.0722 * srgbToLinear(b);
 }
 
+// Convert a 0..1 sRGB brightness (as the screenshot samplers return) to the
+// linear 0..1 scale sampleLuminance() already uses. One scale everywhere, so
+// every caller compares against the same thresholds.
+function srgbToLinearBrightness(v) {
+    const x = Math.max(0, Math.min(1, v));
+    return x <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4);
+}
+
 /**
  * What the glass does to a colour away from its edges: brightness and contrast,
  * saturation, then the tint, as glass.frag applies them.
@@ -254,6 +293,15 @@ function glassToneOf(values) {
         tintStrength: clamp(get('tint_strength', 0), 0, 1),
     };
 }
+
+/** The tone that leaves a backdrop pixel as it is. */
+const NEUTRAL_TONE = {
+    brightness: 1,
+    contrast: 1,
+    saturation: 1,
+    tint: [1, 1, 1],
+    tintStrength: 0,
+};
 
 /** The luminance of one backdrop pixel as the glass shows it. */
 function tonedLuminance(r, g, b, tone) {
@@ -392,6 +440,7 @@ export class GlassSurface {
         this.#glass = new Lg.BackdropGlass({extensionPath: path, owner});
         this.#glass.set_size(1, 1);
         this.#glass.set_pivot_point(0, 0);
+        this.#glass.reactive = false;
         this.#glass.hide();
 
         this.#glass.setPadding(PADDING);
@@ -472,25 +521,29 @@ export class GlassSurface {
      */
     sync(rects, monitor, origin) {
         const glass = this.#glass;
+        glass.reactive = false;
         const drawable = rects.filter(usable).slice(0, MAX_REGIONS);
 
         if (drawable.length === 0) {
-            if (glass.visible)
-                glass.hide();
+            this.hide();
             return;
         }
 
         // Region rects are monitor-local and include the shader padding.
-        const regions = drawable.map(([x, y, w, h, radius]) => ({
+        const regions = drawable.map(([x, y, w, h, radius, tintR, tintG, tintB, baseStrength, boost, hoverX, hoverY, hoverIntensity]) => ({
             x: x - monitor.x - PADDING,
             y: y - monitor.y - PADDING,
             w: w + PADDING * 2,
             h: h + PADDING * 2,
             radius: radius ?? 0,
-            tintR: this.#regionTint[0],
-            tintG: this.#regionTint[1],
-            tintB: this.#regionTint[2],
-            baseStrength: 0,
+            tintR: tintR ?? this.#regionTint[0],
+            tintG: tintG ?? this.#regionTint[1],
+            tintB: tintB ?? this.#regionTint[2],
+            baseStrength: baseStrength ?? 0,
+            boost: boost ?? 1,
+            hoverX: hoverX ?? 0.5,
+            hoverY: hoverY ?? 0.5,
+            hoverIntensity: hoverIntensity ?? 0,
         }));
 
         let minX = Infinity;
@@ -523,11 +576,14 @@ export class GlassSurface {
      * what is behind the glass and not the text drawn over it.
      *
      * @param {number[]} rect [x, y, w, h] in stage coordinates
+     * @param {boolean} [raw] measure the backdrop as it is, without this
+     *        surface's tone: for a surface whose material another extension
+     *        draws (Blur my Shell)
      * @returns {Promise<number|null>} null when it cannot be read just now
      */
-    async sampleLuminance(rect) {
+    async sampleLuminance(rect, raw = false) {
         const copy = this.#glass?.backdropCopy?.();
-        if (!copy)
+        if (!copy || !copy.texture)
             return null;
 
         const [cx0, cy0, cx1, cy1] = copy.rect;
@@ -546,16 +602,19 @@ export class GlassSurface {
         if (!shot)
             return null;
 
-        return averageLuminance(shot, glassToneOf(this.#glass?.uniformValues));
+        return averageLuminance(shot,
+            raw ? NEUTRAL_TONE : glassToneOf(this.#glass?.uniformValues));
     }
 
     hide() {
+        this.#glass.reactive = false;
         if (this.#glass.visible)
             this.#glass.hide();
     }
 
     destroy() {
         lookListeners.delete(this.#listener);
+        this.hide();
         this.#glass.cleanup();
         this.#glass.destroy();
         this.#glass = null;
@@ -597,6 +656,270 @@ export function visibleRect(actor) {
     }
 
     return x1 - x0 >= 1 && y1 - y0 >= 1 ? [x0, y0, x1 - x0, y1 - y0] : null;
+}
+
+/* ------------------------------------------------------------------------ *
+ * Reading the screen behind an open menu.
+ *
+ * The glass keeps a copy of the backdrop, but Blur my Shell and Liquid Glass
+ * draw the material themselves, so there is nothing of ours to read then. The
+ * brightness is taken from the screen instead: Shell.Screenshot.screenshot_area()
+ * captures two narrow strips beside the menu. They stay outside the controls,
+ * and are downscaled before their luminance is read.
+ * ------------------------------------------------------------------------ */
+
+/** Gap from a sample rect and width of each cropped edge strip, in px. */
+const SCREEN_SAMPLE_GAP = 2;
+const SCREEN_SAMPLE_BAND = 6;
+const SCREEN_SAMPLE_PIXBUF_EDGE = 8;
+
+let screenAreaReady = false;
+
+/** @returns {Shell.Screenshot} an async reader for cropped stage areas */
+function screenAreaReader() {
+    if (!screenAreaReady) {
+        Gio._promisify(Shell.Screenshot.prototype,
+            'screenshot_area', 'screenshot_area_finish');
+        screenAreaReady = true;
+    }
+    return new Shell.Screenshot();
+}
+
+/**
+ * Narrow rectangles on free edges around `rect`, clipped to its monitor. The
+ * menu inset keeps its edge strips in the transparent padding, away from its
+ * foreground controls.
+ *
+ * @param {number[]} rect [x, y, w, h] in stage coordinates
+ * @returns {number[][]} [x, y, width, height] screen rectangles
+ */
+function ringSampleRects(rect) {
+    const [x, y, width, height] = rect;
+    const monitors = Main.layoutManager.monitors;
+    const monitor = monitors.find(m =>
+        x >= m.x && y >= m.y && x < m.x + m.width && y < m.y + m.height) ??
+        Main.layoutManager.primaryMonitor;
+    if (!monitor)
+        return [];
+
+    const band = SCREEN_SAMPLE_BAND;
+    const gap = SCREEN_SAMPLE_GAP;
+    const candidates = [
+        // Control Center is at the right of the top bar; use its left and lower edges.
+        [x - gap - band, y + band, band, height - band * 2],
+        [x + band, y + height + gap, width - band * 2, band],
+        // If those edges meet monitor bounds, use the other two free edges.
+        [x + width + gap, y + band, band, height - band * 2],
+        [x + band, y - gap - band, width - band * 2, band],
+    ];
+
+    const bounds = [monitor.x, monitor.y,
+        monitor.x + monitor.width, monitor.y + monitor.height];
+    const strips = [];
+    for (const [sx, sy, sw, sh] of candidates) {
+        if (sw < 1 || sh < 1)
+            continue;
+
+        const left = Math.max(sx, bounds[0]);
+        const top = Math.max(sy, bounds[1]);
+        const right = Math.min(sx + sw, bounds[2]);
+        const bottom = Math.min(sy + sh, bounds[3]);
+        if (right - left < 1 || bottom - top < 1)
+            continue;
+
+        strips.push([Math.round(left), Math.round(top),
+            Math.max(1, Math.round(right - left)),
+            Math.max(1, Math.round(bottom - top))]);
+        if (strips.length === 2)
+            break;
+    }
+    return strips;
+}
+
+/** @param {Shell.Screenshot} screenshot @param {number[]} rect */
+async function captureStripLuminance(screenshot, rect) {
+    const [x, y, width, height] = rect;
+    const output = Gio.MemoryOutputStream.new_resizable();
+    let outputClosed = false;
+    try {
+        const captured = await screenshot.screenshot_area(
+            x, y, width, height, output);
+        output.close(null);
+        outputClosed = true;
+        if (captured === false || (Array.isArray(captured) && captured[0] === false))
+            return null;
+
+        const input = Gio.MemoryInputStream.new_from_bytes(output.steal_as_bytes());
+        try {
+            const pixbuf = GdkPixbuf.Pixbuf.new_from_stream_at_scale(
+                input, SCREEN_SAMPLE_PIXBUF_EDGE, SCREEN_SAMPLE_PIXBUF_EDGE, false, null);
+            const pixels = pixbuf.get_pixels();
+            const channels = pixbuf.get_n_channels();
+            const rowstride = pixbuf.get_rowstride();
+            let sum = 0;
+            let count = 0;
+            for (let py = 0; py < pixbuf.get_height(); py++) {
+                for (let px = 0; px < pixbuf.get_width(); px++) {
+                    const offset = py * rowstride + px * channels;
+                    sum += 0.299 * pixels[offset] +
+                        0.587 * pixels[offset + 1] +
+                        0.114 * pixels[offset + 2];
+                    count++;
+                }
+            }
+            return count > 0 ? srgbToLinearBrightness(sum / (255 * count)) : null;
+        } finally {
+            input.close(null);
+        }
+    } finally {
+        if (!outputClosed) {
+            try {
+                output.close(null);
+            } catch {
+                // Preserve the original screenshot or decode error.
+            }
+        }
+    }
+}
+
+/**
+ * The average brightness beside a rect: 0 is black, 1 white. Each cropped
+ * strip is reduced to 8x8 before averaging so moving backdrops stay cheap.
+ *
+ * @param {number[]} rect [x, y, w, h] in stage coordinates
+ * @returns {Promise<number|null>} null when nothing could be read
+ */
+export async function sampleScreenLuminance(rect) {
+    if (!rect || !rect.every(Number.isFinite) || rect[2] < 1 || rect[3] < 1)
+        return null;
+
+    const strips = ringSampleRects(rect);
+    if (strips.length === 0)
+        return null;
+
+    const screenshot = screenAreaReader();
+    let sum = 0;
+    let count = 0;
+
+    for (const strip of strips) {
+        try {
+            const luminance = await captureStripLuminance(screenshot, strip);
+            if (luminance === null)
+                continue;
+            sum += luminance;
+            count++;
+        } catch {
+            // A failed edge does not discard a successful sample from another.
+        }
+    }
+
+    return count > 0 ? sum / count : null;
+}
+
+/**
+ * The average brightness inside a rect: 0 is black, 1 white. Use it when the
+ * rect itself shows the backdrop (for example the place a closed menu covered):
+ * sampleScreenLuminance() reads only the edges around a rect, by design.
+ *
+ * @param {number[]} rect [x, y, w, h] in stage coordinates
+ * @returns {Promise<number|null>} null when nothing could be read
+ */
+
+/** Capture one strip and return its average RGB. null when it cannot be read. */
+async function captureStripColor(screenshot, rect) {
+    const [x, y, width, height] = rect;
+    const output = Gio.MemoryOutputStream.new_resizable();
+    let outputClosed = false;
+    try {
+        const captured = await screenshot.screenshot_area(x, y, width, height, output);
+        output.close(null);
+        outputClosed = true;
+        if (captured === false || (Array.isArray(captured) && captured[0] === false))
+            return null;
+        const input = Gio.MemoryInputStream.new_from_bytes(output.steal_as_bytes());
+        try {
+            const pixbuf = GdkPixbuf.Pixbuf.new_from_stream_at_scale(input, 32, 32, false, null);
+            const pixels = pixbuf.get_pixels();
+            const channels = pixbuf.get_n_channels();
+            const rowstride = pixbuf.get_rowstride();
+            let r=0,g=0,b=0,n=0;
+            for (let py=0; py<pixbuf.get_height(); py++) {
+                for (let px=0; px<pixbuf.get_width(); px++) {
+                    const o = py*rowstride + px*channels;
+                    r+=pixels[o]; g+=pixels[o+1]; b+=pixels[o+2]; n++;
+                }
+            }
+            if (!n) return null;
+            return {r: Math.round(r/n), g: Math.round(g/n), b: Math.round(b/n)};
+        } finally { input.close(null); }
+    } finally {
+        if (!outputClosed) { try { output.close(null); } catch {} }
+    }
+}
+
+/**
+ * The average colour inside a rect, as {r,g,b} 0..255. Used by the
+ * traffic-light overlay to paint its cover in the app's own title-bar
+ * colour so no patch shows. Returns null when it cannot be read.
+ *
+ * @param {number[]} rect [x, y, w, h] in stage coordinates
+ * @returns {Promise<{r:number,g:number,b:number}|null>}
+ */
+export async function sampleAreaColor(rect) {
+    if (!rect || !rect.every(Number.isFinite) || rect[2] < 1 || rect[3] < 1)
+        return null;
+    const monitors = Main.layoutManager.monitors;
+    const monitor = monitors.find(m =>
+        rect[0] >= m.x && rect[1] >= m.y &&
+        rect[0] < m.x + m.width && rect[1] < m.y + m.height) ??
+        Main.layoutManager.primaryMonitor;
+    if (!monitor)
+        return null;
+    const left = Math.max(rect[0], monitor.x);
+    const top = Math.max(rect[1], monitor.y);
+    const right = Math.min(rect[0] + rect[2], monitor.x + monitor.width);
+    const bottom = Math.min(rect[1] + rect[3], monitor.y + monitor.height);
+    if (right - left < 1 || bottom - top < 1)
+        return null;
+    try {
+        return await captureStripColor(screenAreaReader(), [
+            Math.round(left), Math.round(top),
+            Math.max(1, Math.round(right - left)),
+            Math.max(1, Math.round(bottom - top)),
+        ]);
+    } catch {
+        return null;
+    }
+}
+
+export async function sampleAreaLuminance(rect) {
+    if (!rect || !rect.every(Number.isFinite) || rect[2] < 1 || rect[3] < 1)
+        return null;
+
+    const monitors = Main.layoutManager.monitors;
+    const monitor = monitors.find(m =>
+        rect[0] >= m.x && rect[1] >= m.y &&
+        rect[0] < m.x + m.width && rect[1] < m.y + m.height) ??
+        Main.layoutManager.primaryMonitor;
+    if (!monitor)
+        return null;
+
+    const left = Math.max(rect[0], monitor.x);
+    const top = Math.max(rect[1], monitor.y);
+    const right = Math.min(rect[0] + rect[2], monitor.x + monitor.width);
+    const bottom = Math.min(rect[1] + rect[3], monitor.y + monitor.height);
+    if (right - left < 1 || bottom - top < 1)
+        return null;
+
+    try {
+        return await captureStripLuminance(screenAreaReader(), [
+            Math.round(left), Math.round(top),
+            Math.max(1, Math.round(right - left)),
+            Math.max(1, Math.round(bottom - top)),
+        ]);
+    } catch {
+        return null;
+    }
 }
 
 /**
@@ -679,6 +1002,103 @@ export function monitorOf(actor) {
 }
 
 /**
+ * Blur my Shell blurs the actors that carry its opt-in class like its popups,
+ * and marks the ones it blurs, which then get no glass of ours.
+ */
+const BMS_BLUR_TARGET = 'bms-popup-blur-target';
+const BMS_BLURRED = 'bms-popup-blurred';
+
+/**
+ * Offers actors to Blur my Shell only while the user has selected it. Popups
+ * are marked as soon as they are built because BMS does not revisit a popup it
+ * has already scanned.
+ *
+ * @param {St.Widget[]} actors
+ */
+export function offerToBlurMyShell(actors) {
+    if (!followBlurMyShell())
+        return;
+    for (const actor of actors) {
+        if (actor.has_style_class_name(BMS_BLUR_TARGET))
+            continue;
+        actor.add_style_class_name(BMS_BLUR_TARGET);
+        const destroyId = actor.connect('destroy', () => blurMyShellOffers.delete(actor));
+        blurMyShellOffers.set(actor, destroyId);
+    }
+}
+
+/**
+ * Ask Blur my Shell to rescan an opted-in surface after Follow BMS changes
+ * while its containing overlay is already mapped. BMS watches child insertion
+ * and the containing overlay's allocation; changing only the target's style
+ * class does not make an existing full-screen overlay get scanned again.
+ * Reinsert its root at the same child index so the compositor sees the same
+ * stacking order, while BMS receives the child-added signal it uses to scan.
+ *
+ * @param {Clutter.Actor} actor any descendant of the offered surface
+ */
+export function refreshBlurMyShell(actor) {
+    let root = actor;
+    while (root?.get_parent() && root.get_parent() !== Main.uiGroup)
+        root = root.get_parent();
+
+    if (!root || root.get_parent() !== Main.uiGroup)
+        return;
+
+    const parent = root.get_parent();
+    const index = parent.get_children().indexOf(root);
+    if (index < 0)
+        return;
+
+    // BMS watches child-added on the top group. Reinsert at the same index
+    // keeps stacking and makes BMS scan the overlay again.
+    parent.remove_child(root);
+    parent.insert_child_at_index(root, index);
+}
+
+/**
+ * @param {St.Widget} actor
+ * @returns {boolean} whether Blur my Shell blurs the actor, so it needs no glass
+ */
+export function blurredByBlurMyShell(actor) {
+    return actor.has_style_class_name(BMS_BLURRED);
+}
+
+
+/** True when Blur my Shell is running in this Shell right now.
+ * It keeps `global.blur_my_shell` while it is enabled (see its extension.js).
+ * When you remove BMS, or disable it, this goes false and the extension's own
+ * glass must come back, even if the follow-bms switch is still on. */
+export function blurMyShellRunning() {
+    try {
+        return global.blur_my_shell != null;
+    } catch (e) {
+        return false;
+    }
+}
+
+/** Whether BMS should own a surface right now: the switch is on,
+ * BMS is running, and the actor is actually marked blurred by it. */
+export function bmsOwnsActor(actor) {
+    return glassSetting('follow-bms', false) &&
+        blurMyShellRunning() &&
+        blurredByBlurMyShell(actor);
+}
+
+/** The follow-bms switch is on AND Blur my Shell is actually running.
+ * Use this to decide who owns a surface. When BMS is removed/disabled,
+ * this is false so the extension's own Liquid Glass takes over. */
+export function followBlurMyShell() {
+    return glassSetting('follow-bms', false) && blurMyShellRunning();
+}
+
+/** @returns {boolean} whether Blur my Shell gives its blurred popups a dark fill */
+export function blurMyShellIsDark() {
+    return Main.uiGroup.has_style_class_name('bms-popup-background-dark') ||
+        Main.uiGroup.has_style_class_name('bms-popup-surface-dark');
+}
+
+/**
  * A surface for a PopupMenu with no sheet of its own: the glass sits in the top
  * group just below the menu, and follows `collect()`'s bubbles while it is open.
  * Nothing is created until the menu is first opened.
@@ -689,6 +1109,7 @@ export class MenuGlass {
     #loop = null;
     #menuRoot = null;
     #active = false;
+    #blurredElsewhere = false;
 
     /**
      * @param {object} params
@@ -697,17 +1118,28 @@ export class MenuGlass {
      * @param {import('resource:///org/gnome/shell/ui/popupMenu.js').PopupMenu} params.menu
      * @param {() => Clutter.Actor[]} params.collect the bubbles to put glass behind
      * @param {(active: boolean) => void} params.onActive called when glass starts or stops
+     * @param {(blurred: boolean) => void} [params.onBlurredElsewhere] called when another
+     *        extension starts or stops blurring the bubbles (see #sync())
      * @param {(actor: Clutter.Actor) => number} [params.radiusOf] corner radius of a bubble
      * @param {object} [params.material]
      */
     constructor(params) {
         this.#params = params;
         params.menu.connectObject('open-state-changed',
-            (_menu, open) => (open ? this.#start() : this.#stop()), this);
+            (_menu, open) => {
+                if (open)
+                    this.#start();
+            },
+            'menu-closed', () => this.#stop(), this);
     }
 
     #start() {
-        const {path, owner, menu, material, onActive} = this.#params;
+        const {path, owner, menu, material, collect} = this.#params;
+        console.warn(`${LOG_PREFIX} MenuGlass start owner=${owner} followBms=${followBlurMyShell()} available=${glassAvailable}`);
+
+        // Bubbles that were hidden when the menu was built.
+        if (followBlurMyShell())
+            offerToBlurMyShell(collect());
 
         // The nearest ancestor that sits directly in the top group.
         let root = menu.actor;
@@ -729,12 +1161,71 @@ export class MenuGlass {
             Main.uiGroup.set_child_below_sibling(glass, root);
 
         this.#loop.start();
+        this.#animateIn(glass);
     }
 
     #stop() {
+        if (this.#params.menu.isOpen)
+            return;
+
         this.#loop?.stop();
-        this.#surface?.hide();
+        this.#menuRoot = null;
         this.#setActive(false);
+        this.#setBlurredElsewhere(false);
+        this.#animateOut();
+    }
+
+    /** Clears a fade that was still running when the menu opened again. */
+    #animateIn(glass) {
+        try {
+            glass.remove_all_transitions();
+            glass.opacity = 255;
+            glass.set_translation(0, 0, 0);
+        } catch (e) {}
+    }
+
+    /** Fades the glass out before it leaves the scene. */
+    #animateOut() {
+        const surface = this.#surface;
+        if (!surface) {
+            return;
+        }
+        const glass = surface.actor;
+        try {
+            glass.remove_all_transitions();
+            if (!glass.visible || glass.opacity <= 0) {
+                this.#removeGlass();
+                return;
+            }
+            glass.ease({
+                opacity: 0,
+                translation_y: GLASS_OUT_RISE,
+                duration: GLASS_OUT_MS,
+                mode: Clutter.AnimationMode.EASE_IN_QUAD,
+                onComplete: () => {
+                    if (this.#params.menu.isOpen)
+                        return;
+                    this.#removeGlass();
+                },
+            });
+        } catch (e) {
+            this.#removeGlass();
+        }
+    }
+
+    /** Takes the glass out and resets it for the next opening. */
+    #removeGlass() {
+        const glass = this.#surface?.actor;
+        if (!glass) {
+            return;
+        }
+        try {
+            glass.remove_all_transitions();
+            glass.opacity = 255;
+            glass.set_translation(0, 0, 0);
+        } catch (e) {}
+        this.#surface.hide();
+        glass.get_parent()?.remove_child(glass);
     }
 
     /**
@@ -751,6 +1242,27 @@ export class MenuGlass {
         this.#params.onActive(active);
     }
 
+    /** Whether the own glass is drawing right now. */
+    get active() {
+        return this.#active;
+    }
+
+    /** Run one sync now. Used when a setting flips while the menu is open:
+     * the frame loop alone may not run again until the menu moves. */
+    refresh() {
+        if (!this.#surface)
+            return;
+        this.#sync();
+    }
+
+    /** @param {boolean} blurred */
+    #setBlurredElsewhere(blurred) {
+        if (this.#blurredElsewhere === blurred)
+            return;
+        this.#blurredElsewhere = blurred;
+        this.#params.onBlurredElsewhere?.(blurred);
+    }
+
     /**
      * Samples the wallpaper behind a visible actor using this menu's current
      * backdrop copy.
@@ -765,6 +1277,9 @@ export class MenuGlass {
         const {menu, collect} = this.#params;
         const root = this.#menuRoot;
 
+        if (!this.#surface)
+            return;
+
         if (!menu.actor.mapped || !root) {
             this.#surface.hide();
             return;
@@ -775,8 +1290,30 @@ export class MenuGlass {
             Main.uiGroup.set_child_below_sibling(this.#surface.actor, root);
 
         const {radiusOf} = this.#params;
+        const useBlurMyShell = followBlurMyShell();
         const rects = [];
+        let blurredElsewhere = false;
         for (const actor of collect()) {
+            // Bubbles built while the menu is open are offered as they appear.
+            if (useBlurMyShell) {
+                offerToBlurMyShell([actor]);
+            } else if (!actor.has_style_class_name?.('cc-bms-popup-guard')) {
+                // BMS was selected before: stale opt-in classes make BMS keep
+                // blurring these bubbles even though we now draw our own glass.
+                if (actor.has_style_class_name?.(BMS_BLUR_TARGET))
+                    actor.remove_style_class_name(BMS_BLUR_TARGET);
+            }
+            // Glass on top of Blur my Shell's would blur the backdrop twice.
+            if (useBlurMyShell && blurredByBlurMyShell(actor)) {
+                blurredElsewhere = true;
+                continue;
+            }
+
+            // Keep the native glass on any bubble BMS has not marked yet. This
+            // follows the original integration contract: as soon as BMS adds
+            // `bms-popup-blurred` to that individual control, the branch above
+            // removes our glass for it and BMS becomes its only blur provider.
+
             if (!actor.visible || !actor.mapped)
                 continue;
             // A bubble fading in (the opening cascade) has no glass until it shows.
@@ -786,20 +1323,73 @@ export class MenuGlass {
             // Cut to the scroll views the bubble sits in: a long list (the networks,
             // the controls to add) only has glass where it can be seen.
             const rect = visibleRect(actor);
-            if (rect)
-                rects.push([...rect, radiusOf?.(actor) ?? 0]);
+            if (rect) {
+                const radius = radiusOf?.(actor) ?? 0;
+                const glow = actor._ccHoverGlow;
+                const hoverX = radius?.hoverX ?? glow?.x ?? 0.5;
+                const hoverY = radius?.hoverY ?? glow?.y ?? 0.5;
+                const hoverIntensity = radius?.hoverIntensity ?? glow?.intensity ?? 0;
+                if (radius && typeof radius === 'object') {
+                    rects.push([
+                        ...rect,
+                        radius.radius ?? 0,
+                        radius.tintR,
+                        radius.tintG,
+                        radius.tintB,
+                        radius.baseStrength,
+                        radius.boost,
+                        hoverX,
+                        hoverY,
+                        hoverIntensity,
+                    ]);
+                } else {
+                    rects.push([...rect, radius,
+                        undefined, undefined, undefined,
+                        undefined, undefined,
+                        hoverX, hoverY, hoverIntensity]);
+                }
+            }
         }
 
         const monitor = monitorOf(menu.actor);
         this.#surface.setOpacity(root.get_paint_opacity());
-        this.#surface.sync(rects, monitor, [monitor.x, monitor.y]);
-        this.#setActive(this.#surface.ready && rects.length > 0);
+        // Only hand the surface to BMS when BMS is running AND has blurred
+        // these bubbles. If BMS was removed/disabled (global.blur_my_shell
+        // gone) or has not marked them, our own glass draws instead, so
+        // removing BMS brings Liquid Glass back without touching the switch.
+        const bmsDraws = useBlurMyShell && blurMyShellRunning() && blurredElsewhere;
+        this.#surface.sync(bmsDraws ? [] : rects, monitor, [monitor.x, monitor.y]);
+        const activeNow = this.#surface.ready && rects.length > 0 && !bmsDraws;
+        if (!this._ccDiagLogged || this._ccDiagActive !== activeNow || this._ccDiagRects !== rects.length || this._ccDiagReady !== this.#surface.ready) {
+            this._ccDiagLogged = true;
+            this._ccDiagActive = activeNow;
+            this._ccDiagRects = rects.length;
+            this._ccDiagReady = this.#surface.ready;
+            const d = this.#surface.actor?.describe?.();
+            const extra = d ? ` paints=${d.paints} copies=${d.copies} misses=${d.misses} blurRuns=${d.blurRuns} mapped=${d.mapped} opacity=${d.paintOpacity}` : '';
+            console.warn(`${LOG_PREFIX} sync owner=${this.#params.owner} rects=${rects.length} ready=${this.#surface.ready} bmsDraws=${bmsDraws} blurredElsewhere=${blurredElsewhere} followBms=${useBlurMyShell}${extra}`);
+            if (activeNow && !this._ccDiagPending) {
+                this._ccDiagPending = true;
+                GLib.timeout_add(GLib.PRIORITY_DEFAULT, 700, () => {
+                    this._ccDiagPending = false;
+                    const d2 = this.#surface?.actor?.describe?.();
+                    const mapped = this.#surface?.actor?.mapped;
+                    if (d2)
+                        console.warn(`${LOG_PREFIX} diag700 owner=${this.#params.owner} paints=${d2.paints} copies=${d2.copies} misses=${d2.misses} blurRuns=${d2.blurRuns} mapped=${mapped} opacity=${d2.paintOpacity} relays=${d2.relays?.length ?? 0}`);
+                    return GLib.SOURCE_REMOVE;
+                });
+            }
+        }
+        this.#setActive(activeNow);
+        this.#setBlurredElsewhere(blurredElsewhere);
     }
 
     destroy() {
         this.#params.menu.disconnectObject(this);
         this.#loop?.stop();
         this.#loop = null;
+        this.#surface?.hide();
+        this.#surface?.actor.get_parent()?.remove_child(this.#surface.actor);
         this.#surface?.destroy();
         this.#surface = null;
         this.#menuRoot = null;

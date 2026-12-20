@@ -35,18 +35,18 @@
       <description>Use a 12-hour clock with AM/PM or a 24-hour clock.</description>
     </key>
 
-    <key name="panel-icon-size" type="i">
-      <default>19</default>
-      <range min="14" max="26"/>
-      <summary>Panel icon size</summary>
-      <description>Base icon size in logical pixels, scaled with the panel height.</description>
-    </key>
 
     <key name="panel-icon-spacing" type="i">
       <default>8</default>
       <range min="3" max="16"/>
       <summary>Panel icon spacing</summary>
       <description>Target horizontal gap between neighboring panel icons in logical pixels.</description>
+    </key>
+
+    <key name="compact-macos-panel" type="b">
+      <default>true</default>
+      <summary>Compact macOS panel</summary>
+      <description>Use macOS proportions for the top bar: 24px height, 14px icons and tighter padding. The bar background is not changed, so Blur my Shell keeps working.</description>
     </key>
 
     <key name="show-panel-control-center" type="b">
@@ -64,6 +64,16 @@
       <summary>Show Wi-Fi in the panel</summary>
       <description>Show the Wi-Fi status button in the top panel.</description>
     </key>
+    <key name="airdrop-mode" type="s">
+      <choices>
+        <choice value="off"/>
+        <choice value="contacts"/>
+        <choice value="everyone"/>
+      </choices>
+      <default>'everyone'</default>
+      <summary>AirDrop discoverability</summary>
+      <description>Who can see this computer in AirDrop and who it searches for: off, contacts (Blip) or everyone nearby.</description>
+    </key>
     <key name="show-panel-bluetooth" type="b">
       <default>true</default>
       <summary>Show Bluetooth in the panel</summary>
@@ -73,6 +83,27 @@
       <default>true</default>
       <summary>Show Battery in the panel</summary>
       <description>Show the battery button when this device has a battery.</description>
+    </key>
+    <key name="show-panel-battery-percentage" type="b">
+      <default>true</default>
+      <summary>Show battery percentage in the panel</summary>
+      <description>Show the battery percentage next to the battery icon in the top panel.</description>
+    </key>
+    <key name="show-panel-siri" type="b">
+      <default>true</default>
+      <summary>Show Siri in the panel</summary>
+      <description>Show the Siri button in the top panel. Turn it off to hide it.</description>
+    </key>
+    <key name="notifications-enabled" type="b">
+      <default>true</default>
+      <summary>Use the built-in Notification Center</summary>
+      <description>Show the macOS notification banners and the notification drawer. Turn it off when another extension already shows your notifications.</description>
+    </key>
+
+    <key name="notifications-glass" type="b">
+      <default>false</default>
+      <summary>Use Liquid Glass for notifications</summary>
+      <description>Draw the notification banners and drawer cards with Liquid Glass or Blur My Shell. Turn it off for solid cards that follow the system light or dark appearance.</description>
     </key>
 
     <key name="spotlight-shortcut" type="s">
@@ -138,6 +169,18 @@
       <description>Optional image URI to use as the dark-mode wallpaper.</description>
     </key>
 
+    <key name="window-buttons-enabled" type="b">
+      <default>true</default>
+      <summary>macOS traffic-light window buttons</summary>
+      <description>Draw close, minimize and maximize as circular traffic-light buttons on the left of window title bars. The style is written to the GTK 3 and GTK 4 user stylesheets of this computer and of every installed Flatpak app.</description>
+    </key>
+
+    <key name="window-buttons-style" type="s">
+      <default>'glass'</default>
+      <summary>Window button style</summary>
+      <description>Use 'glass' for a crystal highlight over the traffic-light colours, or 'solid' for flat colours.</description>
+    </key>
+
     <key name="adopted-toggles" type="as">
       <default>[]</default>
       <summary>Adopted Quick Settings toggles</summary>
@@ -163,6 +206,12 @@
         Ids of the panel's own modules that the user removed with the "Edit
         Controls" picker or the minus badge of arrange mode.
       </description>
+    </key>
+
+    <key name="builtin-control-sizes" type="as">
+      <default>[]</default>
+      <summary>Sizes of built-in Control Center controls</summary>
+      <description>JSON entries mapping built-in control ids to Small, Medium, or Large sizes.</description>
     </key>
 
   </schema>

@@ -1,0 +1,1752 @@
+# Spanish translations for macos-control-center package.
+# Copyright (C) 2026 THE macos-control-center'S COPYRIGHT HOLDER
+# This file is distributed under the same license as the macos-control-center package.
+# Automatically generated, 2026.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: macos-control-center\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-14 15:28-0500\n"
+"PO-Revision-Date: 2026-12-14 15:28-0500\n"
+"Last-Translator: Automatically generated\n"
+"Language-Team: none\n"
+"Language: es\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#: spotlight.js:312 spotlight.js:1196
+msgid "Applications"
+msgstr "Aplicaciones"
+
+#: spotlight.js:479 spotlight.js:1197
+msgid "Files"
+msgstr "Archivos"
+
+#: spotlight.js:611 spotlight.js:1198
+msgid "Actions"
+msgstr "Acciones"
+
+#: spotlight.js:653
+msgid "Lock Screen"
+msgstr "Bloquear pantalla"
+
+#: spotlight.js:653 spotlight.js:655 spotlight.js:657 spotlight.js:659
+#: spotlight.js:661
+msgid "Power"
+msgstr "Energía"
+
+#: spotlight.js:655
+msgid "Suspend"
+msgstr "Suspender"
+
+#: spotlight.js:657
+msgid "Log Out…"
+msgstr "Cerrar sesión…"
+
+#: spotlight.js:659
+msgid "Restart…"
+msgstr "Reiniciar…"
+
+#: spotlight.js:661
+msgid "Power Off…"
+msgstr "Apagar…"
+
+#: spotlight.js:663
+msgid "Toggle Dark Style"
+msgstr "Alternar estilo oscuro"
+
+#: spotlight.js:663 prefs.js:219 prefsWidgets.js:747
+msgid "Appearance"
+msgstr "Apariencia"
+
+#: spotlight.js:671
+msgid "Toggle Night Light"
+msgstr "Alternar luz nocturna"
+
+#: spotlight.js:671
+msgid "Display"
+msgstr "Pantalla"
+
+#: spotlight.js:674
+msgid "Toggle Do Not Disturb"
+msgstr "Alternar No molestar"
+
+#: spotlight.js:674 prefs.js:207
+msgid "Notifications"
+msgstr "Notificaciones"
+
+#: spotlight.js:677
+msgid "Take a Screenshot"
+msgstr "Tomar captura de pantalla"
+
+#: spotlight.js:677
+msgid "Screenshot"
+msgstr "Captura de pantalla"
+
+#: spotlight.js:679
+msgid "Open Settings"
+msgstr "Abrir Ajustes"
+
+#: spotlight.js:679
+msgid "System"
+msgstr "Sistema"
+
+#: spotlight.js:724 spotlight.js:1199
+msgid "Clipboard"
+msgstr "Portapapeles"
+
+#: spotlight.js:773
+msgid "Text"
+msgstr "Texto"
+
+#: spotlight.js:773
+msgid "Copied"
+msgstr "Copiado"
+
+#: spotlight.js:1090 spotlight.js:1200 extension.js:49
+msgid "Spotlight Search"
+msgstr "Buscar en Spotlight"
+
+#: spotlight.js:1671
+msgid "Something went wrong"
+msgstr "Algo salió mal"
+
+#: spotlight.js:2405
+msgid "Open"
+msgstr "Abrir"
+
+#: spotlight.js:2991
+msgid "All"
+msgstr "Todo"
+
+#: spotlight.js:3005
+msgid "Looking through your files…"
+msgstr "Buscando en tus archivos…"
+
+#: spotlight.js:3006
+msgid "No matching files"
+msgstr "Sin archivos coincidentes"
+
+#: spotlight.js:3006
+msgid "No recent files"
+msgstr "Sin archivos recientes"
+
+#: spotlight.js:3008
+msgid "No matching actions"
+msgstr "Sin acciones coincidentes"
+
+#: spotlight.js:3011
+msgid "Nothing matches"
+msgstr "Nada coincide"
+
+#: spotlight.js:3012
+msgid "The clipboard history is empty"
+msgstr "El historial del portapapeles está vacío"
+
+#: spotlight.js:3014
+msgid "No matching applications"
+msgstr "Sin aplicaciones coincidentes"
+
+#: spotlight.js:3016
+msgid "No Results"
+msgstr "Sin resultados"
+
+#: controlCenterPanel.js:1948 prefs.js:197
+msgid "Control Center"
+msgstr "Centro de control"
+
+#: controlCenterPanel.js:7649 prefs.js:199
+msgid "Wi-Fi"
+msgstr "Wi-Fi"
+
+#: controlCenterPanel.js:8400 prefs.js:200
+msgid "Bluetooth"
+msgstr "Bluetooth"
+
+#: controlCenterPanel.js:9022 prefs.js:201
+msgid "Battery"
+msgstr "Batería"
+
+#: extension.js:117 prefs.js:203
+msgid "Siri"
+msgstr "Siri"
+
+#: extension.js:188
+msgid "Quick Setting"
+msgstr "Ajuste rápido"
+
+#: prefs.js:90
+msgid "Panel Clock"
+msgstr "Reloj del panel"
+
+#: prefs.js:94
+msgid "Date and time format"
+msgstr "Formato de fecha y hora"
+
+#: prefs.js:95
+msgid ""
+"Choose the language and 12-hour or 24-hour clock shown in the top panel."
+msgstr ""
+
+#: prefs.js:110
+msgid "Language"
+msgstr "Idioma"
+
+#: prefs.js:127
+msgid "Time format"
+msgstr "Formato de hora"
+
+#: prefs.js:128
+msgid "12-hour (AM/PM)"
+msgstr "12 horas (a. m./p. m.)"
+
+#: prefs.js:128
+msgid "24-hour"
+msgstr "24 horas"
+
+#: prefs.js:144
+msgid "Panel"
+msgstr "Panel"
+
+#: prefs.js:148
+msgid "Panel icons"
+msgstr "Iconos del panel"
+
+#: prefs.js:149
+msgid ""
+"Set icon size and spacing together. Values scale automatically with the "
+"panel height."
+msgstr ""
+
+#: prefs.js:168
+msgid "Icon spacing"
+msgstr "Espacio entre iconos"
+
+#: prefs.js:168
+msgid "Gap between neighboring icons in the top bar"
+msgstr "Espacio entre iconos vecinos en la barra superior"
+
+#: prefs.js:171
+msgid "Compact macOS Panel (24px)"
+msgstr "Panel compacto macOS (24 px)"
+
+#: prefs.js:172
+msgid ""
+"Adjust top bar height, icon sizes, and padding to match macOS proportions"
+msgstr ""
+
+#: prefs.js:181
+msgid "Panel items"
+msgstr "Elementos del panel"
+
+#: prefs.js:182
+msgid ""
+"Choose which controls appear in the top panel. Battery is shown only when a "
+"battery is detected."
+msgstr ""
+
+#: prefs.js:197
+msgid "Open Control Center from the panel"
+msgstr "Abrir el Centro de control desde el panel"
+
+#: prefs.js:198 prefs.js:532
+msgid "Spotlight"
+msgstr "Spotlight"
+
+#: prefs.js:198
+msgid "Open Spotlight search from the panel"
+msgstr "Abrir la búsqueda de Spotlight desde el panel"
+
+#: prefs.js:199
+msgid "Open Wi-Fi controls and nearby networks"
+msgstr "Abrir controles de Wi-Fi y redes cercanas"
+
+#: prefs.js:200
+msgid "Open Bluetooth controls and nearby devices"
+msgstr "Abrir controles de Bluetooth y dispositivos cercanos"
+
+#: prefs.js:201
+msgid "Open battery status and power modes"
+msgstr "Abrir estado de la batería y modos de energía"
+
+#: prefs.js:202
+msgid "Show battery percentage"
+msgstr "Mostrar porcentaje de batería"
+
+#: prefs.js:202
+msgid "Show the battery percentage next to the battery icon in the panel."
+msgstr "Muestra el porcentaje junto al icono de batería en el panel."
+
+#: prefs.js:203
+msgid "Show the Siri button in the panel"
+msgstr "Muestra el botón de Siri en el panel"
+
+#: prefs.js:208
+msgid ""
+"The Notification Center shows banners and a drawer on the right side of the "
+"screen. Turn it off if another extension already shows your notifications."
+msgstr ""
+
+#: prefs.js:210
+msgid "Notification Center"
+msgstr "Centro de notificaciones"
+
+#: prefs.js:211
+msgid "Show notification banners and the notification drawer"
+msgstr "Mostrar avisos y el cajón de notificaciones"
+
+#: prefs.js:212
+msgid "Liquid Glass for notifications"
+msgstr "Cristal líquido para notificaciones"
+
+#: prefs.js:213
+msgid "Off: solid cards that follow the system light or dark appearance"
+msgstr "Desactivado: tarjetas sólidas que siguen la apariencia clara u oscura del sistema"
+
+#: prefs.js:242
+msgid "Choose a theme installed on this computer"
+msgstr "Elige un tema instalado en este equipo"
+
+#: prefs.js:243
+msgid "Enable the GNOME User Themes extension to select this"
+msgstr "Activa la extensión GNOME User Themes para elegir esto"
+
+#: prefs.js:244
+msgid "Keep system setting"
+msgstr "Mantener el ajuste del sistema"
+
+#: prefs.js:264 prefs.js:269
+msgid "Use the desktop wallpaper unless you choose an image"
+msgstr "Usa el fondo del escritorio salvo que elijas una imagen"
+
+#: prefs.js:280
+msgid "Browse Files…"
+msgstr "Explorar archivos…"
+
+#: prefs.js:285
+msgid "Choose dark wallpaper"
+msgstr "Elige el fondo oscuro"
+
+#: prefs.js:285
+msgid "Choose light wallpaper"
+msgstr "Elige el fondo claro"
+
+#: prefs.js:286
+msgid "Select"
+msgstr "Seleccionar"
+
+#: prefs.js:290 widgets/photos.js:43 prefsWidgets.js:494
+msgid "Images"
+msgstr "Imágenes"
+
+#: prefs.js:311
+msgid "Use current desktop wallpaper"
+msgstr "Usar el fondo actual del escritorio"
+
+#: prefs.js:324
+msgid "Light mode"
+msgstr "Modo claro"
+
+#: prefs.js:325
+msgid "Themes and wallpaper used when Dark Mode is off."
+msgstr "Temas y fondo usados cuando el modo oscuro está desactivado."
+
+#: prefs.js:327 prefs.js:339
+msgid "GNOME Shell theme"
+msgstr "Tema de GNOME Shell"
+
+#: prefs.js:329 prefs.js:341
+msgid "Applications theme"
+msgstr "Tema de aplicaciones"
+
+#: prefs.js:330 prefs.js:342
+msgid "Icon theme"
+msgstr "Tema de iconos"
+
+#: prefs.js:331 prefs.js:343
+msgid "Pointer theme"
+msgstr "Tema del puntero"
+
+#: prefs.js:332 prefs.js:344
+msgid "Wallpaper"
+msgstr "Fondo de pantalla"
+
+#: prefs.js:336
+msgid "Dark mode"
+msgstr "Modo oscuro"
+
+#: prefs.js:337
+msgid "Themes and wallpaper used when Dark Mode is on."
+msgstr "Temas y fondo usados cuando el modo oscuro está activado."
+
+#: prefs.js:349
+msgid "Window buttons"
+msgstr "Botones de ventana"
+
+#: prefs.js:350
+msgid ""
+"Traffic-light buttons on the left of window title bars, as on macOS. GTK "
+"apps (deb and AppImage) and Flatpak apps are styled; apps that draw their "
+"own title bar, such as Chromium or Electron apps, are not."
+msgstr ""
+
+#: prefs.js:353
+msgid "macOS traffic-light window buttons"
+msgstr "Botones de semáforo macOS para ventanas"
+
+#: prefs.js:354
+msgid ""
+"Place close, minimize and maximize on the left and style them like macOS. "
+"Turn this off to use the theme buttons again."
+msgstr ""
+
+#: prefs.js:362
+msgid "Button style"
+msgstr "Estilo de botones"
+
+#: prefs.js:363
+msgid "Crystal adds a glass highlight; solid uses flat colour"
+msgstr "Cristal añade un brillo de cristal; sólido usa color plano"
+
+#: prefs.js:364
+msgid "Crystal glass"
+msgstr "Cristal de cristal"
+
+#: prefs.js:364
+msgid "Solid colour"
+msgstr "Color sólido"
+
+#: prefs.js:383
+msgid "Shortcuts"
+msgstr "Atajos"
+
+#: prefs.js:387
+msgid "Keyboard shortcuts"
+msgstr "Atajos de teclado"
+
+#: prefs.js:388
+msgid ""
+"Click a shortcut field and press the key combination you want. These "
+"shortcuts work anywhere in GNOME."
+msgstr ""
+
+#: prefs.js:401
+msgid "Click and press keys"
+msgstr "Haz clic y pulsa las teclas"
+
+#: prefs.js:436
+msgid "Disable shortcut"
+msgstr "Desactivar atajo"
+
+#: prefs.js:449
+msgid "Open Spotlight"
+msgstr "Abrir Spotlight"
+
+#: prefs.js:449
+msgid "Default: Alt + Space. Backspace clears the shortcut."
+msgstr "Predeterminado: Alt + Espacio. Retroceso borra el atajo."
+
+#: prefs.js:450
+msgid "Open Control Center"
+msgstr "Abrir Centro de control"
+
+#: prefs.js:450
+msgid "Default: Super + C. Backspace clears the shortcut."
+msgstr "Predeterminado: Super + C. Retroceso borra el atajo."
+
+#: prefs.js:459 prefs.js:470
+msgid "Liquid Glass"
+msgstr "Cristal líquido"
+
+#: prefs.js:461
+msgid "The glass settings are not installed"
+msgstr "Los ajustes de cristal no están instalados"
+
+#: prefs.js:462
+msgid ""
+"Run \"make install\" in the extension's folder, which compiles the settings "
+"schema, then log out and back in."
+msgstr ""
+
+#: prefs.js:511
+msgid "Control Center and menus"
+msgstr "Centro de control y menús"
+
+#: prefs.js:512
+msgid ""
+"The glass behind the control centre and the Wi-Fi, Bluetooth and battery "
+"menus."
+msgstr ""
+
+#: prefs.js:515
+msgid "Follow Blur My Shell"
+msgstr "Seguir Blur My Shell"
+
+#: prefs.js:516
+msgid ""
+"Use BMS on supported surfaces; Dash2Dock Animated and Glide Dock use this "
+"extension’s Liquid Glass fallback."
+msgstr ""
+
+#: prefs.js:520 prefs.js:535 prefs.js:556
+msgid "Blur"
+msgstr "Desenfoque"
+
+#: prefs.js:520 prefs.js:535 prefs.js:556
+msgid "How strongly the backdrop is blurred"
+msgstr "Cuánto se desenfoca el fondo"
+
+#: prefs.js:522 prefs.js:537 prefs.js:558
+msgid "Tint"
+msgstr "Tinte"
+
+#: prefs.js:522
+msgid "How much of the glass colour is mixed in"
+msgstr "Cuánto color de cristal se mezcla"
+
+#: prefs.js:524 prefs.js:539 prefs.js:560
+msgid "Brightness"
+msgstr "Brillo"
+
+#: prefs.js:524 prefs.js:539 prefs.js:560
+msgid "Below 1 darkens the backdrop, above 1 brightens it"
+msgstr "Por debajo de 1 oscurece el fondo; por encima de 1 lo aclara"
+
+#: prefs.js:526 prefs.js:541 prefs.js:562
+msgid "Saturation"
+msgstr "Saturación"
+
+#: prefs.js:526 prefs.js:541 prefs.js:562
+msgid "Above 1 makes the colours richer"
+msgstr "Por encima de 1 intensifica los colores"
+
+#: prefs.js:533
+msgid "Spotlight uses dark text, so keep its glass fairly light."
+msgstr "Spotlight usa texto oscuro; mantén su cristal bastante claro."
+
+#: prefs.js:537 prefs.js:558
+msgid "How much white is mixed in"
+msgstr "Cuánta claridad se mezcla"
+
+#: prefs.js:547
+msgid "Dock"
+msgstr "Dock"
+
+#: prefs.js:548
+msgid ""
+"Glass behind the dock. Dash to Dock, the Ubuntu Dock, Dash2Dock Animated and "
+"Glide Dock are recognised on their own; any other dock is picked up when it "
+"has a background actor. Without a dock these do nothing."
+msgstr ""
+
+#: prefs.js:551
+msgid "Glass on the dock"
+msgstr "Cristal en el dock"
+
+#: prefs.js:552
+msgid ""
+"Keeps Liquid Glass on Dash2Dock Animated and Glide Dock when BMS does not "
+"detect them."
+msgstr ""
+
+#: prefs.js:564 prefsWidgets.js:754
+msgid "Corner radius"
+msgstr "Radio de esquina"
+
+#: prefs.js:564
+msgid "In pixels"
+msgstr "En píxeles"
+
+#: prefs.js:569 prefsWidgets.js:753
+msgid "Shape"
+msgstr "Forma"
+
+#: prefs.js:570
+msgid "Corner smoothing"
+msgstr "Suavizado de esquinas"
+
+#: prefs.js:571
+msgid ""
+"0 is a plain circular corner; towards 1 the corner becomes a continuous "
+"curve, as on macOS"
+msgstr ""
+
+#: prefs.js:577
+msgid "Restore the defaults"
+msgstr "Restaurar valores predeterminados"
+
+#: prefs.js:579 widgets/timer.js:778 prefsWidgets.js:103 prefsWidgets.js:762
+msgid "Reset"
+msgstr "Restablecer"
+
+#: widgets/music.js:499 widgets/music.js:500
+msgid "Loading lyrics…"
+msgstr "Cargando letras…"
+
+#: widgets/music.js:501
+msgid "Couldn’t load lyrics. Click to retry."
+msgstr "No se pudieron cargar las letras. Haz clic para reintentar."
+
+#: widgets/music.js:502 widgets/music.js:503
+msgid "No lyrics available"
+msgstr "No hay letras disponibles"
+
+#: widgets/music.js:697 widgets/timer.js:584
+msgid "Pause"
+msgstr "Pausa"
+
+#: widgets/music.js:697 widgets/music.js:1125
+msgid "Play"
+msgstr "Reproducir"
+
+#: widgets/music.js:988 widgets/music.js:1301 widgets/music.js:1305
+msgid "Lyrics"
+msgstr "Letras"
+
+#: widgets/music.js:1117 prefsWidgets.js:655
+msgid "Square"
+msgstr "Cuadrado"
+
+#: widgets/music.js:1118 widgets/stocks.js:99 widgets/reminders.js:118
+#: widgets/tips.js:109 widgets/notes.js:99 widgets/memories.js:210
+#: widgets/photos.js:279 widgets/news.js:71 prefsWidgets.js:471
+#: prefsWidgets.js:551 prefsWidgets.js:568 prefsWidgets.js:601
+#: prefsWidgets.js:613 prefsWidgets.js:625 prefsWidgets.js:642
+#: prefsWidgets.js:655
+msgid "Wide"
+msgstr "Ancho"
+
+#: widgets/music.js:1119 prefsWidgets.js:655
+msgid "Bar"
+msgstr "Barra"
+
+#: widgets/music.js:1120 widgets/memories.js:210 widgets/photos.js:280
+#: prefsWidgets.js:471 prefsWidgets.js:568 prefsWidgets.js:655
+msgid "Tall"
+msgstr "Alto"
+
+#: widgets/music.js:1126
+msgid "Next Track"
+msgstr "Pista siguiente"
+
+#: widgets/music.js:1127
+msgid "Previous Track"
+msgstr "Pista anterior"
+
+#: widgets/music.js:1180
+msgid "Not Playing"
+msgstr "Sin reproducción"
+
+#: widgets/stocks.js:43 prefsWidgets.js:547
+msgid "Stocks"
+msgstr "Bolsa"
+
+#: widgets/stocks.js:46
+msgid "Stock data unavailable"
+msgstr "Cotizaciones no disponibles"
+
+#: widgets/stocks.js:46
+msgid "Loading quotes…"
+msgstr "Cargando cotizaciones…"
+
+#: widgets/stocks.js:99 widgets/reminders.js:118 widgets/tips.js:109
+#: widgets/notes.js:99 widgets/weather.js:155 widgets/memories.js:210
+#: widgets/photos.js:278 widgets/news.js:71 widgets/timer.js:771
+#: prefsWidgets.js:445 prefsWidgets.js:471 prefsWidgets.js:551
+#: prefsWidgets.js:568 prefsWidgets.js:601 prefsWidgets.js:613
+#: prefsWidgets.js:625 prefsWidgets.js:642 prefsWidgets.js:672
+msgid "Small"
+msgstr "Pequeño"
+
+#: widgets/stocks.js:103 widgets/reminders.js:122 widgets/weather.js:162
+#: widgets/batteries.js:100 widgets/news.js:75
+msgid "Refresh"
+msgstr "Actualizar"
+
+#: widgets/clockAnalog.js:186 widgets/clockGlassText.js:188
+#: widgets/clockDigital.js:90 widgets/worldClock.js:533
+msgid "Adjust Date and Time…"
+msgstr "Ajustar fecha y hora…"
+
+#: widgets/reminders.js:26
+msgid "Overdue"
+msgstr "Vencido"
+
+#: widgets/reminders.js:28 widgets/worldClock.js:44
+msgid "Today"
+msgstr "Hoy"
+
+#: widgets/reminders.js:30 widgets/worldClock.js:43
+msgid "Tomorrow"
+msgstr "Mañana"
+
+#: widgets/reminders.js:47 prefsWidgets.js:597
+msgid "Reminders"
+msgstr "Recordatorios"
+
+#: widgets/reminders.js:51
+msgid "Couldn’t read your tasks"
+msgstr "No se pudieron leer tus tareas"
+
+#: widgets/reminders.js:52
+msgid "No reminders"
+msgstr "Sin recordatorios"
+
+#: widgets/reminders.js:52
+msgid "Loading reminders…"
+msgstr "Cargando recordatorios…"
+
+#: widgets/tips.js:113
+msgid "Next Tip"
+msgstr "Consejo siguiente"
+
+#: widgets/tips.js:147 prefsWidgets.js:638
+msgid "Tips"
+msgstr "Consejos"
+
+#: widgets/notes.js:55
+msgid "Edit Note"
+msgstr "Editar nota"
+
+#: widgets/notes.js:56
+msgid "Write your note:"
+msgstr "Escribe tu nota:"
+
+#: widgets/notes.js:103
+msgid "Edit Note…"
+msgstr "Editar nota…"
+
+#: widgets/notes.js:104
+msgid "Clear Note"
+msgstr "Borrar nota"
+
+#: widgets/notes.js:138 prefsWidgets.js:609
+msgid "Notes"
+msgstr "Notas"
+
+#: widgets/notes.js:151
+msgid "Click to write a note"
+msgstr "Haz clic para escribir una nota"
+
+#: widgets/weather.js:98 widgets/calendar.js:128
+msgid "AM"
+msgstr "a. m."
+
+#: widgets/weather.js:98 widgets/calendar.js:128
+msgid "PM"
+msgstr "p. m."
+
+#: widgets/weather.js:156 prefsWidgets.js:672
+msgid "Medium"
+msgstr "Mediano"
+
+#: widgets/weather.js:157 prefsWidgets.js:672
+msgid "Large"
+msgstr "Grande"
+
+#: widgets/weather.js:213 widgets/memories.js:286
+msgid "Loading…"
+msgstr "Cargando…"
+
+#: widgets/weather.js:259
+msgid "Precipitation"
+msgstr "Precipitación"
+
+#: widgets/weather.js:262
+msgid "Wind"
+msgstr "Viento"
+
+#: widgets/weather.js:294
+#, javascript-format
+msgid "H:%s  L:%s"
+msgstr "Máx.: %s  Mín.: %s"
+
+#: widgets/batteries.js:94 prefsWidgets.js:458
+msgid "Small, 2 x 2 rings"
+msgstr "Pequeño, anillos 2 x 2"
+
+#: widgets/batteries.js:95 prefsWidgets.js:458
+msgid "Wide, one row with percentages"
+msgstr "Ancho, una fila con porcentajes"
+
+#: widgets/calendar.js:158
+msgid "Untitled event"
+msgstr "Evento sin título"
+
+#: widgets/calendar.js:162
+msgid "All day"
+msgstr "Todo el día"
+
+#: widgets/calendar.js:180
+msgid "Events today"
+msgstr "Eventos de hoy"
+
+#: widgets/calendar.js:181
+msgid "This week"
+msgstr "Esta semana"
+
+#: widgets/calendar.js:182
+msgid "Upcoming"
+msgstr "Próximos"
+
+#: widgets/calendar.js:237 prefsWidgets.js:428
+msgid "Month"
+msgstr "Mes"
+
+#: widgets/calendar.js:238 prefsWidgets.js:428
+msgid "Wide, with upcoming events"
+msgstr "Ancho, con eventos próximos"
+
+#: widgets/calendar.js:243
+msgid "Open Calendar"
+msgstr "Abrir Calendario"
+
+#: widgets/calendar.js:247
+msgid "Refresh Events"
+msgstr "Actualizar eventos"
+
+#: widgets/calendar.js:353
+msgid "No upcoming events"
+msgstr "Sin eventos próximos"
+
+#: widgets/calendar.js:354
+msgid "Couldn’t read your calendars"
+msgstr "No se pudieron leer tus calendarios"
+
+#: widgets/calendar.js:354
+msgid "Loading events…"
+msgstr "Cargando eventos…"
+
+#: widgets/memories.js:214
+msgid "Next Memory"
+msgstr "Siguiente recuerdo"
+
+#: widgets/memories.js:271 widgets/memories.js:283 prefsWidgets.js:564
+msgid "Memories"
+msgstr "Recuerdos"
+
+#: widgets/memories.js:286
+msgid "No photos found"
+msgstr "No se encontraron fotos"
+
+#: widgets/photos.js:170 widgets/photos.js:195
+msgid "Could not open this photo"
+msgstr "No se pudo abrir esta foto"
+
+#: widgets/photos.js:220 prefsWidgets.js:493
+msgid "Choose a Photo"
+msgstr "Elige una foto"
+
+#: widgets/photos.js:285
+msgid "Next Photo"
+msgstr "Foto siguiente"
+
+#: widgets/photos.js:286
+msgid "Choose Photo…"
+msgstr "Elegir foto…"
+
+#: widgets/photos.js:287
+msgid "Remove Photo"
+msgstr "Quitar foto"
+
+#: widgets/photos.js:339
+msgid "Click to add a photo"
+msgstr "Haz clic para añadir una foto"
+
+#: widgets/news.js:31 prefsWidgets.js:621
+msgid "News"
+msgstr "Noticias"
+
+#: widgets/news.js:34
+msgid "News unavailable"
+msgstr "Noticias no disponibles"
+
+#: widgets/news.js:34
+msgid "Loading headlines…"
+msgstr "Cargando titulares…"
+
+#: widgets/timer.js:506
+msgid "min"
+msgstr "min"
+
+#: widgets/timer.js:507
+msgid "sec"
+msgstr "seg"
+
+#: widgets/timer.js:585
+msgid "Resume"
+msgstr "Continuar"
+
+#: widgets/timer.js:585 widgets/timer.js:777
+msgid "Start"
+msgstr "Iniciar"
+
+#: widgets/timer.js:772 prefsWidgets.js:445
+msgid "Wide, with presets"
+msgstr "Ancho, con ajustes predefinidos"
+
+#: widgets/timer.js:795
+msgid "Presets"
+msgstr "Ajustes predefinidos"
+
+#: widgets/timer.js:819
+#, javascript-format
+msgid "%d min"
+msgid_plural "%d min"
+msgstr[0] ""
+msgstr[1] ""
+
+#: widgets/worldClock.js:41 lib/listWidget.js:265
+msgid "Yesterday"
+msgstr "Ayer"
+
+#: widgets/worldClock.js:527 prefsWidgets.js:394
+msgid "Grid"
+msgstr "Cuadrícula"
+
+#: widgets/worldClock.js:528 prefsWidgets.js:394
+msgid "Row, with city names"
+msgstr "Fila, con nombres de ciudades"
+
+#: lib/weatherData.js:43
+msgid "Clear"
+msgstr "Borrar"
+
+#: lib/weatherData.js:44
+msgid "Mainly Clear"
+msgstr "Mayormente despejado"
+
+#: lib/weatherData.js:45
+msgid "Partly Cloudy"
+msgstr "Parcialmente nublado"
+
+#: lib/weatherData.js:46
+msgid "Overcast"
+msgstr "Nublado"
+
+#: lib/weatherData.js:47
+msgid "Fog"
+msgstr "Niebla"
+
+#: lib/weatherData.js:48
+msgid "Rime Fog"
+msgstr "Niebla helada"
+
+#: lib/weatherData.js:49
+msgid "Light Drizzle"
+msgstr "Llovizna ligera"
+
+#: lib/weatherData.js:50
+msgid "Drizzle"
+msgstr "Llovizna"
+
+#: lib/weatherData.js:51
+msgid "Dense Drizzle"
+msgstr "Llovizna intensa"
+
+#: lib/weatherData.js:52
+msgid "Freezing Drizzle"
+msgstr "Llovizna helada"
+
+#: lib/weatherData.js:53
+msgid "Heavy Freezing Drizzle"
+msgstr "Llovizna helada intensa"
+
+#: lib/weatherData.js:54
+msgid "Slight Rain"
+msgstr "Lluvia ligera"
+
+#: lib/weatherData.js:55
+msgid "Rain"
+msgstr "Lluvia"
+
+#: lib/weatherData.js:56
+msgid "Heavy Rain"
+msgstr "Lluvia intensa"
+
+#: lib/weatherData.js:57
+msgid "Freezing Rain"
+msgstr "Lluvia helada"
+
+#: lib/weatherData.js:58
+msgid "Heavy Freezing Rain"
+msgstr "Lluvia helada intensa"
+
+#: lib/weatherData.js:59
+msgid "Slight Snow"
+msgstr "Nieve ligera"
+
+#: lib/weatherData.js:60
+msgid "Snow"
+msgstr "Nieve"
+
+#: lib/weatherData.js:61
+msgid "Heavy Snow"
+msgstr "Nevada intensa"
+
+#: lib/weatherData.js:62
+msgid "Snow Grains"
+msgstr "Granos de nieve"
+
+#: lib/weatherData.js:63
+msgid "Light Showers"
+msgstr "Chubascos ligeros"
+
+#: lib/weatherData.js:64
+msgid "Showers"
+msgstr "Chubascos"
+
+#: lib/weatherData.js:65
+msgid "Heavy Showers"
+msgstr "Chubascos intensos"
+
+#: lib/weatherData.js:66
+msgid "Light Snow Showers"
+msgstr "Chubascos de nieve ligeros"
+
+#: lib/weatherData.js:67
+msgid "Heavy Snow Showers"
+msgstr "Chubascos de nieve intensos"
+
+#: lib/weatherData.js:68
+msgid "Thunderstorm"
+msgstr "Tormenta eléctrica"
+
+#: lib/weatherData.js:69
+msgid "Thunderstorm with Hail"
+msgstr "Tormenta eléctrica con granizo"
+
+#: lib/weatherData.js:70
+msgid "Heavy Thunderstorm"
+msgstr "Tormenta eléctrica intensa"
+
+#: lib/weatherData.js:71
+msgid "Unknown"
+msgstr "Desconocido"
+
+#: lib/weatherData.js:92
+msgid "N"
+msgstr "N"
+
+#: lib/weatherData.js:92
+msgid "NE"
+msgstr "NE"
+
+#: lib/weatherData.js:92
+msgid "E"
+msgstr "E"
+
+#: lib/weatherData.js:92
+msgid "SE"
+msgstr "SE"
+
+#: lib/weatherData.js:92
+msgid "S"
+msgstr "S"
+
+#: lib/weatherData.js:92
+msgid "SW"
+msgstr "SO"
+
+#: lib/weatherData.js:92
+msgid "W"
+msgstr "O"
+
+#: lib/weatherData.js:92
+msgid "NW"
+msgstr "NO"
+
+#: lib/weatherData.js:186
+msgid "Location not found"
+msgstr "Ubicación no encontrada"
+
+#: lib/weatherData.js:210
+msgid "Weather unavailable"
+msgstr "Clima no disponible"
+
+#: lib/weatherData.js:319
+msgid "Sunrise"
+msgstr "Amanecer"
+
+#: lib/weatherData.js:319
+msgid "Sunset"
+msgstr "Atardecer"
+
+#: lib/weatherData.js:350
+msgid "Precipitation expected today"
+msgstr "Precipitación hoy"
+
+#: lib/weatherData.js:352
+msgid "Precipitation expected tomorrow"
+msgstr "Precipitación mañana"
+
+#: lib/weatherData.js:354
+#, javascript-format
+msgid "No precipitation for %d day"
+msgid_plural "No precipitation for %d days"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/weatherData.js:365
+#, javascript-format
+msgid "%s km/h %s"
+msgstr "%s km/h %s"
+
+#: lib/desktopWidget.js:271
+msgid "Glass Style"
+msgstr "Estilo de cristal"
+
+#: lib/desktopWidget.js:276
+msgid "Lock Position"
+msgstr "Bloquear posición"
+
+#: lib/desktopWidget.js:283
+msgid "Widget Settings…"
+msgstr "Ajustes del widget…"
+
+#: lib/desktopWidget.js:290
+msgid "Desktop"
+msgstr "Escritorio"
+
+#: lib/desktopWidget.js:292
+msgid "Show Desktop in Files"
+msgstr "Mostrar escritorio en Archivos"
+
+#: lib/desktopWidget.js:300 lib/desktopWidget.js:342
+msgid "Desktop Icons Settings…"
+msgstr "Ajustes de iconos del escritorio…"
+
+#: lib/desktopWidget.js:304
+msgid "Change Background…"
+msgstr "Cambiar fondo…"
+
+#: lib/desktopWidget.js:308
+msgid "Display Settings…"
+msgstr "Ajustes de pantalla…"
+
+#: lib/desktopWidget.js:342
+msgid "Desktop Icons Settings… (DING off)"
+msgstr "Ajustes de iconos del escritorio… (DING desactivado)"
+
+#: lib/desktopWidget.js:351 prefsWidgets.js:393 prefsWidgets.js:427
+#: prefsWidgets.js:444 prefsWidgets.js:457 prefsWidgets.js:470
+#: prefsWidgets.js:551 prefsWidgets.js:568 prefsWidgets.js:601
+#: prefsWidgets.js:613 prefsWidgets.js:625 prefsWidgets.js:642
+#: prefsWidgets.js:654 prefsWidgets.js:671
+msgid "Layout"
+msgstr "Diseño"
+
+#: lib/desktopWidget.js:368
+#, javascript-format
+msgid "%d px"
+msgstr "%d px"
+
+#: lib/listWidget.js:67
+msgid "Nothing here yet"
+msgstr "Nada por aquí todavía"
+
+#: lib/listWidget.js:256
+msgid "now"
+msgstr "ahora"
+
+#: lib/listWidget.js:259
+#, javascript-format
+msgid "%d min ago"
+msgstr "hace %d minutos"
+
+#: lib/listWidget.js:262
+#, javascript-format
+msgid "%d h ago"
+msgstr "hace %d horas"
+
+#: lib/listWidget.js:266
+#, javascript-format
+msgid "%d d ago"
+msgstr "hace %d días"
+
+#: lib/timerModel.js:123 lib/timerModel.js:129 prefsWidgets.js:440
+msgid "Timer"
+msgstr "Temporizador"
+
+#: lib/timerModel.js:130
+msgid "Time’s up!"
+msgstr "¡Tiempo agotado!"
+
+#: prefsWidgets.js:102
+msgid "Position"
+msgstr "Posición"
+
+#: prefsWidgets.js:139 prefsWidgets.js:174
+msgid "Change city or time zone"
+msgstr "Cambiar ciudad o zona horaria"
+
+#: prefsWidgets.js:139 prefsWidgets.js:174
+msgid "Add a city or time zone"
+msgstr "Añadir una ciudad o zona horaria"
+
+#: prefsWidgets.js:155 prefsWidgets.js:486 prefsWidgets.js:533
+#: prefsWidgets.js:587
+msgid "Remove"
+msgstr "Quitar"
+
+#: prefsWidgets.js:173
+#, javascript-format
+msgid "Up to %d cities"
+msgstr "Hasta %d ciudades"
+
+#: prefsWidgets.js:195
+msgid "No matching time zone"
+msgstr "Sin zona horaria coincidente"
+
+#: prefsWidgets.js:243
+msgid "%s%"
+msgstr "%s %"
+
+#: prefsWidgets.js:244
+#, javascript-format
+msgid "%s px"
+msgstr "%s px"
+
+#: prefsWidgets.js:252 prefsWidgets.js:279
+msgid "Desktop Widgets"
+msgstr "Widgets de escritorio"
+
+#: prefsWidgets.js:256
+msgid "Widget settings unavailable"
+msgstr "Ajustes del widget no disponibles"
+
+#: prefsWidgets.js:257
+msgid "The widgets schema was not found. Reinstall the extension and log out."
+msgstr "No se encontró el esquema de widgets. Reinstala la extensión y cierra sesión."
+
+#: prefsWidgets.js:274
+msgid "Widgets"
+msgstr "Widgets"
+
+#: prefsWidgets.js:280
+msgid ""
+"Turn this on to show desktop widgets. Each widget also has its own switch. "
+"Widgets use their own Liquid Glass style. They do not use macOS Control "
+"Center glass and do not use Blur My Shell."
+msgstr ""
+
+#: prefsWidgets.js:282
+msgid "Enable desktop widgets"
+msgstr "Activar widgets de escritorio"
+
+#: prefsWidgets.js:283
+msgid "When off, no widget is shown."
+msgstr "Desactivado, no se muestra ningún widget."
+
+#: prefsWidgets.js:286
+msgid "All Widgets"
+msgstr "Todos los widgets"
+
+#: prefsWidgets.js:287
+msgid "Lock position"
+msgstr "Bloquear posición"
+
+#: prefsWidgets.js:288
+msgid "Stop widgets from moving when dragged."
+msgstr "Impedir que los widgets se muevan al arrastrarlos."
+
+#: prefsWidgets.js:308
+msgid "Clocks"
+msgstr "Relojes"
+
+#: prefsWidgets.js:311
+msgid "Clock I"
+msgstr "Reloj I"
+
+#: prefsWidgets.js:312
+msgid ""
+"Numbered dial. Drag a clock with the left mouse button; right-click it for "
+"options."
+msgstr ""
+
+#: prefsWidgets.js:315
+msgid "Clock II"
+msgstr "Reloj II"
+
+#: prefsWidgets.js:316
+msgid "Dial with hour marks and no numbers."
+msgstr "Esfera con marcas de hora y sin números."
+
+#: prefsWidgets.js:319
+msgid "Clock III"
+msgstr "Reloj III"
+
+#: prefsWidgets.js:320
+msgid "Ticks around the edge, with 12, 3, 6 and 9."
+msgstr "Marcas alrededor del borde, con 12, 3, 6 y 9."
+
+#: prefsWidgets.js:322
+msgid "Digital Clock"
+msgstr "Reloj digital"
+
+#: prefsWidgets.js:323
+msgid ""
+"Hours and minutes inside a ring of ticks that counts the seconds. Uses the "
+"12/24-hour format from GNOME Settings."
+msgstr ""
+
+#: prefsWidgets.js:324
+msgid "Smooth seconds ring"
+msgstr "Anillo de segundos continuo"
+
+#: prefsWidgets.js:325
+msgid "Off moves the ring once a second, which uses less power."
+msgstr "Desactivado mueve el anillo una vez por segundo; consume menos energía."
+
+#: prefsWidgets.js:328
+msgid "World Clock I"
+msgstr "Reloj mundial I"
+
+#: prefsWidgets.js:329
+msgid ""
+"Up to four cities on numbered dials. Each dial is light in its city’s "
+"daytime and dark at night."
+msgstr ""
+
+#: prefsWidgets.js:332
+msgid "World Clock II"
+msgstr "Reloj mundial II"
+
+#: prefsWidgets.js:333
+msgid "Up to four cities on dials with hour marks."
+msgstr "Hasta cuatro ciudades en esferas con marcas de hora."
+
+#: prefsWidgets.js:336
+msgid "World Clock III"
+msgstr "Reloj mundial III"
+
+#: prefsWidgets.js:337
+msgid "One city on the edge-tick dial, with its hour difference."
+msgstr "Una ciudad en la esfera de marcas del borde, con su diferencia horaria."
+
+#: prefsWidgets.js:339
+msgid "World Clock Digital"
+msgstr "Reloj mundial digital"
+
+#: prefsWidgets.js:340
+msgid "One city on the digital clock."
+msgstr "Una ciudad en el reloj digital."
+
+#: prefsWidgets.js:347
+msgid "Glass Text Clock"
+msgstr "Reloj de texto de cristal"
+
+#: prefsWidgets.js:348
+msgid ""
+"The digits are the glass: the wallpaper refracts through every stroke. The "
+"glass sliders on the Appearance page shape it."
+msgstr ""
+
+#: prefsWidgets.js:350 prefsWidgets.js:409 prefsWidgets.js:426
+#: prefsWidgets.js:443 prefsWidgets.js:456 prefsWidgets.js:469
+#: prefsWidgets.js:550 prefsWidgets.js:567 prefsWidgets.js:600
+#: prefsWidgets.js:612 prefsWidgets.js:624 prefsWidgets.js:641
+#: prefsWidgets.js:653 prefsWidgets.js:670
+msgid "Show on desktop"
+msgstr "Mostrar en el escritorio"
+
+#: prefsWidgets.js:351 prefsWidgets.js:410 prefsWidgets.js:431
+#: prefsWidgets.js:446 prefsWidgets.js:459 prefsWidgets.js:472
+#: prefsWidgets.js:552 prefsWidgets.js:569 prefsWidgets.js:602
+#: prefsWidgets.js:614 prefsWidgets.js:626 prefsWidgets.js:643
+#: prefsWidgets.js:656 prefsWidgets.js:673
+msgid "Size"
+msgstr "Tamaño"
+
+#: prefsWidgets.js:352
+msgid "Font"
+msgstr "Fuente"
+
+#: prefsWidgets.js:353
+msgid "Soft"
+msgstr "Suave"
+
+#: prefsWidgets.js:353
+msgid "Rounded"
+msgstr "Redondeada"
+
+#: prefsWidgets.js:353
+msgid "Rails"
+msgstr "Rieles"
+
+#: prefsWidgets.js:353
+msgid "New York"
+msgstr "Nueva York"
+
+#: prefsWidgets.js:353
+msgid "Stencil"
+msgstr "Plantilla"
+
+#: prefsWidgets.js:354
+msgid "Text tint"
+msgstr "Tinte del texto"
+
+#: prefsWidgets.js:355 prefsWidgets.js:779
+msgid "Off"
+msgstr "Desactivado"
+
+#: prefsWidgets.js:358
+msgid "Text color"
+msgstr "Color del texto"
+
+#: prefsWidgets.js:359
+msgid "Color of the tinted text over the glass digits."
+msgstr "Color del texto con tinte sobre los dígitos de cristal."
+
+#: prefsWidgets.js:404
+msgid "Sweeping second hand"
+msgstr "Manecilla de segundos continua"
+
+#: prefsWidgets.js:405
+msgid "Off moves the second hand once a second, which uses less power."
+msgstr "Desactivado mueve la manecilla de segundos una vez por segundo; consume menos energía."
+
+#: prefsWidgets.js:413
+msgid "Fully opaque background"
+msgstr "Fondo totalmente opaco"
+
+#: prefsWidgets.js:414
+msgid "In Solid style, use a flat dark card instead of the glass material."
+msgstr "En estilo sólido, usa una tarjeta oscura plana en lugar del material de cristal."
+
+#: prefsWidgets.js:423
+msgid "Calendar"
+msgstr "Calendario"
+
+#: prefsWidgets.js:424
+msgid ""
+"The wide layout lists upcoming events from your calendars in GNOME Calendar "
+"(including online accounts). They are read on this computer only."
+msgstr ""
+
+#: prefsWidgets.js:429
+msgid "Show events for the next"
+msgstr "Mostrar eventos de los próximos"
+
+#: prefsWidgets.js:430
+msgid "7 days"
+msgstr "7 días"
+
+#: prefsWidgets.js:430
+msgid "14 days"
+msgstr "14 días"
+
+#: prefsWidgets.js:430
+msgid "30 days"
+msgstr "30 días"
+
+#: prefsWidgets.js:430
+msgid "60 days"
+msgstr "60 días"
+
+#: prefsWidgets.js:432
+msgid "First day of the week"
+msgstr "Primer día de la semana"
+
+#: prefsWidgets.js:433
+msgid "Automatic"
+msgstr "Automático"
+
+#: prefsWidgets.js:433
+msgid "Sunday"
+msgstr "domingo"
+
+#: prefsWidgets.js:433
+msgid "Monday"
+msgstr "lunes"
+
+#: prefsWidgets.js:441
+msgid ""
+"Scroll or drag the numbers to set the time. A running timer keeps going "
+"while the screen is locked."
+msgstr ""
+
+#: prefsWidgets.js:453
+msgid "Batteries"
+msgstr "Baterías"
+
+#: prefsWidgets.js:454
+msgid ""
+"Four rings: the laptop battery and Bluetooth devices that report their "
+"charge. Empty rings mean no device for that slot."
+msgstr ""
+
+#: prefsWidgets.js:466
+msgid "Photos"
+msgstr "Fotos"
+
+#: prefsWidgets.js:467
+msgid "One photo on the desktop. Click the widget once to choose a photo."
+msgstr "Una foto en el escritorio. Haz clic en el widget una vez para elegir una foto."
+
+#: prefsWidgets.js:474
+msgid "Photo"
+msgstr "Foto"
+
+#: prefsWidgets.js:477
+msgid "No photo chosen"
+msgstr "Ninguna foto elegida"
+
+#: prefsWidgets.js:491 prefsWidgets.js:520 prefsWidgets.js:578
+msgid "Choose…"
+msgstr "Elegir…"
+
+#: prefsWidgets.js:513
+msgid "Rotation folder"
+msgstr "Carpeta de rotación"
+
+#: prefsWidgets.js:516
+msgid "Not set (single photo)"
+msgstr "Sin definir (foto única)"
+
+#: prefsWidgets.js:522 prefsWidgets.js:580
+msgid "Choose a Folder"
+msgstr "Elige una carpeta"
+
+#: prefsWidgets.js:538 prefsWidgets.js:570
+msgid "Change photo every (seconds)"
+msgstr "Cambiar foto cada (segundos)"
+
+#: prefsWidgets.js:548
+msgid ""
+"Quotes from Yahoo Finance. No account or key is needed. Symbols are comma-"
+"separated, for example AAPL,MSFT,GOOGL."
+msgstr ""
+
+#: prefsWidgets.js:553
+msgid "Symbols"
+msgstr "Símbolos"
+
+#: prefsWidgets.js:565
+msgid ""
+"A photo from your Pictures folder, like Apple's Memories. Empty folder uses "
+"Pictures."
+msgstr ""
+
+#: prefsWidgets.js:571
+msgid "Photos folder"
+msgstr "Carpeta de fotos"
+
+#: prefsWidgets.js:574
+msgid "Pictures (default)"
+msgstr "Imágenes (predeterminado)"
+
+#: prefsWidgets.js:598
+msgid "Tasks from GNOME Tasks / Evolution. Click a row to complete it."
+msgstr "Tareas de GNOME Tasks / Evolution. Haz clic en una fila para completarla."
+
+#: prefsWidgets.js:610
+msgid "A small notepad on the desktop. Click the widget to edit the note."
+msgstr "Un bloc de notas pequeño en el escritorio. Haz clic en el widget para editar la nota."
+
+#: prefsWidgets.js:622
+msgid "Headlines from an RSS feed. Click a headline to open the story."
+msgstr "Titulares de un canal RSS. Haz clic en un titular para abrir la noticia."
+
+#: prefsWidgets.js:627
+msgid "Feed URL"
+msgstr "URL del canal"
+
+#: prefsWidgets.js:639
+msgid ""
+"Tips for this extension and GNOME. One tip a day; click the widget for the "
+"next one."
+msgstr ""
+
+#: prefsWidgets.js:650
+msgid "Music"
+msgstr "Música"
+
+#: prefsWidgets.js:651
+msgid ""
+"Shows what’s playing in any app that supports media controls (MPRIS). Lyrics "
+"come from LRCLIB.net and are only looked up while the lyrics view is open."
+msgstr ""
+
+#: prefsWidgets.js:657
+msgid "Blur upcoming lyrics"
+msgstr "Difuminar las letras siguientes"
+
+#: prefsWidgets.js:658
+msgid "Track title above lyrics"
+msgstr "Título de la pista sobre las letras"
+
+#: prefsWidgets.js:659
+msgid "Hide when nothing is playing"
+msgstr "Ocultar cuando no se reproduce nada"
+
+#: prefsWidgets.js:660
+msgid "Fades the widget out 30 seconds after playback stops."
+msgstr "Desvanece el widget 30 segundos después de que se detenga la reproducción."
+
+#: prefsWidgets.js:667
+msgid "Weather"
+msgstr "Clima"
+
+#: prefsWidgets.js:668
+msgid ""
+"Forecasts from Open-Meteo.com (CC BY 4.0). No account or API key is needed."
+msgstr ""
+
+#: prefsWidgets.js:674
+msgid "Temperature unit"
+msgstr "Unidad de temperatura"
+
+#: prefsWidgets.js:675
+msgid "Celsius"
+msgstr "Celsius"
+
+#: prefsWidgets.js:675
+msgid "Fahrenheit"
+msgstr "Fahrenheit"
+
+#: prefsWidgets.js:678
+msgid "Location"
+msgstr "Ubicación"
+
+#: prefsWidgets.js:688
+msgid "Search for a city"
+msgstr "Buscar una ciudad"
+
+#: prefsWidgets.js:705
+msgid "Searching…"
+msgstr "Buscando…"
+
+#: prefsWidgets.js:710
+msgid "Search failed. Check your internet connection."
+msgstr "La búsqueda falló. Revisa tu conexión a internet."
+
+#: prefsWidgets.js:714
+msgid "No places found"
+msgstr "No se encontraron lugares"
+
+#: prefsWidgets.js:741
+msgid "Widget Glass"
+msgstr "Cristal de widgets"
+
+#: prefsWidgets.js:745 prefsWidgets.js:746
+msgid "Style"
+msgstr "Estilo"
+
+#: prefsWidgets.js:746 prefsWidgets.js:760
+msgid "Glass"
+msgstr "Cristal"
+
+#: prefsWidgets.js:746
+msgid "Solid"
+msgstr "Sólido"
+
+#: prefsWidgets.js:748
+msgid "Dark"
+msgstr "Oscuro"
+
+#: prefsWidgets.js:748
+msgid "Light"
+msgstr "Claro"
+
+#: prefsWidgets.js:748
+msgid "Follow system"
+msgstr "Seguir el sistema"
+
+#: prefsWidgets.js:749
+msgid "Glass tint"
+msgstr "Tinte de cristal"
+
+#: prefsWidgets.js:756
+msgid "Corner smoothness"
+msgstr "Suavidad de esquinas"
+
+#: prefsWidgets.js:768
+msgid "Edge thickness"
+msgstr "Grosor del borde"
+
+#: prefsWidgets.js:770
+msgid "Refraction strength"
+msgstr "Intensidad de refracción"
+
+#: prefsWidgets.js:772
+msgid "Refraction index"
+msgstr "Índice de refracción"
+
+#: prefsWidgets.js:774
+msgid "Color fringing"
+msgstr "Aberración cromática"
+
+#: prefsWidgets.js:776
+msgid "Edge highlight"
+msgstr "Brillo del borde"
+
+#: prefsWidgets.js:778
+msgid "Blur radius"
+msgstr "Radio de desenfoque"
+
+
+
+
+msgid "TIPS"
+msgstr "CONSEJOS"
+
+msgid "DAILY AVERAGE"
+msgstr "PROMEDIO DIARIO"
+
+msgid "SCREEN TIME"
+msgstr "TIEMPO EN PANTALLA"
+
+msgid "vs. yesterday"
+msgstr "vs. ayer"
+
+msgid "No activity recorded yet"
+msgstr "Sin actividad registrada todavía"
+
+msgid "Lock your screen fast"
+msgstr "Bloquea tu pantalla al instante"
+
+msgid "Press Super + L at any time to lock the screen."
+msgstr "Pulsa Super + L en cualquier momento para bloquear la pantalla."
+
+msgid "Move widgets with the mouse"
+msgstr "Mueve los widgets con el ratón"
+
+msgid "Drag any widget to place it. Right-click opens its menu."
+msgstr "Arrastra cualquier widget para colocarlo. Clic derecho abre su menú."
+
+msgid "Press Super + C to open or close Control Center from anywhere."
+msgstr "Pulsa Super + C para abrir o cerrar el Centro de Control desde cualquier sitio."
+
+msgid "Search with Activities"
+msgstr "Buscar con Actividades"
+
+msgid "Press Super and type to search apps, files, and settings."
+msgstr "Pulsa Super y escribe para buscar apps, archivos y ajustes."
+
+msgid "Music, always close"
+msgstr "Música, siempre a mano"
+
+msgid "Click the album art or title on the Music card to open the full page."
+msgstr "Toca la portada o el título en la tarjeta de Música para abrir la página completa."
+
+msgid "Photos in rotation"
+msgstr "Fotos en rotación"
+
+msgid "Pick a folder in Settings and let photos rotate every few seconds."
+msgstr "Elige una carpeta en Ajustes y deja que las fotos roten cada pocos segundos."
+
+msgid "Technology and culture lead the day"
+msgstr "La tecnología y la cultura marcan la agenda del día"
+
+msgid "New scientific advances open doors to important discoveries"
+msgstr "Nuevos avances científicos abren puertas a descubrimientos importantes"
+
+msgid "The world closely follows international events"
+msgstr "El mundo sigue de cerca los acontecimientos internacionales"
+
+msgid "Open a player to control music"
+msgstr "Abre un reproductor para controlar la música"

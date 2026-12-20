@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="64" height="35.2" viewBox="0 0 160 88">
+  <title>Batería cargando — rayo ancho white</title>
+  <defs>
+    <clipPath id="battery-body">
+      <rect x="17.5" y="12.0" width="126.0" height="64.0" rx="24.0"/>
+    </clipPath>
+  </defs>
+
+  <!-- Parte aún no cargada -->
+  <rect x="17.5" y="12.0" width="126.0" height="64.0"
+        rx="24.0" fill="#D0D0D0"/>
+
+  <!-- Carga verde proporcional, de izquierda a derecha -->
+  <rect x="17.5" y="12.0" width="56.700" height="64.0"
+        fill="#00D66B" clip-path="url(#battery-body)"/>
+
+  <!-- Terminal lateral, conservando la silueta del pack original -->
+  <path d="M147 32.5
+ H148.5
+ C152.6 32.5 156 36.7 156 40.7
+ V47.3
+ C156 51.3 152.6 55.5 148.5 55.5
+ H147 Z" fill="#D0D0D0"/>
+
+  <!-- Rayo trazado de la referencia, centrado y superpuesto a la batería -->
+  <path d="M 86.53,14.25 L 84.16,15.61 L 55.78,45.35 L 55.78,46.70 L 57.55,48.06 L 75.88,48.51 L 65.24,71.04 L 66.43,73.30 L 69.38,73.30 L 102.49,40.39 L 102.49,38.14 L 101.31,37.24 L 81.79,36.79 L 89.49,17.41 L 89.49,15.61 Z" transform="translate(1.365 0.225)" fill="#FFFFFF" stroke="#202020" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+</svg>

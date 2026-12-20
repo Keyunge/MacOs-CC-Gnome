@@ -53,34 +53,36 @@
 
 .cc-panel-button {
     padding: 0;
-    spacing: 0;
+    /* No plate, capsule or highlight behind any bar item. */
+    background-color: transparent;
+    box-shadow: none;
 }
 
-.cc-panel-icon {
-    width: 20px;
-    height: 20px;
-    icon-size: 20px;
-}
+/* The bar item is now a plain Clutter.Bin, not a PanelMenu.Button grid item, so
+ * the theme's menu-bar horizontal padding never shrinks the mark. What is in
+ * the box is exactly what is painted; the top-bar rules only clear feedback
+ * states and the tiny vertical stump the theme keeps on every panel button.
+ * Do not set a fixed size here: extension.js sizes every PanelGlyph box from
+ * the artwork's own ink and lets the bar scale the whole row together. */
 
-/* Baseline for the adaptive sizing applied from the panel's actual height. */
-#panel .cc-panel-button .cc-panel-icon {
-    width: 20px;
-    height: 20px;
-    icon-size: 20px;
-    padding: 0;
-    margin: 0;
-}
-
-/* macOS highlights the menu bar item that owns the open menu with a soft
- * rounded rectangle rather than the Shell's full capsule. */
+/* The bar items are bare marks: no plate behind them in any state, not even
+ * the theme's hover or focus capsule. */
 .cc-panel-button:active,
 .cc-panel-button:focus,
 .cc-panel-button:checked,
+.cc-panel-button:hover,
 .cc-status-indicator:active,
 .cc-status-indicator:focus,
-.cc-status-indicator:checked {
-    background-color: rgba(255, 255, 255, 0.22);
-    border-radius: 7px;
+.cc-status-indicator:checked,
+.cc-status-indicator:hover {
+    background-color: transparent;
+    box-shadow: none;
+}
+
+/* The only press feedback: the mark itself dims a little. */
+#panel .cc-panel-button:hover .cc-panel-icon,
+#panel .cc-status-indicator:hover .system-status-icon {
+    opacity: 0.78;
 }
 
 /* Wi-Fi, Bluetooth and battery use the same hover pill as the control-centre
@@ -89,35 +91,33 @@
     padding: 0;
 }
 
-.cc-status-indicator .system-status-icon {
-    width: 16px;
-    height: 16px;
-    icon-size: 16px;
-}
-
-/* Baseline for status glyphs; runtime sizing follows GNOME's logical panel height. */
+/* The glyphs' size comes from their PanelGlyph box, not from the theme. */
 #panel .cc-status-indicator .system-status-icon {
-    width: 16px;
-    height: 16px;
-    icon-size: 16px;
     padding: 0;
     margin: 0;
-}
-
-/* The stock symbolic Bluetooth mark has a narrower silhouette than Wi-Fi;
- * this small optical correction makes it read at the same size in the panel. */
-#panel .cc-bluetooth-indicator .system-status-icon {
-    width: 18px;
-    height: 18px;
-    icon-size: 18px;
 }
 
 #panel .panel-button.cc-status-indicator,
 #panel .panel-button.cc-panel-button {
     /* PanelMenu.Button lays out menu-bar items with these theme properties;
-     * CSS padding alone does not create the spacing Kiwi expects here. */
-    -natural-hpadding: 8px;
-    -minimum-hpadding: 8px;
+     * CSS padding alone does not create the spacing Kiwi expects here. Both
+     * sides of two neighbours make the 12px gap of the reference. */
+    -natural-hpadding: 6px;
+    -minimum-hpadding: 6px;
+}
+
+/* Clock: panel-sized like the Wi-Fi/Spotlight marks, sharing the icons' centre line. */
+#panel .clock-display {
+    font-size: 15px;
+    font-weight: 500;
+    min-width: 1px;
+    padding-left: 6px;
+    padding-right: 6px;
+}
+
+#panel .clock-display:empty {
+    /* Prevent the clock label from collapsing to nothing when the shell updates it. */
+    opacity: 0;
 }
 
 /* Kiwi switches the panel foreground between dark and light as the wallpaper
@@ -136,23 +136,140 @@
     -st-icon-style: symbolic;
 }
 
+#panel .cc-quick-toggle-panel-button .cc-panel-icon-on-light {
+    color: #1d1d1f !important;
+    -st-icon-style: symbolic;
+}
+
+#panel .cc-quick-toggle-panel-button .cc-panel-icon-on-dark {
+    color: #ffffff !important;
+    -st-icon-style: symbolic;
+}
+
+/* Keep an active Quick Toggle visibly paired with the Control Center action. */
+#panel .panel-button.cc-quick-toggle-panel-button {
+    min-height: 28px;
+    padding: 0 7px;
+    margin: 0 2px;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: 999px;
+    background-color: rgba(255, 255, 255, 0.12);
+}
+
+#panel .panel-button.cc-quick-toggle-panel-button:hover,
+#panel .panel-button.cc-quick-toggle-panel-button:active {
+    background-color: rgba(255, 255, 255, 0.22);
+}
+
+/* The open Control Center is still just its mark in the bar. */
+#panel .panel-button.cc-panel-button:checked,
+#panel .panel-button.cc-panel-button:active {
+    background-color: transparent;
+    box-shadow: none;
+}
+
+/* Siri panel button: a plain dropdown with the development notice. */
+.cc-siri-menu-box {
+    padding: 16px 20px;
+    spacing: 6px;
+    max-width: 260px;
+    background-color: transparent;
+}
+
+.cc-siri-menu-title {
+    font-weight: 700;
+    font-size: 13px;
+}
+
+.cc-siri-menu-message {
+    font-size: 12px;
+}
+
+/* --------------------------------------------------------------------------
+ * Compact macOS panel (24px)
+ *
+ * Sizes and spacing only. The bar background is left alone, so Blur my Shell
+ * keeps blurring it, and nothing here reaches the Control Center sheet.
+ * -------------------------------------------------------------------------- */
+
+#panel.macos-cc-panel {
+    height: 24px;
+    min-height: 24px;
+    font-size: 9.5pt;
+}
+
+#panel.macos-cc-panel .panel-button {
+    -natural-hpadding: 4px;
+    -minimum-hpadding: 4px;
+    min-height: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    margin-top: 0;
+    margin-bottom: 0;
+    border-radius: 6px;
+}
+
+/* The active Quick Toggle capsule is 28px tall in the normal bar; keep it
+ * inside the 24px compact bar. */
+#panel.macos-cc-panel .panel-button.cc-quick-toggle-panel-button {
+    min-height: 0;
+    padding: 0 6px;
+    margin: 0 2px;
+}
+
+/* Subtle macOS hover. No fill at rest, so the glass stays clean. */
+#panel.macos-cc-panel .panel-button:hover,
+#panel.macos-cc-panel .panel-button:focus {
+    background-color: rgba(255, 255, 255, 0.10);
+}
+
+/* Every glyph, including third-party indicators, stays inside the 24px bar. */
+#panel.macos-cc-panel .panel-button StIcon {
+    icon-size: 14px;
+}
+
+/* These three icons have extra empty space around the drawn mark.
+ * Their icon box is bigger, so the mark fills the 14px height too. */
+#panel.macos-cc-panel .cc-panel-button .cc-panel-icon {
+    icon-size: 19px;
+}
+
+#panel.macos-cc-panel .clock-display {
+    font-size: 9.5pt;
+    padding-top: 0;
+    padding-bottom: 0;
+}
+
+#panel.macos-cc-panel .panel-button StLabel {
+    font-size: 9.5pt;
+}
+
 /* --------------------------------------------------------------------------
  * The sheet
  *
- * The Liquid Glass extension clears this background with `!important`, so the
- * tint below is only what a machine without that extension sees: a light smoke
- * that keeps the panel readable without pretending to be glass.
+ * No fill of its own: the material comes from the glass renderer, from Blur my
+ * Shell or from Liquid Glass (the menu carries `quick-settings` and
+ * `popup-menu-content` so they find it), and the fallback lives in the cards.
+ * Anything opaque here would sit in front of their shaders.
  * -------------------------------------------------------------------------- */
 
 .popup-menu-content.cc-menu {
-    background-color: rgba(22, 22, 26, 0.38);
+    background-color: transparent;
     background-image: none;
     border: none;
-    box-shadow: none;
+    /* Soft, diffuse drop shadow behind the open panel itself (parallel to
+     * its rounded sheet), not behind the button in the top bar. */
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.11), 0 3px 10px rgba(0, 0, 0, 0.07);
     border-radius: 26px;
-    padding: 12px;
-    spacing: 12px;
-    width: 348px;
+    padding: 10px;
+    spacing: 0;
+    width: 285px;
+}
+
+/* Status dropdowns (Wi-Fi / Bluetooth / battery) share `.cc-menu` but are not
+ * the Control Center: they keep no drop shadow. */
+.popup-menu-content.cc-menu.cc-glyph-menu {
+    box-shadow: none;
 }
 
 /* --------------------------------------------------------------------------
@@ -172,14 +289,6 @@
     -arrow-shadow: none;
 }
 
-.popup-menu-content.cc-menu.cc-bubbles,
-.popup-menu-content.cc-menu.cc-bubbles.cc-glass-host {
-    background-color: transparent;
-    background-image: none;
-    border: none;
-    box-shadow: none;
-}
-
 /* A bubble without a glass sheet: smoked glass, lit from above, with a bright
  * rim. Dark enough to stay legible with no blur behind it. */
 .cc-bubbles .cc-pill,
@@ -191,8 +300,8 @@
 .cc-bubbles.cc-menu .cc-custom-grid .quick-toggle {
     background-color: rgba(40, 40, 46, 0.50);
     background-gradient-direction: vertical;
-    background-gradient-start: rgba(90, 90, 100, 0.55);
-    background-gradient-end: rgba(30, 30, 36, 0.50);
+    background-gradient-start: rgba(90, 90, 90, 0.55);
+    background-gradient-end: rgba(30, 30, 30, 0.50);
     border: 1px solid rgba(255, 255, 255, 0.26);
     box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.35);
 }
@@ -210,7 +319,9 @@
 
 .cc-bubbles .cc-media-button,
 .cc-bubbles .cc-media-button:hover,
-.cc-bubbles .cc-media-button:focus {
+.cc-bubbles .cc-media-button:focus,
+.cc-bubbles .cc-media-button:active,
+.cc-bubbles .cc-media-button:checked {
     background-color: transparent;
     background-gradient-direction: none;
     border: none;
@@ -219,10 +330,205 @@
 
 /* Liquid Glass is hosting this menu: leave nothing but the glass itself. */
 .cc-menu.cc-glass-host {
-    background-color: transparent;
-    background-image: none;
-    border: none;
-    box-shadow: none;
+    background-color: transparent !important;
+    background-image: none !important;
+    border: none !important;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.11), 0 3px 10px rgba(0, 0, 0, 0.07) !important;
+}
+
+/* --------------------------------------------------------------------------
+ * Adaptive foreground
+ *
+ * The Control Center root carries `cc-theme-light` or `cc-theme-dark`, chosen
+ * on every open from the brightness of the screen behind the menu
+ * (controlCenterPanel.js, sampleScreenLuminance()). Text, symbolic icons,
+ * borders and the fallback cards follow it, so the surface stays legible with
+ * the native glass, with Blur my Shell, with Liquid Glass, or with none.
+ *
+ * These rules are less specific than the glass ones (`.cc-bubbles.cc-glass-active
+ * …`) and than Blur my Shell's `!important` fills, so they only ever supply the
+ * fallback, never the material of a real glass surface.
+ * -------------------------------------------------------------------------- */
+
+.cc-theme-light {
+    color: #1d1d1f;
+}
+
+.cc-theme-dark {
+    color: #f5f5f7;
+}
+
+/* Catch any module label or symbolic glyph whose control-specific class does
+ * not have its own tone rule yet. The three menu-bar status sheets do not use
+ * these root classes, so their foreground remains untouched. */
+.cc-menu.cc-theme-light StLabel,
+.cc-menu.cc-theme-light StIcon {
+    color: #1d1d1f;
+    transition-duration: 140ms;
+}
+
+.cc-menu.cc-theme-dark StLabel,
+.cc-menu.cc-theme-dark StIcon {
+    color: #f5f5f7;
+    transition-duration: 140ms;
+}
+
+/* Cards, when nothing else draws their material. */
+.cc-theme-light .cc-pill,
+.cc-theme-light .cc-icon-button,
+.cc-theme-light .cc-bottom-button,
+.cc-theme-light .cc-gallery-row,
+.cc-theme-light .cc-segment-button,
+.cc-theme-light .cc-battery-hero,
+.cc-theme-light .cc-card,
+.cc-theme-light .cc-media-card,
+.cc-theme-light.cc-menu .cc-custom-grid .quick-toggle {
+    background-color: rgba(255, 255, 255, 0.72);
+    background-gradient-direction: none;
+    border: 1px solid rgba(0, 0, 0, 0.15);
+    color: #1d1d1f;
+}
+
+.cc-theme-dark .cc-pill,
+.cc-theme-dark .cc-icon-button,
+.cc-theme-dark .cc-bottom-button,
+.cc-theme-dark .cc-gallery-row,
+.cc-theme-dark .cc-segment-button,
+.cc-theme-dark .cc-battery-hero,
+.cc-theme-dark .cc-card,
+.cc-theme-dark .cc-media-card,
+.cc-theme-dark.cc-menu .cc-custom-grid .quick-toggle {
+    background-color: rgba(30, 30, 30, 0.45);
+    background-gradient-direction: none;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    color: #f5f5f7;
+}
+
+/* On a bright backdrop, keep the glass tint pale enough for dark glyphs. The
+ * accent states below it (done, recording, checked) retain their own fills. */
+.cc-theme-light.cc-menu.cc-glass-host .cc-tile-tint {
+    background-color: rgba(255, 255, 255, 0.80);
+    background-gradient-direction: none;
+    border-color: rgba(0, 0, 0, 0.08);
+}
+
+/* Primary text. */
+.cc-theme-light .cc-pill-title,
+.cc-theme-light .cc-media-title,
+.cc-theme-light .cc-gallery-title,
+.cc-theme-light .cc-gallery-back,
+.cc-theme-light .cc-gallery-row,
+.cc-theme-light .cc-gallery-row-title,
+.cc-theme-light .cc-gallery-row-trailing,
+.cc-theme-light .cc-slider-title,
+.cc-theme-light .cc-battery-hero-name,
+.cc-theme-light .cc-battery-hero-percent,
+.cc-theme-light .cc-power-mode-label,
+.cc-theme-light .cc-edit-controls-label {
+    color: #1d1d1f;
+}
+
+.cc-theme-dark .cc-pill-title,
+.cc-theme-dark .cc-media-title,
+.cc-theme-dark .cc-gallery-title,
+.cc-theme-dark .cc-gallery-back,
+.cc-theme-dark .cc-gallery-row,
+.cc-theme-dark .cc-gallery-row-title,
+.cc-theme-dark .cc-gallery-row-trailing,
+.cc-theme-dark .cc-slider-title,
+.cc-theme-dark .cc-battery-hero-name,
+.cc-theme-dark .cc-battery-hero-percent,
+.cc-theme-dark .cc-power-mode-label,
+.cc-theme-dark .cc-edit-controls-label {
+    color: #f5f5f7;
+}
+
+/* Secondary text. */
+.cc-theme-light .cc-pill-subtitle,
+.cc-theme-light .cc-pill-chip-label,
+.cc-theme-light .cc-media-artist,
+.cc-theme-light .cc-gallery-hint,
+.cc-theme-light .cc-gallery-section,
+.cc-theme-light .cc-gallery-empty,
+.cc-theme-light .cc-gallery-row-subtitle,
+.cc-theme-light .cc-gallery-row-unavailable,
+.cc-theme-light .cc-battery-hero-state,
+.cc-theme-light .cc-status-section,
+.cc-theme-light .cc-status-hint {
+    color: rgba(29, 29, 31, 0.62);
+}
+
+.cc-theme-dark .cc-pill-subtitle,
+.cc-theme-dark .cc-pill-chip-label,
+.cc-theme-dark .cc-media-artist,
+.cc-theme-dark .cc-gallery-hint,
+.cc-theme-dark .cc-gallery-section,
+.cc-theme-dark .cc-gallery-empty,
+.cc-theme-dark .cc-gallery-row-subtitle,
+.cc-theme-dark .cc-gallery-row-unavailable,
+.cc-theme-dark .cc-battery-hero-state,
+.cc-theme-dark .cc-status-section,
+.cc-theme-dark .cc-status-hint {
+    color: rgba(245, 245, 247, 0.64);
+}
+
+/* Keep secondary copy quieter than the foreground catch-all above. */
+.cc-menu.cc-theme-light .cc-pill-subtitle,
+.cc-menu.cc-theme-light .cc-pill-chip-label,
+.cc-menu.cc-theme-light .cc-media-artist,
+.cc-menu.cc-theme-light .cc-gallery-hint,
+.cc-menu.cc-theme-light .cc-gallery-section,
+.cc-menu.cc-theme-light .cc-gallery-empty,
+.cc-menu.cc-theme-light .cc-gallery-row-subtitle,
+.cc-menu.cc-theme-light .cc-gallery-row-unavailable,
+.cc-menu.cc-theme-light .cc-battery-hero-state,
+.cc-menu.cc-theme-light .cc-status-section,
+.cc-menu.cc-theme-light .cc-status-hint,
+.cc-menu.cc-theme-light .cc-custom-grid .quick-toggle .quick-toggle-subtitle {
+    color: rgba(29, 29, 31, 0.62);
+}
+
+.cc-menu.cc-theme-dark .cc-pill-subtitle,
+.cc-menu.cc-theme-dark .cc-pill-chip-label,
+.cc-menu.cc-theme-dark .cc-media-artist,
+.cc-menu.cc-theme-dark .cc-gallery-hint,
+.cc-menu.cc-theme-dark .cc-gallery-section,
+.cc-menu.cc-theme-dark .cc-gallery-empty,
+.cc-menu.cc-theme-dark .cc-gallery-row-subtitle,
+.cc-menu.cc-theme-dark .cc-gallery-row-unavailable,
+.cc-menu.cc-theme-dark .cc-battery-hero-state,
+.cc-menu.cc-theme-dark .cc-status-section,
+.cc-menu.cc-theme-dark .cc-status-hint,
+.cc-menu.cc-theme-dark .cc-custom-grid .quick-toggle .quick-toggle-subtitle {
+    color: rgba(245, 245, 247, 0.64);
+}
+
+/* Symbolic icons inherit the foreground; the accent colours above (blue Wi-Fi,
+ * red recording, white checks) keep their own rules and are more specific. */
+.cc-theme-light .cc-icon-button-icon,
+.cc-theme-light .cc-pill-icon,
+.cc-theme-light .cc-gallery-row-icon,
+.cc-theme-light .cc-media-art,
+.cc-theme-light .cc-media-empty,
+.cc-theme-light .cc-slider-icon,
+.cc-theme-light .cc-slider-action,
+.cc-theme-light .cc-edit-controls-icon,
+.cc-theme-light .cc-battery-hero-icon,
+.cc-theme-light .cc-gallery-row-check {
+    color: rgba(29, 29, 31, 0.88);
+}
+
+.cc-theme-dark .cc-icon-button-icon,
+.cc-theme-dark .cc-pill-icon,
+.cc-theme-dark .cc-gallery-row-icon,
+.cc-theme-dark .cc-media-art,
+.cc-theme-dark .cc-media-empty,
+.cc-theme-dark .cc-slider-icon,
+.cc-theme-dark .cc-slider-action,
+.cc-theme-dark .cc-edit-controls-icon,
+.cc-theme-dark .cc-battery-hero-icon,
+.cc-theme-dark .cc-gallery-row-check {
+    color: rgba(245, 245, 247, 0.90);
 }
 
 /* With the sheet behind it the panel is one continuous material, and the icon
@@ -242,7 +548,7 @@
  * -------------------------------------------------------------------------- */
 
 .macos-control-center {
-    spacing: 12px;
+    spacing: 9px;
 }
 
 /* --------------------------------------------------------------------------
@@ -260,28 +566,87 @@
 
 .cc-toggle-grid {
     background-color: transparent;
+    spacing: 9px;
+}
+
+.cc-built-in-row {
+    spacing: 9px;
+}
+
+.cc-connectivity-stack {
+    spacing: 9px;
+}
+
+.cc-built-in-frame {
+    background-color: transparent;
 }
 
 .cc-custom-grid {
     background-color: transparent;
 }
 
-/* Adopted toggles come from the Shell's Quick Settings grid, whose theme rule
- * pins them to a fixed 12em width. Inside our grid the cell decides the width,
- * so the clamp has to go or a resized control would refuse to change size. */
+/* Adopted toggles use the same fixed two-column capsule as the built-in pills.
+ * The explicit dimensions prevent Shell theme rules from stretching them. */
 .cc-custom-grid .quick-toggle,
 .cc-custom-grid .quick-toggle-has-menu {
-    min-width: 0;
-    max-width: 10000px;
-    height: 70px;
-    min-height: 70px;
-    max-height: 70px;
+    width: 140px;
+    min-width: 140px;
+    max-width: 140px;
+    height: 66px;
+    min-height: 66px;
+    max-height: 66px;
     padding: 0;
     background-color: rgba(255, 255, 255, 0.08);
     border: none;
     box-shadow: none;
     border-radius: 999px;
     color: rgba(255, 255, 255, 0.96);
+}
+
+/* Adopted Quick Settings use the same horizontal icon-and-label capsule as
+ * the built-in Wi-Fi pill. Keep their native control free of an extra tint
+ * layer; its capsule and icon state provide the visual grouping. */
+.cc-custom-grid .quick-toggle > StBoxLayout {
+    spacing: 10px;
+    padding: 8px 10px;
+}
+
+.cc-custom-grid .quick-toggle:ltr > StBoxLayout {
+    padding-left: 10px;
+}
+
+.cc-custom-grid .quick-toggle:rtl > StBoxLayout {
+    padding-right: 10px;
+}
+
+.cc-custom-grid .quick-toggle-has-menu .quick-toggle {
+    background-color: transparent;
+    border: none;
+    box-shadow: none;
+}
+
+.cc-custom-grid .quick-toggle-has-menu .quick-toggle-menu-button {
+    min-width: 0;
+    min-height: 64px;
+    padding: 0 10px;
+    border: none;
+    border-radius: 0 999px 999px 0;
+    background-color: transparent;
+    box-shadow: none;
+    color: rgba(255, 255, 255, 0.96);
+}
+
+.cc-custom-grid .quick-toggle-has-menu .quick-toggle-menu-button:rtl {
+    border-radius: 999px 0 0 999px;
+}
+
+.cc-custom-grid .quick-toggle-has-menu .quick-toggle-menu-button:hover,
+.cc-custom-grid .quick-toggle-has-menu .quick-toggle-menu-button:focus {
+    background-color: rgba(255, 255, 255, 0.14);
+}
+
+.cc-custom-grid .quick-toggle-has-menu .quick-toggle-menu-button:active {
+    background-color: rgba(255, 255, 255, 0.18);
 }
 
 .cc-custom-grid .quick-toggle:hover,
@@ -293,8 +658,8 @@
     background-color: rgba(255, 255, 255, 0.12);
 }
 
-/* Same icon circle as the Wi-Fi / Bluetooth tiles: grey disc when off, white
- * disc with an accent glyph when on. */
+/* Base icon disc; the unified marker rule at the end keeps it white with a
+ * blue glyph in the Control Center in both toggle states. */
 .cc-custom-grid .quick-toggle .quick-toggle-icon {
     width: 36px;
     height: 36px;
@@ -310,10 +675,23 @@
     color: #0a84ff;
 }
 
-/* The tile itself brightens when on, as the Wi-Fi tile does. */
-.cc-menu.cc-glass-host .cc-tile-tint.cc-tile-on {
-    background-gradient-start: rgba(255, 255, 255, 0.26);
-    background-gradient-end: rgba(255, 255, 255, 0.12);
+/* Quick Toggles use symbolic glyphs from GNOME and third-party extensions.
+ * Give every toggle the same adaptive foreground as the built-in controls;
+ * the active marker remains blue on its white disc in either backdrop tone. */
+.cc-menu.cc-theme-light .cc-custom-grid .quick-toggle .quick-toggle-icon {
+    background-color: rgba(0, 0, 0, 0.08);
+    color: #1d1d1f;
+}
+
+.cc-menu.cc-theme-dark .cc-custom-grid .quick-toggle .quick-toggle-icon {
+    background-color: rgba(255, 255, 255, 0.18);
+    color: #f5f5f7;
+}
+
+.cc-menu.cc-theme-light .cc-custom-grid .quick-toggle:checked .quick-toggle-icon,
+.cc-menu.cc-theme-dark .cc-custom-grid .quick-toggle:checked .quick-toggle-icon {
+    background-color: #ffffff;
+    color: #0a84ff;
 }
 
 .cc-custom-grid .quick-toggle .quick-toggle-title {
@@ -372,25 +750,27 @@
     background-gradient-end: rgba(255, 255, 255, 0.12);
 }
 
-.cc-menu.cc-glass-host .cc-focus-pill:checked .cc-tile-tint {
-    background-color: rgba(10, 132, 255, 0.42);
-    background-gradient-direction: none;
-}
-
-.cc-menu.cc-glass-host .cc-icon-button:checked .cc-tile-tint,
 .cc-menu.cc-glass-host .cc-bottom-done .cc-tile-tint,
 .cc-menu.cc-glass-host .cc-gallery-done .cc-tile-tint {
     background-color: rgba(10, 132, 255, 0.85);
     background-gradient-direction: none;
 }
 
+.cc-menu.cc-glass-host .cc-icon-button:checked {
+    color: #0a84ff;
+}
+
+.cc-menu.cc-glass-host .cc-darkmode-button:checked {
+    color: #111111;
+}
+
 .cc-menu.cc-glass-host .cc-gallery-row:checked .cc-tile-tint {
-    background-color: rgba(10, 132, 255, 0.45);
+    background-color: rgba(255, 255, 255, 0.20);
     background-gradient-direction: none;
 }
 
 .cc-menu.cc-glass-host .cc-record-button.cc-recording .cc-tile-tint {
-    background-color: rgba(255, 69, 58, 0.85);
+    background-color: rgba(255, 255, 255, 0.92);
     background-gradient-direction: none;
 }
 
@@ -407,8 +787,16 @@
     /* No padding here — it would inset the tint layer; it lives on
      * .cc-pill-content instead. */
     padding: 0;
-    min-height: 70px;
+    width: 150px;
+    min-width: 150px;
+    max-width: 150px;
+    height: 56px;
+    min-height: 56px;
+    max-height: 56px;
     color: rgba(255, 255, 255, 0.96);
+    /* Fixed size: never grow or shrink in the grid. */
+    x-expand: false;
+    y-expand: false;
 }
 
 .cc-pill:hover,
@@ -424,6 +812,11 @@
     background-color: rgba(255, 255, 255, 0.12);
 }
 
+.cc-pill:checked .cc-pill-subtitle,
+.cc-pill:checked .cc-pill-chip-label {
+    font-weight: 700;
+}
+
 .cc-pill.cc-disabled {
     color: rgba(255, 255, 255, 0.40);
 }
@@ -436,15 +829,86 @@
     spacing: 10px;
     /* The tile's padding, moved off the button so the tint layer can cover the
      * whole capsule. */
-    padding: 9px 14px 9px 10px;
+    padding: 8px 12px;
+    /* Left anchor: the disc stays in the same place; text fits on the right. */
+    x-align: start;
+}
+
+.cc-pill.cc-size-small .cc-pill-content {
+    spacing: 2px;
+    padding: 4px;
+}
+
+.cc-pill.cc-size-small .cc-pill-icon-circle {
+    width: 28px;
+    min-width: 28px;
+    max-width: 28px;
+    height: 28px;
+    min-height: 28px;
+    max-height: 28px;
+}
+
+/* Bluetooth and AirDrop become icon-only circles when individually resized. */
+.cc-bluetooth-pill.cc-size-small .cc-pill-icon-circle,
+.cc-airdrop-pill.cc-size-small .cc-pill-icon-circle {
+    width: 36px;
+    min-width: 36px;
+    max-width: 36px;
+    height: 36px;
+    min-height: 36px;
+    max-height: 36px;
+}
+
+.cc-pill.cc-size-small .cc-pill-title {
+    font-size: 9px;
+}
+
+.cc-pill.cc-size-small {
+    width: 52px;
+    min-width: 52px;
+    max-width: 52px;
+    height: 52px;
+    min-height: 52px;
+    max-height: 52px;
+    border-radius: 999px;
+}
+
+.cc-pill.cc-size-medium {
+    /* Two 64px slots with their 9px gap form one 137px capsule. */
+    width: 140px;
+    min-width: 140px;
+    max-width: 140px;
+    height: 66px;
+    min-height: 66px;
+    max-height: 66px;
+}
+
+.cc-pill.cc-size-large {
+    width: 150px;
+    min-width: 150px;
+    max-width: 150px;
+    height: 118px;
+    min-height: 118px;
+    max-height: 118px;
+    border-radius: 26px;
+}
+
+.cc-pill.cc-size-large .cc-pill-content {
+    padding: 12px 16px;
 }
 
 .cc-pill-icon-circle {
-    width: 36px;
-    height: 36px;
+    width: 38px;
+    min-width: 38px;
+    max-width: 38px;
+    height: 38px;
+    min-height: 38px;
+    max-height: 38px;
     border-radius: 999px;
     background-color: rgba(255, 255, 255, 0.16);
     color: rgba(255, 255, 255, 0.96);
+    x-expand: false;
+    y-expand: false;
 }
 
 .cc-pill-icon {
@@ -464,14 +928,30 @@
     icon-size: 20px;
 }
 
-/* AirDrop uses white artwork while unavailable and the blue artwork while
- * enabled; its checked disc follows the same white backing as the reference. */
+/* AirDrop uses the shared state treatment: translucent and white when off,
+ * white and blue when its transfer action is active. */
 .cc-airdrop-pill:not(:checked) .cc-pill-icon-circle {
     background-color: transparent;
 }
 
 .cc-airdrop-pill:checked .cc-pill-icon-circle {
     background-color: #ffffff;
+}
+
+/* Power Saver: circular button (not a pill). Off it follows the menu tone
+ * (white/black twin); on it uses the orange low-mode artwork. The icon keeps
+ * its original proportions (cropped viewBox); size reduced only to fit the 52px circle. */
+.cc-powersaver-button .cc-icon-button-icon {
+    icon-size: 18px;
+}
+
+.cc-powersaver-button:checked {
+    background-color: #f59e0b;
+    color: #1c1c1e;
+}
+
+.cc-powersaver-button:checked .cc-icon-button-icon {
+    color: #1c1c1e;
 }
 
 /* On: the accent lands on the icon circle, the part that survives the Liquid
@@ -481,10 +961,47 @@
     color: #0a84ff;
 }
 
-/* Focus uses the same clear blue active state as the other enabled controls. */
-.cc-focus-pill:checked .cc-pill-icon-circle {
-    background-color: #0a84ff;
-    color: #ffffff;
+/* Focus uses the same icon state as the connectivity pills: blue on white
+ * while enabled, white on a translucent disc while disabled. */
+
+.cc-focus-pill.cc-size-small,
+.cc-focus-pill.cc-size-medium,
+.cc-focus-pill.cc-size-large {
+    width: 137px;
+    height: 64px;
+    min-height: 64px;
+    border-radius: 999px;
+}
+
+.cc-focus-pill.cc-size-small .cc-pill-content,
+.cc-focus-pill.cc-size-large .cc-pill-content {
+    spacing: 10px;
+    padding: 8px 10px;
+}
+
+.cc-focus-pill.cc-size-small .cc-pill-title {
+    font-size: 12px;
+}
+
+.cc-bubbles.cc-glass-active .cc-icon-button:checked,
+.cc-bubbles.cc-glass-active .quick-toggle:checked .quick-toggle-icon,
+.cc-bubbles.cc-glass-active .cc-pill:checked .cc-pill-icon-circle {
+    background-color: #ffffff;
+    color: #0a84ff;
+}
+
+.cc-bubbles.cc-glass-active .cc-darkmode-button:checked,
+.cc-bubbles.cc-glass-active .cc-darkmode-button:checked .cc-icon-button-icon {
+    color: #111111;
+}
+
+.cc-bubbles.cc-glass-active .cc-icon-button.bms-popup-blurred:checked:not(.cc-darkmode-button) {
+    color: #0a84ff !important;
+}
+
+.cc-bubbles.cc-glass-active .cc-pill.bms-popup-blurred:checked .cc-pill-icon-circle {
+    background-color: #ffffff !important;
+    color: #0a84ff !important;
 }
 
 /* Wi-Fi is blue whenever its radio is on, whether or not it has joined a
@@ -538,6 +1055,8 @@
     box-shadow: none;
     color: rgba(255, 255, 255, 0.96);
     padding: 0;
+    width: 52px;
+    height: 52px;
 }
 
 .cc-icon-button:hover,
@@ -566,18 +1085,41 @@
 /* The shortcuts of the grid fill their cell, so a 1x1 tile is the same stadium
  * as on macOS instead of a small disc floating in it. */
 .cc-toggle-grid .cc-icon-button {
-    min-height: 70px;
+    width: 64px;
+    height: 64px;
+    min-height: 64px;
+}
+
+.cc-toggle-grid .cc-icon-button.cc-size-medium {
+    width: 137px;
+    height: 64px;
+    min-height: 64px;
+    border-radius: 999px;
+}
+
+.cc-toggle-grid .cc-icon-button.cc-size-large {
+    width: 137px;
+    height: 137px;
+    min-height: 137px;
+    border-radius: 26px;
 }
 
 .cc-icon-button-icon {
     icon-size: 18px;
 }
 
-/* Screen recording: the tile keeps the danger colour through its tint layer and
- * the glyph stays white on top of it. */
+.cc-toggle-grid .cc-icon-button-icon {
+    icon-size: 25px;
+}
+
+/* Recording uses a red glyph on a pale tile, matching the reference control. */
 .cc-record-button.cc-recording {
-    background-color: rgba(255, 69, 58, 0.85);
-    color: #ffffff;
+    background-color: rgba(255, 255, 255, 0.92);
+    color: #ff453a;
+}
+
+.cc-record-button.cc-recording .cc-icon-button-icon {
+    color: #ff453a;
 }
 
 /* --------------------------------------------------------------------------
@@ -588,33 +1130,134 @@
  * sheet untouched and none of them needs a tint layer.
  * -------------------------------------------------------------------------- */
 
-.cc-card {
-    background-color: rgba(255, 255, 255, 0.10);
-    background-gradient-direction: vertical;
-    background-gradient-start: rgba(255, 255, 255, 0.18);
-    background-gradient-end: rgba(255, 255, 255, 0.06);
-    border: 1px solid rgba(255, 255, 255, 0.22);
-    box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.35);
-    /* Two rows tall: a rounded rectangle, not a capsule. */
-    border-radius: 24px;
-    padding: 12px 16px 14px;
-    /* Both card variants are St.BoxLayouts, so each needs its own spacing. */
-    spacing: 8px;
-}
-
 /* --- media ---------------------------------------------------------------- */
 
 .cc-media-card {
     spacing: 3px;
-    /* Two rows tall, so a squircle rather than a capsule. */
+    /* 119px content + 16px padding + 2px border gives 137px, matching the
+     * two stacked 64px pills (with their 9px gap) beside it. */
+    width: 119px;
+    height: 119px;
+    min-width: 119px;
+    min-height: 119px;
+    max-width: 119px;
+    max-height: 119px;
     border-radius: 28px;
-    padding: 8px 12px 10px;
+    padding: 8px;
+}
+
+.cc-media-card.cc-size-medium {
+    width: 106px;
+    height: 106px;
+    min-width: 106px;
+    min-height: 106px;
+    max-width: 106px;
+    max-height: 106px;
+    border-radius: 24px;
+    padding: 7px;
+}
+
+.cc-media-card.cc-size-medium .cc-media-art {
+    width: 42px;
+    height: 42px;
+    border-radius: 10px;
+}
+
+.cc-media-card.cc-size-medium .cc-media-meta {
+    max-width: 130px;
+}
+
+/* Reserve the same artwork and transport geometry in both media states so
+ * starting or stopping playback never shifts the card's layout. */
+.cc-media-card .cc-media-art {
+    width: 44px;
+    height: 44px;
+    border-radius: 10px;
+}
+
+.cc-media-card.cc-size-medium .cc-media-art {
+    width: 42px;
+    height: 42px;
+}
+
+/* Match the reference tile's artwork position in both Playing and idle states. */
+.cc-media-card {
+    padding-top: 10px;
+}
+
+.cc-media-card.cc-size-medium {
+    padding-top: 9px;
+}
+
+.cc-media-card.cc-size-small {
+    padding-top: 8px;
+}
+
+.cc-media-card .cc-media-controls {
+    margin-bottom: 6px;
+}
+
+.cc-media-card .cc-media-button {
+    height: 22px;
+}
+
+
+.cc-media-card.cc-size-small {
+    width: 84px;
+    height: 84px;
+    min-width: 84px;
+    min-height: 84px;
+    max-width: 84px;
+    max-height: 84px;
+    border-radius: 20px;
+    padding: 6px;
+    spacing: 1px;
+}
+
+.cc-media-card.cc-size-small .cc-media-art {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+}
+
+.cc-media-card.cc-size-small .cc-media-meta {
+    max-width: 70px;
+}
+
+.cc-media-card.cc-size-small .cc-media-artist {
+    font-size: 9px;
+}
+
+.cc-media-card.cc-size-small .cc-media-title,
+.cc-media-card.cc-size-small .cc-media-empty {
+    font-size: 11px;
+}
+
+.cc-media-card.cc-size-small .cc-media-controls {
+    spacing: 5px;
+}
+
+.cc-media-card.cc-size-small .cc-media-controls {
+    margin-bottom: 4px;
+}
+
+.cc-media-card.cc-size-small .cc-media-button {
+    width: 24px;
+    height: 18px;
+}
+
+.cc-media-card.cc-size-small .cc-media-button .cc-icon-button-icon {
+    icon-size: 13px;
+}
+
+.cc-media-card.cc-size-small .cc-media-button-primary .cc-icon-button-icon {
+    icon-size: 13px;
 }
 
 .cc-media-art {
-    width: 56px;
-    height: 56px;
-    border-radius: 14px;
+    width: 44px;
+    height: 44px;
+    border-radius: 10px;
     background-color: rgba(255, 255, 255, 0.16);
     background-size: cover;
     background-position: center;
@@ -629,16 +1272,35 @@
 
 .cc-media-meta {
     spacing: 1px;
+    /* Long MPRIS metadata must not become the grid's natural minimum width. */
+    min-width: 0;
+    max-width: 220px;
+    text-align: left;
+}
+
+.cc-media-empty {
+    min-width: 0;
+    max-width: 220px;
+    font-size: 14px;
+    font-weight: 700;
+    text-align: left;
+    color: rgba(255, 255, 255, 0.96);
 }
 
 .cc-media-title {
+    min-width: 0;
+    max-width: 220px;
     font-size: 13px;
     font-weight: 700;
+    text-align: left;
     color: rgba(255, 255, 255, 0.96);
 }
 
 .cc-media-artist {
+    min-width: 0;
+    max-width: 220px;
     font-size: 11px;
+    text-align: left;
     color: rgba(255, 255, 255, 0.62);
 }
 
@@ -646,20 +1308,57 @@
     spacing: 8px;
 }
 
-.cc-media-button {
-    width: 40px;
-    height: 30px;
+.cc-media-button,
+.cc-media-button:hover,
+.cc-media-button:focus,
+.cc-media-button:active,
+.cc-media-button:checked {
+    width: 32px;
+    height: 26px;
+    min-width: 32px;
+    min-height: 26px;
     border-radius: 999px;
     background-color: transparent;
+    background-gradient-direction: none;
     border: none;
     box-shadow: none;
     color: rgba(255, 255, 255, 0.96);
     padding: 0;
+    margin: 0;
+    transition-duration: 0ms;
 }
 
-.cc-media-button:hover,
-.cc-media-button:focus {
-    background-color: rgba(255, 255, 255, 0.12);
+.cc-icon-button.cc-media-button,
+.cc-icon-button.cc-media-button:hover,
+.cc-icon-button.cc-media-button:focus,
+.cc-icon-button.cc-media-button:active,
+.cc-icon-button.cc-media-button:checked,
+.cc-bubbles .cc-icon-button.cc-media-button,
+.cc-bubbles .cc-icon-button.cc-media-button:hover,
+.cc-bubbles .cc-icon-button.cc-media-button:focus,
+.cc-bubbles .cc-icon-button.cc-media-button:active,
+.cc-bubbles .cc-icon-button.cc-media-button:checked,
+.cc-bubbles.cc-blur-active .cc-icon-button.cc-media-button,
+.cc-bubbles.cc-blur-active .cc-icon-button.cc-media-button:hover,
+.cc-bubbles.cc-blur-active .cc-icon-button.cc-media-button:active,
+.cc-bubbles.cc-glass-active .cc-icon-button.cc-media-button,
+.cc-bubbles.cc-glass-active .cc-icon-button.cc-media-button:hover,
+.cc-bubbles.cc-glass-active .cc-icon-button.cc-media-button:focus,
+.cc-bubbles.cc-glass-active .cc-icon-button.cc-media-button:active,
+.cc-menu.cc-glass-host .cc-icon-button.cc-media-button,
+.cc-menu.cc-glass-host .cc-icon-button.cc-media-button:hover,
+.cc-menu.cc-glass-host .cc-icon-button.cc-media-button:focus,
+.cc-menu.cc-glass-host .cc-icon-button.cc-media-button:active,
+.cc-media-button .cc-tile-tint,
+.cc-media-button:hover .cc-tile-tint,
+.cc-media-button:focus .cc-tile-tint,
+.cc-media-button:active .cc-tile-tint,
+.cc-media-button:checked .cc-tile-tint {
+    background-color: transparent;
+    background-gradient-direction: none;
+    border: none;
+    box-shadow: none;
+    transition-duration: 0ms;
 }
 
 /* macOS transport controls are bare glyphs: no disc, no rim. */
@@ -671,6 +1370,9 @@
 }
 
 .cc-toggle-grid .cc-media-button {
+    width: 32px;
+    height: 26px;
+    min-width: 32px;
     min-height: 0;
 }
 
@@ -678,10 +1380,9 @@
     icon-size: 22px;
 }
 
-/* The primary action keeps its stronger fill through the tint layer, and its
- * glyph stays larger than its neighbours'. */
+/* The play/pause glyph is the only enlarged transport symbol. */
 .cc-media-button-primary .cc-icon-button-icon {
-    icon-size: 26px;
+    icon-size: 24px;
 }
 
 /* Nothing to control: dim the glyphs rather than the fill, so the state still
@@ -694,34 +1395,88 @@
     background-color: transparent;
 }
 
+/* Grid transport: never resize on state change. Fixed 32x26 box (24x18 small)
+ * in every state, so hover/focus/active/checked cannot move the row. */
+.cc-toggle-grid .cc-media-button,
+.cc-toggle-grid .cc-media-button:hover,
+.cc-toggle-grid .cc-media-button:focus,
+.cc-toggle-grid .cc-media-button:active,
+.cc-toggle-grid .cc-media-button:checked {
+    width: 32px;
+    height: 26px;
+    min-width: 32px;
+    min-height: 26px;
+    max-width: 32px;
+    max-height: 26px;
+}
+
+.cc-media-card.cc-size-small .cc-media-button,
+.cc-media-card.cc-size-small .cc-media-button:hover,
+.cc-media-card.cc-size-small .cc-media-button:focus,
+.cc-media-card.cc-size-small .cc-media-button:active {
+    width: 24px;
+    height: 18px;
+    min-width: 24px;
+    min-height: 18px;
+    max-width: 24px;
+    max-height: 18px;
+}
+
 /* --- sliders -------------------------------------------------------------- */
 
 .cc-slider-card {
-    spacing: 6px;
+    /* Flexible width so the card fills its grid cell (4 columns). */
+    min-width: 251px;
+    height: 46px;
+    min-height: 46px;
+    max-height: 46px;
+    /* macOS 27 capsule: title on top, slider directly below. The extra top
+     * padding nudges the title, icons and slider down inside the capsule. */
+    padding: 9px 14px 7px 18px;
+    spacing: 0;
+    border-radius: 33px;
+}
+
+/* With Blur my Shell active, slider cards use slightly less rounding
+ * than their default. */
+.bms-popup-background-dark .cc-slider-card,
+.bms-popup-background-light .cc-slider-card,
+.bms-popup-background-transparent .cc-slider-card,
+.bms-popup-surface-dark .cc-slider-card,
+.bms-popup-surface-light .cc-slider-card,
+.bms-popup-surface-transparent .cc-slider-card {
+    border-radius: 23px;
 }
 
 .cc-slider-title {
     font-size: 13px;
     font-weight: 700;
-    color: rgba(255, 255, 255, 0.96);
+    color: rgba(255, 255, 255, 1.0);
     padding-left: 0;
+    margin-left: 0;
+    margin-bottom: 2px;
 }
 
 .cc-slider-row {
-    spacing: 10px;
-    padding-top: 4px;
+    spacing: 0px;
+    padding-top: 0px;
 }
 
-/* The glass of the slider: a translucent capsule whose light comes from above.
- * St has no backdrop blur, so a vertical gradient plus a hairline rim is what
- * reads as glass here — and St paints a translucent gradient by erasing the
- * interior of the node first, which keeps the sheet visible through it.
- *
- * The height is exact rather than a minimum: only `height` raises a widget's
- * natural size, and the filled bar below is inset by the difference — 28px of
- * content plus the 2px rim leaves the 22px bar a 3px margin, i.e. a 4px inset
- * under a 15px outer radius, which is the 11px radius of the bar itself. The
- * two rounded shapes are therefore concentric by construction. */
+/* Sound row: no layout gap, so the speaker-high icon sits right next to the
+ * AirPlay disc. Shrinking the spacing is safe at any value, unlike large
+ * negative margins. */
+.cc-slider-row.cc-slider-row-action {
+    spacing: 0px;
+}
+
+/* Sound card: a little less right padding gives the speaker and the disc the
+ * extra few pixels without pushing anything outside the capsule. */
+.cc-slider-card.cc-slider-card-sound {
+    padding-right: 14px;
+}
+
+/* Keep a generous hit target in the regular slider style; the panel-specific
+ * cc-slider-glass rule below reduces the visible track to 5px. */
 .cc-slider-bin {
     height: 14px;
     border-radius: 999px;
@@ -739,18 +1494,67 @@
 }
 
 .cc-slider-icon {
-    color: rgba(255, 255, 255, 0.78);
+    color: rgba(255, 255, 255, 0.95);
     icon-size: 17px;
 }
 
-/* Adwaita ships a single brightness glyph, so the "small sun / large sun" pair
- * of the reference is done with icon-size alone. */
 .cc-slider-icon-start {
-    icon-size: 13px;
+    icon-size: 20px;
+    margin-left: -1px;
+    margin-right: 6px;
 }
 
 .cc-slider-icon-end {
-    icon-size: 19px;
+    icon-size: 21px;
+    margin-left: 6px;
+    margin-right: 2px;
+}
+
+.cc-slider-icon-end.cc-slider-icon-end-solo {
+    margin-right: 4px;
+}
+
+/* Sound: a larger margin-right moves the speaker-high icon left.
+ * The slider takes less space. The AirPlay button stays at the right. */
+.cc-slider-card.cc-slider-card-sound .cc-slider-icon-end {
+    margin-left: 6px;
+    margin-right: 10px;
+}
+
+/* Sound row keeps zero gap so the speaker and the disc are adjacent, and the
+ * card's right padding (8px) is what absorbs the remaining shift. */
+
+.cc-slider-action {
+    width: 29px;
+    height: 29px;
+    min-width: 29px;
+    min-height: 29px;
+    padding: 0;
+    border: none;
+    border-radius: 999px;
+    background-color: rgba(255, 255, 255, 0.14);
+    color: rgba(255, 255, 255, 0.88);
+}
+
+.cc-slider-action:hover {
+    background-color: rgba(255, 255, 255, 0.24);
+}
+
+/* Circular focus ring instead of the theme's boxy default. */
+.cc-slider-action:focus {
+    background-image: none;
+    background-color: rgba(255, 255, 255, 0.24);
+    box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.55);
+}
+
+.cc-slider-action:active {
+    background-image: none;
+    background-color: #ffffff;
+    color: #0a84ff;
+}
+
+.cc-slider-action-icon {
+    icon-size: 13px;
 }
 
 /* The filled part is BarLevel's own bar, inset inside the capsule by keeping it
@@ -759,9 +1563,9 @@
  * (barLevelBorderRadius = min(width, height) / 2), so this stays a capsule at
  * any length. */
 .cc-slider-bin .slider {
-    -barlevel-height: 14px;
+    -barlevel-height: 6px;
     -barlevel-background-color: transparent;
-    -barlevel-active-background-color: rgba(255, 255, 255, 0.95);
+    -barlevel-active-background-color: rgba(255, 255, 255, 0.96);
     -barlevel-overdrive-color: #ff453a;
     -barlevel-overdrive-separator-width: 2px;
     -slider-handle-radius: 0;
@@ -783,12 +1587,17 @@
     background-color: rgba(255, 255, 255, 0.10);
     border: none;
     box-shadow: none;
-    border-radius: 999px;
+    height: 26px;
+    border-radius: 13px;
     /* No padding here — it would inset the tint layer; it lives on
      * .cc-edit-controls-content instead. */
     padding: 0;
-    min-height: 32px;
+    min-height: 26px;
     color: rgba(255, 255, 255, 0.96);
+}
+
+.cc-edit-controls-button {
+    width: 105px;
 }
 
 .cc-bottom-button:hover,
@@ -798,8 +1607,8 @@
 
 /* Content box of every bottom-bar button, both Done buttons included. */
 .cc-edit-controls-content {
-    spacing: 7px;
-    padding: 7px 20px;
+    spacing: 0;
+    padding: 0 4px;
 }
 
 .cc-edit-controls-icon {
@@ -807,7 +1616,7 @@
 }
 
 .cc-edit-controls-label {
-    font-size: 13px;
+    font-size: 11px;
     font-weight: 700;
 }
 
@@ -819,7 +1628,7 @@
 }
 
 .cc-bottom-done .cc-edit-controls-content {
-    padding: 8px 22px;
+    padding: 0 4px;
 }
 
 .cc-bottom-done:hover,
@@ -921,6 +1730,14 @@
     padding-left: 4px;
 }
 
+.cc-placement-message {
+    color: rgba(255, 255, 255, 0.95);
+    font-size: 12px;
+    font-weight: 600;
+    padding: 6px 12px;
+    margin: 6px 0 0 0;
+}
+
 .cc-gallery-hint {
     font-size: 11px;
     color: rgba(255, 255, 255, 0.55);
@@ -935,6 +1752,23 @@
 
 .cc-gallery-list {
     spacing: 6px;
+}
+
+/* Floating "Edit Controls" window (non-fullscreen, macOS style). */
+.cc-cards-backdrop {
+    background-color: rgba(0, 0, 0, 0.32);
+}
+
+.cc-cards-window {
+    spacing: 10px;
+    padding: 14px 16px;
+    min-width: 520px;
+    max-width: 560px;
+    max-height: 480px;
+    background-color: rgba(30, 30, 32, 0.92);
+    border-radius: 18px;
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
 }
 
 /* Section heading of the gallery list: "Built-in controls", "Quick Settings". */
@@ -969,7 +1803,7 @@
 }
 
 .cc-gallery-row:checked {
-    background-color: rgba(10, 132, 255, 0.30);
+    background-color: rgba(255, 255, 255, 0.12);
 }
 
 .cc-gallery-row-unavailable {
@@ -1139,8 +1973,7 @@
 }
 
 .cc-segment-button:checked {
-    background-color: rgba(10, 132, 255, 0.85);
-    color: #ffffff;
+    background-color: rgba(255, 255, 255, 0.16);
 }
 
 .cc-segment-content {
@@ -1153,10 +1986,10 @@
     font-weight: 600;
 }
 
-/* The active mode keeps its accent through the tint layer, like every other
- * "on" state on the sheet. */
+/* The active mode keeps its neutral fill through the tint layer, like every
+ * other "on" state on the sheet: the accent is on the icon, not the tile. */
 .cc-menu.cc-glass-host .cc-segment-button:checked .cc-tile-tint {
-    background-color: rgba(10, 132, 255, 0.85);
+    background-color: rgba(255, 255, 255, 0.20);
     background-gradient-direction: none;
 }
 
@@ -1190,16 +2023,28 @@
     background-gradient-end: rgba(255, 255, 255, 0.15);
 }
 
-.cc-bubbles.cc-blur-active .cc-icon-button:checked,
-.cc-bubbles.cc-blur-active .cc-segment-button:checked,
-.cc-bubbles.cc-blur-active .cc-gallery-row:checked,
+.cc-bubbles.cc-blur-active .cc-icon-button:checked {
+    background-color: rgba(255, 255, 255, 0.94);
+    color: #0a84ff;
+}
+
+/* A switched-on function shows the accent on its icon, not on its label. */
+.cc-bubbles.cc-blur-active .cc-gallery-row:checked {
+    background-color: transparent;
+}
+
+.cc-bubbles.cc-blur-active .cc-segment-button:checked {
+    background-color: rgba(255, 255, 255, 0.16);
+}
+
 .cc-bubbles.cc-blur-active .cc-bottom-done {
     background-color: rgba(10, 132, 255, 0.85);
     background-gradient-direction: none;
 }
 
 .cc-bubbles.cc-blur-active .cc-record-button.cc-recording {
-    background-color: rgba(255, 69, 58, 0.85);
+    background-color: rgba(255, 255, 255, 0.92);
+    color: #ff453a;
     background-gradient-direction: none;
 }
 
@@ -1215,42 +2060,71 @@
 /* --------------------------------------------------------------------------
  * The glass slider
  *
- * A thin track filled in white, and a knob that is a piece of glass of its own
- * (a lit capsule laid over the track by CCSliderRow, see glass.js for its rim).
+ * A clean track with a solid white capsule that appears on hover, focus or drag.
  * -------------------------------------------------------------------------- */
 
 .cc-slider-bin.cc-slider-glass,
 .cc-slider-bin.cc-slider-glass:hover,
 .cc-slider-bin.cc-slider-glass:focus {
-    height: 30px;
+    height: 24px;
     border: none;
-    border-radius: 0;
+    border-radius: 999px;
     background-color: transparent;
 }
 
 .cc-slider-bin.cc-slider-glass .slider {
-    -barlevel-height: 8px;
-    -barlevel-background-color: rgba(255, 255, 255, 0.30);
+    -barlevel-height: 6px;
+    -barlevel-background-color: rgba(255, 255, 255, 0.22);
     -barlevel-active-background-color: rgba(255, 255, 255, 0.96);
 }
 
+.cc-theme-light .cc-slider-card .cc-slider-icon,
+.cc-theme-light .cc-slider-card .cc-slider-title {
+    color: #1d1d1f;
+}
+
+.cc-theme-light .cc-slider-card .cc-slider-bin.cc-slider-glass .slider {
+    -barlevel-background-color: rgba(0, 0, 0, 0.18);
+    -barlevel-active-background-color: #1d1d1f;
+}
+
+.cc-theme-light .cc-slider-card .cc-slider-thumb {
+    background-color: rgba(255, 255, 255, 0.98);
+    border-color: rgba(0, 0, 0, 0.10);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28),
+        0 0 0 1px rgba(0, 0, 0, 0.08);
+}
+
+.cc-theme-dark .cc-slider-card .cc-slider-thumb {
+    background-color: rgba(255, 255, 255, 0.98);
+    border-color: rgba(255, 255, 255, 0.92);
+    box-shadow: 0 1px 5px rgba(0, 0, 0, 0.36),
+        0 0 0 1px rgba(0, 0, 0, 0.18);
+}
+
 .cc-slider-thumb {
-    width: 34px;
-    height: 22px;
+    width: 36px;
+    height: 24px;
+    opacity: 0;
+    /* White knob (macOS style), with theme-specific border/shadow. */
+    background-color: rgba(255, 255, 255, 0.98);
+    border: 1px solid rgba(255, 255, 255, 0.92);
     border-radius: 999px;
-    background-color: rgba(255, 255, 255, 0.34);
-    background-gradient-direction: vertical;
-    background-gradient-start: rgba(255, 255, 255, 0.62);
-    background-gradient-end: rgba(255, 255, 255, 0.26);
-    border: 1px solid rgba(255, 255, 255, 0.55);
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.30);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+}
+
+/* Held thumb (pressed/dragged) without GLSL glass: keep the same white fill.
+ * When GLSL glass runs, syncSliderThumbGlass() clears this inline. */
+.cc-slider-thumb.cc-slider-thumb-active {
+    background-color: rgba(255, 255, 255, 0.98);
+    border-color: rgba(255, 255, 255, 0.92);
 }
 
 /* --------------------------------------------------------------------------
  * Status glyph dropdowns (Wi-Fi / Bluetooth / battery)
  *
- * Bluetooth keeps bubble mode. Wi-Fi and battery use the conventional blur
- * sheet below, matching the compact macOS menu-bar popovers.
+ * Wi-Fi, Bluetooth and battery use the conventional blur sheet below,
+ * matching the compact macOS menu-bar popovers.
  * -------------------------------------------------------------------------- */
 
 .popup-menu-content.cc-menu.cc-glyph-menu {
@@ -1295,8 +2169,8 @@
     min-height: 40px;
 }
 
-/* Wi-Fi, Bluetooth and battery use a translucent sheet tinted by the active
- * GNOME Shell light/dark appearance. */
+/* Wi-Fi, Bluetooth and battery keep their own palette rules, separate from
+ * the backdrop-adaptive foreground used by the main Control Center. */
 .popup-menu-content.cc-menu.cc-glyph-menu.cc-status-blur-sheet {
     width: 308px;
     padding: 10px;
@@ -1354,7 +2228,13 @@
 
 .cc-status-blur-sheet .cc-pill-content {
     padding: 8px 10px;
-    spacing: 0;
+    spacing: 12px;
+}
+
+/* Wi-Fi/Bluetooth header rows: keep the switch clear of the label, macOS 27 style. */
+.cc-status-blur-sheet .cc-wifi-pill .cc-pill-content,
+.cc-status-blur-sheet .cc-bluetooth-pill .cc-pill-content {
+    spacing: 16px;
 }
 
 .cc-status-blur-sheet .cc-pill-title {
@@ -1551,6 +2431,11 @@
     color: rgba(25, 25, 28, 0.96);
 }
 
+.cc-status-blur-sheet.cc-status-theme-light .cc-pill:checked .cc-pill-icon-circle {
+    background-color: #ffffff;
+    color: #0a84ff;
+}
+
 /* Captions float on the wallpaper, so they carry their own shadow. */
 .cc-glyph-menu .cc-status-section,
 .cc-glyph-menu .cc-status-hint {
@@ -1564,6 +2449,15 @@
 .cc-glyph-menu.cc-status-blur-sheet .cc-status-section,
 .cc-glyph-menu.cc-status-blur-sheet .cc-status-hint {
     color: rgba(25, 25, 28, 0.72);
+    text-shadow: none;
+}
+
+/* The captions above are two classes more specific than the sheet's own
+ * dark palette, so the dark sheet restates them: without this the headings
+ * stay near-black on the dark glass. */
+.cc-glyph-menu.cc-status-blur-sheet.cc-status-theme-dark .cc-status-section,
+.cc-glyph-menu.cc-status-blur-sheet.cc-status-theme-dark .cc-status-hint {
+    color: rgba(255, 255, 255, 0.82);
     text-shadow: none;
 }
 
@@ -1631,32 +2525,12 @@
 }
 
 .cc-power-mode-row:checked {
-    background-color: rgba(10, 132, 255, 0.13);
+    background-color: rgba(25, 25, 28, 0.07);
 }
 
 .cc-power-mode-content {
     spacing: 12px;
     padding: 4px 10px;
-}
-
-.cc-power-mode-icon-badge {
-    width: 36px;
-    height: 36px;
-    border-radius: 999px;
-    background-color: rgba(40, 70, 95, 0.10);
-}
-
-.cc-power-mode-icon {
-    icon-size: 19px;
-    color: rgba(25, 25, 28, 0.92);
-}
-
-.cc-power-mode-row:checked .cc-power-mode-icon-badge {
-    background-color: #0a84ff;
-}
-
-.cc-power-mode-row:checked .cc-power-mode-icon {
-    color: #ffffff;
 }
 
 .cc-power-mode-label {
@@ -1687,28 +2561,15 @@
     background-color: rgba(255, 255, 255, 0.18);
 }
 
-.cc-status-theme-dark .cc-power-mode-icon-badge {
-    background-color: rgba(255, 255, 255, 0.13);
-}
-
-.cc-status-theme-dark .cc-power-mode-icon {
-    color: rgba(255, 255, 255, 0.92);
-}
-
 .cc-status-theme-dark .cc-power-mode-row:hover,
 .cc-status-theme-dark .cc-power-mode-row:focus {
     background-color: rgba(255, 255, 255, 0.10);
 }
 
 .cc-status-theme-dark .cc-power-mode-row:checked {
-    background-color: rgba(10, 132, 255, 0.30);
+    background-color: rgba(255, 255, 255, 0.12);
 }
 
-.cc-status-theme-dark .cc-power-mode-row:checked .cc-power-mode-icon-badge {
-    background-color: #0a84ff;
-}
-
-.cc-status-theme-dark .cc-power-mode-row:checked .cc-power-mode-icon,
 .cc-status-theme-dark .cc-power-mode-check {
     color: #ffffff;
 }
@@ -1773,6 +2634,47 @@
 .cc-status-theme-dark .cc-segment-button:checked {
     background-color: #0a84ff;
     color: #ffffff;
+}
+
+/* Follow BMS supplies the backdrop blur; do not add a second gray wash. */
+.popup-menu-content.cc-menu.cc-glyph-menu.cc-status-blur-sheet.cc-status-follow-bms.cc-status-theme-light {
+    background-color: transparent;
+    background-image: none;
+    border-color: rgba(255, 255, 255, 0.34);
+    color: #1d1d1f;
+}
+
+.popup-menu-content.cc-menu.cc-glyph-menu.cc-status-blur-sheet.cc-status-follow-bms.cc-status-theme-dark {
+    background-color: transparent;
+    background-image: none;
+    border-color: rgba(255, 255, 255, 0.20);
+    color: #f5f5f7;
+}
+
+.cc-status-blur-sheet.cc-status-follow-bms.cc-status-theme-light .cc-wifi-separator,
+.cc-status-blur-sheet.cc-status-follow-bms.cc-status-theme-light .cc-status-divider {
+    background-color: rgba(0, 0, 0, 0.16);
+}
+
+.cc-status-blur-sheet.cc-status-follow-bms.cc-status-theme-dark .cc-wifi-separator,
+.cc-status-blur-sheet.cc-status-follow-bms.cc-status-theme-dark .cc-status-divider {
+    background-color: rgba(255, 255, 255, 0.20);
+}
+
+.cc-status-blur-sheet.cc-status-follow-bms.cc-status-theme-light .cc-slider-bin.cc-battery-bar {
+    background-color: rgba(0, 0, 0, 0.14);
+}
+
+.cc-status-blur-sheet.cc-status-follow-bms.cc-status-theme-light .cc-slider-bin.cc-battery-bar .slider {
+    -barlevel-active-background-color: #000000;
+}
+
+.cc-status-blur-sheet.cc-status-follow-bms.cc-status-theme-dark .cc-slider-bin.cc-battery-bar {
+    background-color: rgba(255, 255, 255, 0.18);
+}
+
+.cc-status-blur-sheet.cc-status-follow-bms.cc-status-theme-dark .cc-slider-bin.cc-battery-bar .slider {
+    -barlevel-active-background-color: #ffffff;
 }
 
 /* --------------------------------------------------------------------------
@@ -2007,6 +2909,7 @@
 .cc-spot-row-title {
     font-size: 14px;
     font-weight: 500;
+    color: rgba(30, 32, 40, 0.96);
 }
 
 .cc-spot-row-subtitle {
@@ -2029,28 +2932,28 @@
 /* --- the application grid ---------------------------------------------------------- */
 
 .cc-spot-grid-scroll {
-    max-height: 372px;
+    max-height: 404px;
 }
 
 .cc-spot-grid {
-    spacing: 4px;
-    padding-top: 4px;
+    spacing: 6px;
+    padding-top: 6px;
 }
 
 .cc-spot-grid-row {
-    spacing: 0;
+    spacing: 5px;
 }
 
 /* Between the apps used most and all the others. */
 .cc-spot-divider {
     height: 1px;
-    margin: 4px 12px;
-    background-color: rgba(60, 62, 70, 0.12);
+    margin: 6px 12px 2px;
+    background-color: rgba(60, 62, 70, 0.18);
 }
 
 .cc-spot-app {
-    width: 116px;
-    border-radius: 16px;
+    width: 94px;
+    border-radius: 18px;
     background-color: transparent;
     border: 1px solid transparent;
     padding: 0;
@@ -2059,23 +2962,25 @@
 
 .cc-spot-app:hover,
 .cc-spot-app:focus {
-    background-color: rgba(60, 62, 70, 0.08);
+    background-color: rgba(60, 62, 70, 0.07);
 }
 
 .cc-spot-app:selected {
-    background-color: rgba(60, 62, 70, 0.12);
-    border-color: rgba(10, 132, 255, 0.70);
+    background-color: rgba(60, 62, 70, 0.11);
+    border-color: rgba(10, 132, 255, 0.60);
 }
 
 .cc-spot-app-content {
-    spacing: 6px;
-    padding: 8px 4px 6px;
+    spacing: 7px;
+    padding: 10px 3px 8px;
 }
 
+/* A label that sits under the icon, crisp, like the Launchpad's. */
 .cc-spot-app-label {
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 500;
-    max-width: 104px;
+    max-width: 88px;
+    color: rgba(30, 32, 40, 0.96);
 }
 
 /* --------------------------------------------------------------------------
@@ -2097,11 +3002,46 @@
 .cc-bubbles.cc-glass-active .cc-segment-button,
 .cc-bubbles.cc-glass-active .cc-battery-hero,
 .cc-bubbles.cc-glass-active .cc-card,
-.cc-bubbles.cc-glass-active.cc-menu .cc-custom-grid .quick-toggle {
-    background-color: transparent;
-    background-gradient-direction: none;
-    border: none;
-    box-shadow: none;
+.cc-bubbles.cc-glass-active .cc-media-card,
+.cc-bubbles.cc-glass-active .cc-slider-card,
+.cc-bubbles.cc-glass-active .cc-subpage,
+.cc-bubbles.cc-glass-active.cc-menu .cc-custom-grid .quick-toggle,
+.cc-glass-active .cc-pill,
+.cc-glass-active .cc-icon-button,
+.cc-glass-active .cc-bottom-button,
+.cc-glass-active .cc-gallery-row,
+.cc-glass-active .cc-segment-button,
+.cc-glass-active .cc-battery-hero,
+.cc-glass-active .cc-card,
+.cc-glass-active .cc-media-card,
+.cc-glass-active .cc-slider-card,
+.cc-glass-active.cc-menu .cc-custom-grid .quick-toggle,
+.cc-card.cc-glass-active,
+.cc-slider-card.cc-glass-active,
+.cc-media-card.cc-glass-active,
+.cc-pill.cc-glass-active,
+.cc-icon-button.cc-glass-active,
+.cc-bottom-button.cc-glass-active,
+.cc-quick-toggle.cc-glass-active,
+.cc-battery-hero.cc-glass-active {
+    background-color: transparent !important;
+    background-gradient-direction: none !important;
+    background-gradient-start: transparent !important;
+    background-gradient-end: transparent !important;
+    border-color: transparent !important;
+    box-shadow: none !important;
+}
+
+/* The real glass draws the material. Remove the fallback tint layer too. */
+.cc-glass-active .cc-tile-tint,
+.cc-menu.cc-glass-active .cc-tile-tint,
+.cc-menu.cc-glass-host.cc-glass-active .cc-tile-tint {
+    background-color: transparent !important;
+    background-gradient-direction: none !important;
+    background-gradient-start: transparent !important;
+    background-gradient-end: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
 }
 
 .cc-bubbles.cc-glass-active .cc-pill:hover,
@@ -2117,16 +3057,27 @@
     background-color: rgba(255, 255, 255, 0.16);
 }
 
-.cc-bubbles.cc-glass-active .cc-icon-button:checked,
-.cc-bubbles.cc-glass-active .cc-segment-button:checked,
-.cc-bubbles.cc-glass-active .cc-gallery-row:checked,
+.cc-bubbles.cc-glass-active .cc-icon-button:checked {
+    background-color: rgba(255, 255, 255, 0.94);
+    color: #0a84ff;
+}
+
+.cc-bubbles.cc-glass-active .cc-gallery-row:checked {
+    background-color: transparent;
+}
+
+.cc-bubbles.cc-glass-active .cc-segment-button:checked {
+    background-color: rgba(255, 255, 255, 0.18);
+}
+
 .cc-bubbles.cc-glass-active .cc-bottom-done {
     background-color: rgba(255, 255, 255, 0.94);
     color: #0a84ff;
 }
 
 .cc-bubbles.cc-glass-active .cc-record-button.cc-recording {
-    background-color: rgba(255, 69, 58, 0.78);
+    background-color: rgba(255, 255, 255, 0.92);
+    color: #ff453a;
 }
 
 .cc-bubbles.cc-glass-active .cc-darkmode-button:checked {
@@ -2137,6 +3088,82 @@
 .cc-bubbles.cc-glass-active .cc-media-button:hover,
 .cc-bubbles.cc-glass-active .cc-media-button:focus {
     background-color: transparent;
+}
+
+/* --------------------------------------------------------------------------
+ * Blur my Shell
+ *
+ * The bubbles carry Blur my Shell's opt-in class (glassSurface.js), so where it
+ * blurs them (bms-popup-blurred) its pipeline is their material, as the glass
+ * is, and its popup background is their fill. Its own Quick Settings styles
+ * would restyle the adopted toggles, so the fill and the states are restated.
+ * -------------------------------------------------------------------------- */
+
+.bms-popup-background-dark .cc-bubbles.cc-glass-active .bms-popup-blurred,
+.bms-popup-surface-dark .cc-bubbles.cc-glass-active .bms-popup-blurred {
+    background-color: transparent !important;
+}
+
+.bms-popup-background-light .cc-bubbles.cc-glass-active .bms-popup-blurred,
+.bms-popup-surface-light .cc-bubbles.cc-glass-active .bms-popup-blurred,
+.bms-popup-background-transparent .cc-bubbles.cc-glass-active .bms-popup-blurred,
+.bms-popup-surface-transparent .cc-bubbles.cc-glass-active .bms-popup-blurred {
+    background-color: transparent !important;
+}
+
+.cc-bubbles.cc-glass-active .bms-popup-blurred:hover {
+    background-color: transparent !important;
+}
+
+.cc-bubbles.cc-glass-active .cc-segment-button.bms-popup-blurred:checked {
+    background-color: rgba(255, 255, 255, 0.18) !important;
+}
+
+.cc-bubbles.cc-glass-active .cc-bottom-done.bms-popup-blurred {
+    background-color: rgba(255, 255, 255, 0.94) !important;
+}
+
+.cc-bubbles.cc-glass-active .cc-record-button.cc-recording.bms-popup-blurred {
+    background-color: rgba(255, 255, 255, 0.92) !important;
+}
+
+/* Spotlight's circles under Blur my Shell's fill. */
+
+.bms-popup-background-dark .cc-spot-column.cc-glass-active .cc-spot-circle.bms-popup-blurred:hover,
+.bms-popup-background-dark .cc-spot-column.cc-glass-active .cc-spot-circle.bms-popup-blurred:focus,
+.bms-popup-surface-dark .cc-spot-column.cc-glass-active .cc-spot-circle.bms-popup-blurred:hover,
+.bms-popup-surface-dark .cc-spot-column.cc-glass-active .cc-spot-circle.bms-popup-blurred:focus {
+    background-color: transparent !important;
+}
+
+.bms-popup-background-light .cc-spot-column.cc-glass-active .cc-spot-circle.bms-popup-blurred:hover,
+.bms-popup-background-light .cc-spot-column.cc-glass-active .cc-spot-circle.bms-popup-blurred:focus,
+.bms-popup-surface-light .cc-spot-column.cc-glass-active .cc-spot-circle.bms-popup-blurred:hover,
+.bms-popup-surface-light .cc-spot-column.cc-glass-active .cc-spot-circle.bms-popup-blurred:focus {
+    background-color: transparent !important;
+}
+
+.cc-spot-column.cc-glass-active .cc-spot-circle.bms-popup-blurred:hover,
+.cc-spot-column.cc-glass-active .cc-spot-circle.bms-popup-blurred:focus {
+    background-color: transparent !important;
+}
+
+/*
+ * Under Blur my Shell the blur is the material, and it is painted by an actor
+ * BMS inserts just below the overlay. Do not paint a second gray scrim over it.
+ */
+
+.cc-spot-column.cc-glass-active .cc-spot-panel.bms-popup-blurred,
+.cc-spot-column.cc-glass-active .cc-spot-circle.bms-popup-blurred {
+    background-color: transparent !important;
+    background-gradient-direction: none !important;
+    border: 1px solid rgba(255, 255, 255, 0.26) !important;
+    box-shadow: none !important;
+}
+
+.cc-spot-column.cc-glass-active .cc-spot-panel.cc-spot-dim.bms-popup-blurred,
+.cc-spot-column.cc-glass-active .cc-spot-circle.cc-spot-dim.bms-popup-blurred {
+    border: 1px solid rgba(255, 255, 255, 0.16) !important;
 }
 
 /* Spotlight */
@@ -2155,15 +3182,26 @@
 
 .cc-spot-column.cc-glass-active .cc-spot-body {
     border-top-color: rgba(60, 62, 70, 0.14);
+    background-color: rgba(255, 255, 255, 0.12);
+    border-radius: 0 0 28px 28px;
 }
 
 /* --------------------------------------------------------------------------
  * Spotlight, light text
  *
- * The text follows what is behind the glass (see #adapt() in spotlight.js): the
- * dark text above is for a bright backdrop, and this is for a dark one. The panel
- * and each circle carry `cc-spot-light` on their own.
+ * The text colour is chosen automatically from the brightness behind the glass
+ * (spotlight.js #requestLightText()), with hysteresis and a settle count so it
+ * does not blink. The panel and each circle carry `cc-spot-light` on their own
+ * while their text is light, and a soft dark halo behind the text and the glyphs
+ * keeps that white legible even over a bright — white — window.
  * -------------------------------------------------------------------------- */
+
+/* Every label in the light tone is white, so a label without a rule of its own
+ * (a group title, a badge, a row built later) can never keep the theme's dark
+ * foreground. The more specific rules below still set their own shades. */
+.cc-spot-panel.cc-spot-light StLabel {
+    color: rgba(250, 250, 252, 0.97);
+}
 
 .cc-spot-panel.cc-spot-light .cc-spot-entry {
     color: rgba(250, 250, 252, 0.98);
@@ -2201,6 +3239,7 @@
 
 .cc-spot-panel.cc-spot-light .cc-spot-body {
     border-top-color: rgba(255, 255, 255, 0.18);
+    background-color: rgba(0, 0, 0, 0.34);
 }
 
 .cc-spot-panel.cc-spot-light .cc-spot-chip {
@@ -2222,6 +3261,13 @@
 
 .cc-spot-panel.cc-spot-light .cc-spot-row,
 .cc-spot-panel.cc-spot-light .cc-spot-app {
+    color: rgba(250, 250, 252, 0.97);
+}
+
+/* StLabel has its own theme foreground, so setting the row/tile colour alone
+ * does not reliably recolour the text inside it on every Shell theme. */
+.cc-spot-panel.cc-spot-light .cc-spot-row-title,
+.cc-spot-panel.cc-spot-light .cc-spot-app-label {
     color: rgba(250, 250, 252, 0.97);
 }
 
@@ -2253,11 +3299,25 @@
 }
 
 .cc-spot-panel.cc-spot-light .cc-spot-divider {
-    background-color: rgba(255, 255, 255, 0.20);
+    background-color: rgba(255, 255, 255, 0.30);
 }
 
 .cc-spot-circle.cc-spot-light .cc-spot-circle-icon {
-    color: rgba(255, 255, 255, 0.94);
+    color: rgba(255, 255, 255, 0.96);
+}
+
+/* White on white still has to read: the halo separates the text and the glyphs
+ * from the backdrop whatever it is. St draws text-shadow on labels and entries,
+ * icon-shadow on the icons. */
+.cc-spot-panel.cc-spot-light StLabel,
+.cc-spot-panel.cc-spot-light .cc-spot-entry {
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.80), 0 0 12px rgba(0, 0, 0, 0.45);
+}
+
+.cc-spot-panel.cc-spot-light .cc-spot-lead-icon,
+.cc-spot-panel.cc-spot-light .cc-spot-more-icon,
+.cc-spot-circle.cc-spot-light .cc-spot-circle-icon {
+    icon-shadow: 0 1px 3px rgba(0, 0, 0, 0.80), 0 0 10px rgba(0, 0, 0, 0.45);
 }
 
 /* Baseline for the adaptive separator before battery and background-app icons. */
@@ -2267,12 +3327,30 @@
 }
 
 #panel .cc-battery-indicator .cc-glyph-battery {
-    width: 24px;
-    height: 24px;
-    icon-size: 24px;
-    /* The centered square texture paints a horizontal battery about 22×12px. */
+    /* PanelGlyph owns this box; extension.js sizes it via setGlyphSize().
+       No fixed width/height here: a CSS box smaller than the glyph's
+       preferred size clips the battery ink away. */
     padding: 0;
     margin: 0;
+}
+
+#panel .cc-battery-indicator .cc-battery-row {
+    spacing: 5px;
+}
+
+#panel .cc-battery-indicator .cc-battery-percent-label {
+    font-size: 11px;
+    font-weight: 600;
+}
+
+#panel.kiwi-panel-dark-text .cc-battery-indicator .cc-battery-percent-label,
+#panel.kiwi-panel-dark-text .cc-battery-percent-label {
+    color: #1a1a1a;
+}
+
+#panel.kiwi-panel-light-text .cc-battery-indicator .cc-battery-percent-label,
+#panel.kiwi-panel-light-text .cc-battery-percent-label {
+    color: rgba(255, 255, 255, 0.95);
 }
 
 #panel .panel-button.cc-battery-indicator {
@@ -2280,43 +3358,2933 @@
     -minimum-hpadding: 10px;
 }
 
-.cc-mirroring-dialog-content {
-    spacing: 10px;
-    min-width: 320px;
-}
-
-.cc-mirroring-dialog-title {
-    font-size: 16px;
-    font-weight: 700;
-}
-
-.cc-mirroring-dialog-description,
-.cc-mirroring-dialog-error {
-    max-width: 360px;
-}
-
-.cc-mirroring-dialog-error {
-    color: #ff6961;
-}
-
-.cc-mirroring-ip-entry {
-    min-width: 300px;
-    padding: 8px 10px;
-    border-radius: 9px;
-}
-
 /* --------------------------------------------------------------------------
  * The dock
  *
- * While a dock has glass (dockGlass.js), its own background steps aside: Dash to
- * Dock's container and the `dash-background` it draws.
+ * While a dock has glass (dockGlass.js), its own background steps aside,
+ * whatever the dock is: Dash to Dock and the Ubuntu Dock draw `.dash-background`,
+ * Dash2Dock Animated draws `#d2daBackground` (its `.dash-background` is the
+ * hidden stand-in it keeps for other extensions), Glide Dock draws
+ * `.glidedock-background`. The class is put on each dock's own container, and a
+ * dock with no profile of its own is covered by that class.
  * -------------------------------------------------------------------------- */
 
 #dashtodockDashContainer.cc-dock-transparent,
 .cc-dock-transparent #dashtodockContainer,
-.cc-dock-transparent .dash-background {
+.cc-dock-transparent .dash-background,
+.cc-dock-transparent #d2daBackground,
+.cc-dock-transparent .glidedock-background {
     background-color: transparent !important;
     background-image: none !important;
     border: none !important;
     box-shadow: none !important;
+}
+
+/* Adopted GNOME and third-party Quick Settings keep their icon state, but do
+ * not get an extra tinted tile behind them in any material or interaction
+ * state. This also overrides BMS' per-toggle fill while retaining its blur. */
+.cc-bubbles.cc-menu .cc-custom-grid .quick-toggle,
+.cc-bubbles.cc-menu .cc-custom-grid .quick-toggle:hover,
+.cc-bubbles.cc-menu .cc-custom-grid .quick-toggle:focus,
+.cc-bubbles.cc-menu .cc-custom-grid .quick-toggle:active,
+.cc-bubbles.cc-menu .cc-custom-grid .quick-toggle:checked,
+.cc-bubbles.cc-menu .cc-custom-grid .quick-toggle-has-menu,
+.cc-bubbles.cc-menu .cc-custom-grid .quick-toggle-has-menu:hover,
+.cc-bubbles.cc-menu .cc-custom-grid .quick-toggle-has-menu:focus,
+.cc-bubbles.cc-menu .cc-custom-grid .quick-toggle-has-menu:active,
+.cc-bubbles.cc-menu .cc-custom-grid .quick-toggle-has-menu:checked,
+.cc-bubbles.cc-menu .cc-custom-grid .quick-toggle-has-menu .quick-toggle-menu-button,
+.cc-bubbles.cc-menu .cc-custom-grid .quick-toggle-has-menu .quick-toggle-menu-button:hover,
+.cc-bubbles.cc-menu .cc-custom-grid .quick-toggle-has-menu .quick-toggle-menu-button:focus,
+.cc-bubbles.cc-menu .cc-custom-grid .quick-toggle-has-menu .quick-toggle-menu-button:active {
+    background-color: transparent !important;
+    background-gradient-direction: none;
+    background-gradient-start: rgba(0, 0, 0, 0);
+    background-gradient-end: rgba(0, 0, 0, 0);
+    border-color: transparent !important;
+    box-shadow: none !important;
+}
+
+/* --------------------------------------------------------------------------
+ * Adopted Quick Settings and third-party Quick Toggles
+ *
+ * Their glyphs and labels come from the Shell and from other extensions, so
+ * they carry none of our icon names and cannot be paired here. Their symbolic
+ * glyphs can be recolored through CSS, so adopted controls use the same blue
+ * icon marker as extension-built controls regardless of their source.
+ * -------------------------------------------------------------------------- */
+
+/* Third-party toggles use symbolic glyphs, so the shared icon-marker rule
+ * can apply the same blue tint without needing per-extension icon files. */
+.cc-custom-grid .quick-toggle .quick-toggle-icon {
+    -st-icon-style: symbolic;
+}
+
+.cc-theme-light .cc-custom-grid .quick-toggle .quick-toggle-icon,
+.cc-theme-light .cc-custom-grid .quick-toggle StIcon {
+    color: rgba(29, 29, 31, 0.90);
+}
+
+.cc-theme-light .cc-custom-grid .quick-toggle .quick-toggle-title {
+    color: #1d1d1f;
+}
+
+.cc-theme-light .cc-custom-grid .quick-toggle .quick-toggle-subtitle {
+    color: rgba(29, 29, 31, 0.62);
+}
+
+.cc-theme-dark .cc-custom-grid .quick-toggle .quick-toggle-icon,
+.cc-theme-dark .cc-custom-grid .quick-toggle StIcon {
+    color: rgba(245, 245, 247, 0.92);
+}
+
+.cc-theme-dark .cc-custom-grid .quick-toggle .quick-toggle-title {
+    color: #f5f5f7;
+}
+
+.cc-theme-dark .cc-custom-grid .quick-toggle .quick-toggle-subtitle {
+    color: rgba(245, 245, 247, 0.64);
+}
+
+/* The submenu arrow of a Quick Menu Toggle is its own label, so it needs the
+ * same foreground pair as the icon and the text around it. */
+.cc-theme-light .cc-custom-grid .quick-toggle-has-menu .quick-toggle-menu-button {
+    color: rgba(29, 29, 31, 0.72);
+}
+
+.cc-theme-dark .cc-custom-grid .quick-toggle-has-menu .quick-toggle-menu-button {
+    color: rgba(245, 245, 247, 0.72);
+}
+
+/* --------------------------------------------------------------------------
+ * Active functions: a blue icon, not a blue fill
+ *
+ * macOS keeps the cell's material and colours the function itself: the icon
+ * circle turns white with a blue glyph, a list row shows a blue check, and no
+ * blue tile is painted behind the control. One rule set for every material
+ * (native glass, Blur my Shell, Liquid Glass, or the fallback cards).
+ * Recording keeps its red; Done buttons stay blue because they are actions,
+ * not switched-on functions.
+ * -------------------------------------------------------------------------- */
+
+/* No blue tile under any checked control, in any material. The neutral fill of
+ * the base rules (or Blur my Shell's own) is what stays. */
+.cc-menu.cc-bubbles .cc-pill:checked,
+.cc-menu.cc-bubbles .cc-pill.bms-popup-blurred:checked,
+.cc-menu.cc-bubbles .cc-icon-button:checked,
+.cc-menu.cc-bubbles .cc-icon-button.bms-popup-blurred:checked,
+.cc-menu.cc-bubbles .cc-segment-button:checked,
+.cc-menu.cc-bubbles .cc-segment-button.bms-popup-blurred:checked,
+.cc-menu.cc-bubbles .cc-gallery-row:checked,
+.cc-menu.cc-bubbles .cc-gallery-row.bms-popup-blurred:checked,
+.cc-menu.cc-bubbles .cc-custom-grid .quick-toggle:checked,
+.cc-menu.cc-bubbles .cc-custom-grid .quick-toggle-has-menu:checked,
+.cc-menu.cc-bubbles .cc-custom-grid .quick-toggle.bms-popup-blurred:checked,
+.cc-menu.cc-bubbles .cc-custom-grid .quick-toggle-has-menu.bms-popup-blurred:checked {
+    border-color: transparent !important;
+    box-shadow: none !important;
+}
+
+/* The accent is the glyph. A wide pill's glyph lives in its white circle
+ * (base rules), a Quick Toggle's in its own icon disc; the round button and
+ * the list row carry it directly. */
+.cc-menu.cc-bubbles .cc-icon-button:checked .cc-icon-button-icon,
+.cc-menu.cc-bubbles .cc-icon-button.bms-popup-blurred:checked .cc-icon-button-icon,
+.cc-menu.cc-bubbles .cc-gallery-row:checked .cc-gallery-row-icon,
+.cc-menu.cc-bubbles .cc-gallery-row.bms-popup-blurred:checked .cc-gallery-row-icon,
+.cc-menu.cc-bubbles .cc-gallery-row:checked .cc-gallery-row-check,
+.cc-menu.cc-bubbles .cc-gallery-row.bms-popup-blurred:checked .cc-gallery-row-check {
+    color: #0a84ff !important;
+}
+
+/* A checked Quick Toggle keeps its neutral tile and takes the accent on the
+ * icon disc, like every other function. */
+.cc-menu.cc-bubbles .cc-custom-grid .quick-toggle:checked .quick-toggle-icon,
+.cc-menu.cc-bubbles .cc-custom-grid .quick-toggle-has-menu:checked .quick-toggle-icon {
+    background-color: #ffffff !important;
+    color: #0a84ff !important;
+}
+
+/* Keep Blur my Shell's backdrop blur without an extra surface tint. Active icon
+ * discs retain their explicit colours. */
+.cc-menu.cc-bubbles .bms-popup-blurred,
+.cc-menu.cc-bubbles .bms-popup-blurred:hover,
+.cc-menu.cc-bubbles .bms-popup-blurred:focus {
+    background-color: transparent !important;
+    background-image: none !important;
+    background-gradient-direction: none !important;
+}
+
+.cc-status-blur-sheet.cc-status-follow-bms.bms-popup-blur-target {
+    background-color: transparent !important;
+    background-image: none !important;
+    background-gradient-direction: none !important;
+    border-color: rgba(255, 255, 255, 0.20) !important;
+}
+
+/* The airplane glyph follows the adaptive foreground while inactive. Its
+ * checked state keeps the shared blue-on-white active treatment. */
+.cc-menu.cc-theme-light.cc-bubbles .cc-custom-grid .quick-toggle.cc-airplane-mode-toggle .quick-toggle-icon,
+.cc-menu.cc-theme-light.cc-bubbles .cc-custom-grid .quick-toggle-has-menu.cc-airplane-mode-toggle .quick-toggle-icon {
+    background-color: rgba(0, 0, 0, 0.08) !important;
+    color: #1d1d1f !important;
+}
+
+.cc-menu.cc-theme-light.cc-bubbles .cc-custom-grid .quick-toggle.cc-airplane-mode-toggle:checked .quick-toggle-icon,
+.cc-menu.cc-theme-light.cc-bubbles .cc-custom-grid .quick-toggle-has-menu.cc-airplane-mode-toggle:checked .quick-toggle-icon {
+    background-color: #ffffff !important;
+    color: #0a84ff !important;
+}
+
+/* Spotlight's results already sit over its glass surface; do not layer a
+ * second tint on the result body. */
+.cc-spot-column.cc-glass-active .cc-spot-body,
+.cc-spot-panel.cc-spot-light .cc-spot-body {
+    background-color: transparent;
+}
+
+/* A Liquid Glass host adds its fill on this child layer. When BMS owns the
+ * blur, clear that second layer too so the same tile is not tinted twice. */
+.cc-menu.cc-bubbles .bms-popup-blurred .cc-tile-tint {
+    background-color: transparent !important;
+    background-image: none !important;
+    background-gradient-direction: none !important;
+    background-gradient-start: transparent !important;
+    background-gradient-end: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+}
+
+/* Spotlight bubbles are also BMS targets. Override its opaque theme veil even
+ * when the native glass renderer is unavailable; the blur itself remains BMS's. */
+.cc-spot-column .cc-spot-panel.bms-popup-blurred,
+.cc-spot-column .cc-spot-circle.bms-popup-blurred {
+    background-color: transparent !important;
+    background-image: none !important;
+    background-gradient-direction: none !important;
+}
+
+/* The wide pill's accent circle: white disc, blue glyph. */
+.cc-menu.cc-bubbles .cc-pill:checked .cc-pill-icon-circle,
+.cc-menu.cc-bubbles .cc-pill.bms-popup-blurred:checked .cc-pill-icon-circle {
+    background-color: #ffffff !important;
+    color: #0a84ff !important;
+}
+
+/* Recording is the one function that is not blue. */
+.cc-menu.cc-bubbles .cc-record-button.cc-recording,
+.cc-menu.cc-bubbles .cc-record-button.cc-recording.bms-popup-blurred {
+    background-color: rgba(255, 255, 255, 0.92) !important;
+    border-color: rgba(0, 0, 0, 0.12) !important;
+    color: #ff453a !important;
+}
+
+/* --------------------------------------------------------------------------
+ * Liquid Glass paints the fill of our tiles on the tint layer, because it
+ * clears the background of every StButton. That layer stays neutral on a
+ * switched-on control: the accent is the glyph, not a blue tile.
+ * -------------------------------------------------------------------------- */
+
+/* An adopted toggle is a plain StButton with no tile layer of ours, so Liquid
+ * Glass clears any fill away. Its icon disc still carries the blue glyph; the
+ * white disc is what the accent needs to read against the glass. */
+.cc-menu.cc-glass-host .cc-custom-grid .quick-toggle:checked .quick-toggle-icon,
+.cc-menu.cc-glass-host .cc-custom-grid .quick-toggle-has-menu:checked .quick-toggle-icon {
+    background-color: #ffffff !important;
+    color: #0a84ff !important;
+}
+
+
+/* State treatment shared by extension pills, native Quick Settings and
+ * third-party Quick Toggles. Off uses a translucent marker and white glyph;
+ * on uses a white marker and blue glyph. */
+.cc-menu.cc-bubbles .cc-pill .cc-pill-icon-circle {
+    background-color: rgba(255, 255, 255, 0.18) !important;
+    color: #ffffff !important;
+}
+
+.cc-menu.cc-bubbles .cc-pill:checked .cc-pill-icon-circle,
+.cc-menu.cc-bubbles .cc-pill.bms-popup-blurred:checked .cc-pill-icon-circle {
+    background-color: #ffffff !important;
+    color: #0a84ff !important;
+}
+
+/* Wi-Fi's connected pseudo-class is more specific than the shared state; keep
+ * its disc white too, so the blue mark never turns into a blue button. */
+.cc-menu.cc-bubbles .cc-wifi-pill:checked:not(.cc-connected) .cc-pill-icon-circle,
+.cc-menu.cc-bubbles .cc-wifi-pill.bms-popup-blurred:checked:not(.cc-connected) .cc-pill-icon-circle,
+.cc-menu.cc-bubbles .cc-wifi-pill.cc-connected .cc-pill-icon-circle,
+.cc-menu.cc-bubbles .cc-wifi-pill.bms-popup-blurred.cc-connected .cc-pill-icon-circle {
+    background-color: #ffffff !important;
+    color: #0a84ff !important;
+}
+
+/* Every active round control uses a white disc and blue glyph. Dark Mode is
+ * the exception: its black glyph shows that the dark appearance is selected. */
+.cc-menu.cc-bubbles .cc-icon-button:checked,
+.cc-menu.cc-bubbles .cc-icon-button.bms-popup-blurred:checked {
+    background-color: #ffffff !important;
+    color: #0a84ff !important;
+}
+
+.cc-menu.cc-bubbles .cc-icon-button:checked .cc-icon-button-icon,
+.cc-menu.cc-bubbles .cc-icon-button.bms-popup-blurred:checked .cc-icon-button-icon {
+    color: #0a84ff !important;
+}
+
+.cc-menu.cc-bubbles .cc-darkmode-button:checked,
+.cc-menu.cc-bubbles .cc-darkmode-button.bms-popup-blurred:checked {
+    background-color: #ffffff !important;
+    color: #111111 !important;
+}
+
+.cc-menu.cc-bubbles .cc-darkmode-button:checked .cc-icon-button-icon,
+.cc-menu.cc-bubbles .cc-darkmode-button.bms-popup-blurred:checked .cc-icon-button-icon {
+    color: #111111 !important;
+}
+
+/* Liquid Glass clears the button's own fill, so paint the active white disc on
+ * its dedicated tint layer as well. */
+.cc-bubbles.cc-glass-active .cc-icon-button:checked .cc-tile-tint,
+.cc-menu.cc-glass-host .cc-icon-button:checked .cc-tile-tint {
+    background-color: #ffffff !important;
+    background-gradient-direction: none !important;
+    background-gradient-start: #ffffff !important;
+    background-gradient-end: #ffffff !important;
+    border-color: transparent !important;
+    box-shadow: none !important;
+}
+
+/* Caffeine and all adopted Quick Settings share GNOME's Quick Toggle icon. */
+.cc-menu.cc-bubbles .cc-custom-grid .quick-toggle .quick-toggle-icon,
+.cc-menu.cc-bubbles .cc-custom-grid .quick-toggle-has-menu .quick-toggle-icon {
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border-radius: 999px;
+    background-color: rgba(255, 255, 255, 0.18) !important;
+    color: #ffffff !important;
+    icon-size: 18px;
+    -st-icon-style: symbolic;
+}
+
+.cc-menu.cc-bubbles .cc-custom-grid .quick-toggle:checked .quick-toggle-icon,
+.cc-menu.cc-bubbles .cc-custom-grid .quick-toggle.bms-popup-blurred:checked .quick-toggle-icon,
+.cc-menu.cc-bubbles .cc-custom-grid .quick-toggle-has-menu:checked .quick-toggle-icon,
+.cc-menu.cc-bubbles .cc-custom-grid .quick-toggle-has-menu.bms-popup-blurred:checked .quick-toggle-icon {
+    background-color: #ffffff !important;
+    color: #0a84ff !important;
+}
+
+/* Clock notifications popup — liquid glass sheet follows the popup; the popup
+ * itself carries no panel backdrop of its own. */
+.cc-clock-notifications-root,
+.cc-clock-notifications-content {
+    background-color: transparent;
+    background-image: none;
+    border: none;
+    box-shadow: none;
+}
+
+.cc-clock-notifications-content {
+    padding: 8px;
+    spacing: 8px;
+}
+
+.cc-clock-notifications-empty {
+    /* Idle text only, no background. */
+}
+
+.cc-clock-notifications-clear-button {
+    background-color: transparent;
+    background-image: none;
+    border: none;
+    box-shadow: none;
+    padding: 0;
+    margin: 0;
+    min-width: 0;
+    min-height: 0;
+}
+
+.cc-clock-notifications-clear-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.92);
+}
+
+.cc-clock-notification-tile {
+    background-color: transparent;
+    background-image: none;
+    border: none;
+    box-shadow: none;
+    padding: 6px;
+    spacing: 6px;
+    border-radius: 12px;
+}
+
+.cc-clock-notification-icon {
+    icon-size: 16px;
+    color: rgba(255, 255, 255, 0.92);
+}
+
+.cc-clock-notification-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.97);
+}
+
+.cc-clock-notification-subtitle {
+    font-size: 11px;
+    color: rgba(255, 255, 255, 0.62);
+}
+
+
+/* Compact two-column picker layout */
+.cc-cards-picker {
+    spacing: 12px;
+}
+
+.cc-cards-sidebar {
+    min-width: 150px;
+    max-width: 170px;
+    spacing: 6px;
+}
+
+.cc-cards-search {
+    margin-bottom: 6px;
+}
+
+.cc-cards-category {
+    border-radius: 10px;
+    padding: 6px 10px;
+    font-size: 12px;
+}
+
+.cc-cards-category:checked {
+    background-color: rgba(255, 255, 255, 0.16);
+}
+
+.cc-cards-main {
+    spacing: 8px;
+    min-width: 320px;
+}
+
+/* Edit mode visual cues */
+.cc-editing .cc-built-in-frame,
+.cc-editing .cc-custom-grid > * {
+    transition-duration: 120ms;
+}
+
+.cc-drop-placeholder {
+    background-color: rgba(120, 170, 255, 0.22);
+    border: 1px dashed rgba(120, 170, 255, 0.6);
+    border-radius: 12px;
+}
+
+.cc-dragging {
+    /* highlight while dragging */
+}
+
+/* Edit badge (minus on active cards) */
+.cc-edit-badge {
+    background-color: rgba(255, 69, 58, 0.9);
+    border-radius: 999px;
+    min-width: 18px;
+    min-height: 18px;
+    color: #fff;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+/* ===== Notification Center (merged into macos-cc-gnome) ===== */
+/* Important: keep this section with the extension. The drawer, cards,
+ * banner and scroll bar depend on these classes. */
+/* macOS Notification Center Sidebar for macos-nc-gnome */
+
+/* 1. Transparent popover container (Zero enclosing dark background) */
+.mac-nc-datemenu,
+.mac-nc-datemenu.popup-menu-content,
+.mac-nc-datemenu .popup-menu-content,
+.popup-menu-content.mac-nc-datemenu,
+.popup-menu-boxpointer.mac-nc-datemenu,
+.datemenu-popover.mac-nc-datemenu,
+.datemenu-popover.mac-nc-datemenu.popup-menu-content,
+.datemenu-popover.mac-nc-datemenu .popup-menu-content,
+.bms-popup-background-dark .mac-nc-datemenu,
+.bms-popup-background-dark .mac-nc-datemenu.popup-menu-content,
+.bms-popup-background-dark .mac-nc-datemenu .popup-menu-content,
+.bms-popup-background-dark .popup-menu-boxpointer.mac-nc-datemenu,
+.bms-popup-background-dark .datemenu-popover.mac-nc-datemenu,
+.bms-popup-surface-dark .mac-nc-datemenu,
+.bms-popup-surface-dark .mac-nc-datemenu.popup-menu-content,
+.bms-popup-surface-dark .mac-nc-datemenu .popup-menu-content,
+.bms-popup-surface-dark .popup-menu-boxpointer.mac-nc-datemenu,
+.bms-popup-surface-dark .datemenu-popover.mac-nc-datemenu {
+    -arrow-background-color: transparent !important;
+    -arrow-border-color: transparent !important;
+    -arrow-border-width: 0px !important;
+    -arrow-border-radius: 0px !important;
+    -boxpointer-gap: 0px !important;
+    background-color: transparent !important;
+    background-color: transparent !important;
+    border: none !important;
+    border-image: none !important;
+    background-image: none !important;
+    box-shadow: none !important;
+    border-radius: 0px !important;
+    padding: 0px !important;
+    margin: 0px !important;
+}
+
+/* 2. Main Root Container */
+.mac-nc-sidebar {
+    padding: 10px;
+    width: 370px;
+    min-width: 370px;
+    max-width: 370px;
+    /* No drawer background and no blur behind it: BMS is kept for the cards
+     * and the banner only. */
+    background-color: transparent !important;
+    background-image: none !important;
+    border: none !important;
+    border-radius: 26px;
+    box-shadow: none !important;
+}
+
+.mac-nc-scroll {
+    max-height: 900px;
+    padding-right: 0px;
+}
+
+/* Page scrollbar, macOS 27 style: always visible (the policy is ALWAYS
+ * in nc.js), thin, with a clear handle on a faint track. It overlays the
+ * content, so it never squeezes the widgets. */
+/* No scrollbar in the drawer: the page scrolls with the wheel or the
+ * trackpad only. */
+.mac-nc-scroll StScrollBar {
+    padding: 0px;
+    margin: 0px;
+    width: 0px;
+    min-width: 0px;
+    max-width: 0px;
+    opacity: 0;
+}
+
+.mac-nc-scroll StScrollBar StBin#trough {
+    background-color: rgba(255, 255, 255, 0.08) !important;
+    border: none !important;
+    border-radius: 4px !important;
+}
+
+.mac-nc-scroll StScrollBar StButton#vhandle {
+    background-color: rgba(255, 255, 255, 0.45) !important;
+    border-radius: 4px !important;
+    border: none !important;
+    width: 8px !important;
+    min-width: 8px !important;
+    max-width: 8px !important;
+    margin: 0px !important;
+}
+
+.mac-nc-scroll StScrollBar StButton#vhandle:hover,
+.mac-nc-scroll StScrollBar StButton#vhandle:active {
+    background-color: rgba(255, 255, 255, 0.75) !important;
+}
+
+.mac-nc-content {
+    spacing: 12px;
+    width: 350px;
+    min-width: 350px;
+    max-width: 350px;
+}
+
+.mac-nc-section {
+    spacing: 8px;
+    width: 350px;
+    min-width: 350px;
+    max-width: 350px;
+}
+
+.mac-nc-notif-list {
+    spacing: 8px;
+    width: 350px;
+    min-width: 350px;
+    max-width: 350px;
+}
+
+.mac-nc-section-header,
+.mac-nc-notif-header {
+    padding: 2px 4px;
+}
+
+.mac-nc-section-title {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.65);
+}
+
+.mac-nc-clear-btn {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 3px 10px;
+    border-radius: 12px;
+    background-color: rgba(255, 255, 255, 0.14);
+    color: #ffffff;
+}
+.mac-nc-clear-btn:hover {
+    background-color: rgba(255, 255, 255, 0.25);
+}
+
+/* Clear All has no fill once a provider blurs it, like the cards. */
+.mac-nc-clear-btn.mac-nc-glass-pod.bms-popup-blurred,
+.mac-nc-sidebar.mac-nc-glass-active .mac-nc-clear-btn.mac-nc-glass-pod,
+.mac-nc-sidebar.mac-nc-blurred-elsewhere .mac-nc-clear-btn.mac-nc-glass-pod {
+    background-color: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+}
+
+/* 3. Base Floating Glass Cards
+ *
+ * The notification cards are glass "pods": nc.js tags them with
+ * `mac-nc-glass-pod`. macOS CC glass collects these pods via MenuGlass;
+ * BMS blurs pods that carry `bms-popup-blur-target`. Two consequences:
+ *
+ *  - The drawn corner MUST match the glass corner
+ *    (32.5px, kept from the control-centre tiles). The provider paints its
+ *    rounded region on the card's own box: with a smaller radius here the
+ *    drawing can stick out and the corners look broken.
+ *  - The base colour stays as the plain fill when no provider runs, so it uses
+ *    the same recipe as the Control Centre tiles (a light 8% base plus a 1px
+ *    hairline). A fully transparent pod would composite a dark ancestor instead.
+ *
+ * No `transition` here on purpose: GNOME Shell's CSS has no transitions, the
+ * animations are written in JS.
+ */
+.mac-nc-card {
+    border-radius: 32.5px;
+    padding: 12px;
+    background-color: rgba(255, 255, 255, 0.08) !important;
+    border: 1px solid rgba(255, 255, 255, 0.18) !important;
+    box-shadow: none !important;
+    color: #ffffff;
+}
+
+.mac-nc-card:hover {
+    background-color: rgba(255, 255, 255, 0.14) !important;
+    border-color: rgba(255, 255, 255, 0.26) !important;
+}
+
+.mac-nc-card-inner {
+    spacing: 6px;
+}
+
+.mac-nc-square {
+    width: 169px;
+    min-width: 169px;
+    max-width: 169px;
+    height: 168px;
+    min-height: 168px;
+    max-height: 168px;
+}
+
+.mac-nc-wide {
+    width: 350px;
+}
+
+/* No white background in light theme. BMS and the shell theme paint light
+   fills; force transparent so only the glass shows. */
+.bms-popup-background-light .mac-nc-datemenu,
+.bms-popup-surface-light .mac-nc-datemenu,
+.bms-popup-background-light .popup-menu-content.mac-nc-datemenu,
+.bms-popup-surface-light .popup-menu-content.mac-nc-datemenu {
+    -arrow-background-color: transparent !important;
+    background-color: transparent !important;
+    background-color: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+}
+/* When macOS CC glass is on, pods lose their fill. */
+.mac-nc-card.mac-nc-glass-on,
+.mac-nc-sidebar.mac-nc-glass-active .mac-nc-card.mac-nc-glass-pod,
+.mac-nc-sidebar.mac-nc-blurred-elsewhere .mac-nc-card.mac-nc-glass-pod {
+    background-color: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+}
+.mac-nc-notif-card.mac-nc-glass-on,
+.mac-nc-empty-card.mac-nc-glass-on,
+.mac-nc-more-notifs-btn.mac-nc-glass-on {
+    background-color: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+}
+/* A dark-text card must keep its light fill even when glass is on: with a
+ * transparent fill, dark text over a bright blurred backdrop still reads,
+ * but dark text over a glass that shows a bright window edge needs the
+ * 0.72 white fill added by the dark-text rule below. */
+.mac-nc-notif-card.mac-nc-glass-on.mac-nc-dark-text {
+    background-color: rgba(255, 255, 255, 0.72) !important;
+    border: 1px solid rgba(0, 0, 0, 0.12) !important;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.10) !important;
+}
+/* Defence against shell themes that target toggle children */
+.mac-nc-card.mac-nc-glass-pod > StBoxLayout,
+.mac-nc-sidebar .mac-nc-glass-pod > StBoxLayout {
+    padding-left: 0px !important;
+}
+
+/* While one of those pods is showing a panel it must be free to grow: St's
+ * max-height is a cap on the natural height, not a suggestion (see the comment
+ * in pannelli.js), and every panel is taller than the square. The width has to
+ * stay wide enough for the row; with its row-mate hidden the card expands to
+ * the whole row anyway. */
+.mac-nc-square-open {
+    width: 350px;
+}
+
+/* 4. Notifications */
+.mac-nc-notif-card {
+    padding: 12px 20px 14px 20px !important;
+    border-radius: 20px !important;
+    background-color: rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.20);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+    width: auto !important;
+    min-width: 0px !important;
+    max-width: none !important;
+    height: auto !important;
+    min-height: 58px !important;
+    max-height: none !important;
+    color: #ffffff;
+}
+
+.mac-nc-sidebar.mac-nc-glass-active .mac-nc-notif-card.mac-nc-glass-pod,
+.mac-nc-sidebar.mac-nc-blurred-elsewhere .mac-nc-notif-card.mac-nc-glass-pod,
+.mac-nc-notif-card.mac-nc-glass-pod.bms-popup-blurred {
+    background-color: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: 20px !important;
+    height: auto !important;
+    min-height: 58px !important;
+    max-height: none !important;
+    padding: 12px 20px 14px 20px !important;
+}
+
+.mac-nc-notif-card:hover {
+    background-color: rgba(255, 255, 255, 0.18);
+    border-color: rgba(255, 255, 255, 0.28);
+}
+
+.mac-nc-notif-box {
+    spacing: 3px;
+    width: 310px;
+    min-width: 310px;
+    max-width: 310px;
+    height: auto !important;
+    max-height: none !important;
+    padding-bottom: 2px;
+}
+
+.mac-nc-notif-top {
+    spacing: 8px;
+    margin-bottom: 2px;
+    width: 306px;
+}
+
+.mac-nc-notif-icon {
+    icon-size: 16px;
+    width: 16px;
+    height: 16px;
+    color: #ffffff;
+}
+
+.mac-nc-notif-app {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    opacity: 0.75;
+    color: #ffffff;
+}
+
+.mac-nc-notif-time {
+    font-size: 10px;
+    opacity: 0.55;
+    color: #ffffff;
+}
+
+.mac-nc-notif-close {
+    width: 22px;
+    height: 22px;
+    border-radius: 119px;
+    padding: 0;
+    background-color: rgba(255, 255, 255, 0.15);
+    opacity: 0.7;
+}
+/* The X is always there (macOS 27 style quick actions): clear on hover,
+ * faint at rest, and a bigger hit area than the glyph. */
+.mac-nc-notif-close {
+    margin-left: 4px;
+}
+.mac-nc-notif-close:hover {
+    background-color: rgba(255, 69, 58, 0.85);
+    opacity: 1;
+}
+
+.mac-nc-mini-icon {
+    icon-size: 10px;
+    width: 10px;
+    height: 10px;
+    color: #ffffff;
+}
+
+.mac-nc-notif-title {
+    font-size: 12px;
+    font-weight: 700;
+    margin-top: 1px;
+    color: #ffffff;
+}
+
+.mac-nc-notif-body {
+    font-size: 11px;
+    opacity: 0.82;
+    margin-top: 1px;
+    color: #ffffff;
+}
+
+.mac-nc-empty-card {
+    padding: 12px 22px;
+    spacing: 10px;
+    border-radius: 32.5px;
+    background-color: rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.20);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+    width: 350px;
+    min-width: 350px;
+    max-width: 350px;
+    min-height: 52px;
+    max-height: 52px;
+    color: #ffffff;
+}
+
+.mac-nc-sidebar.mac-nc-glass-active .mac-nc-empty-card.mac-nc-glass-pod,
+.mac-nc-sidebar.mac-nc-blurred-elsewhere .mac-nc-empty-card.mac-nc-glass-pod,
+.mac-nc-empty-card.mac-nc-glass-pod.bms-popup-blurred {
+    background-color: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: 32.5px !important;
+}
+
+.mac-nc-empty-card:hover {
+    background-color: rgba(255, 255, 255, 0.16);
+}
+
+.mac-nc-empty-icon {
+    icon-size: 16px;
+    width: 16px;
+    height: 16px;
+    opacity: 0.6;
+    color: #ffffff;
+}
+
+.mac-nc-empty-notif {
+    font-size: 12px;
+    opacity: 0.65;
+    color: #ffffff;
+}
+
+.mac-nc-more-notifs-btn {
+    padding: 10px 22px;
+    border-radius: 32.5px;
+    background-color: rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.20);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+    width: 350px;
+    min-width: 350px;
+    max-width: 350px;
+    min-height: 48px;
+    max-height: 48px;
+}
+
+.mac-nc-sidebar.mac-nc-glass-active .mac-nc-more-notifs-btn.mac-nc-glass-pod,
+.mac-nc-sidebar.mac-nc-blurred-elsewhere .mac-nc-more-notifs-btn.mac-nc-glass-pod,
+.mac-nc-more-notifs-btn.mac-nc-glass-pod.bms-popup-blurred {
+    background-color: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: 32.5px !important;
+}
+
+.mac-nc-more-notifs-btn:hover {
+    background-color: rgba(255, 255, 255, 0.18);
+    border-color: rgba(255, 255, 255, 0.28);
+}
+.mac-nc-more-label {
+    font-size: 11px;
+    font-weight: 600;
+    color: #ffffff;
+}
+
+/* 5. Common Card Headers */
+.mac-nc-card-header {
+    spacing: 6px;
+}
+
+.mac-nc-card-title {
+    font-size: 12px;
+    font-weight: 700;
+    color: #ffffff;
+}
+
+.mac-nc-mini-white {
+    icon-size: 12px;
+    width: 12px;
+    height: 12px;
+    color: #ffffff;
+}
+
+/* 6. Calendar Widget (Real Interactive Month Grid) */
+.mac-nc-calendar-card {
+    padding: 8px 10px;
+}
+
+.mac-nc-cal-month-title {
+    font-size: 11px;
+    font-weight: 700;
+    color: #ff453a !important;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+}
+
+.mac-nc-cal-grid {
+    spacing: 2px;
+    margin-top: 2px;
+}
+
+.mac-nc-cal-row {
+    spacing: 2px;
+}
+
+.mac-nc-cal-header-day {
+    font-size: 9px;
+    font-weight: 700;
+    opacity: 0.55;
+    color: #ffffff;
+    width: 18px;
+    text-align: center;
+}
+
+.mac-nc-cal-cell {
+    width: 18px;
+    height: 18px;
+}
+
+.mac-nc-cal-day-label {
+    font-size: 10px;
+    font-weight: 500;
+    color: #ffffff;
+    text-align: center;
+}
+
+.mac-nc-cal-other-month {
+    opacity: 0.3;
+}
+
+.mac-nc-cal-today-bubble {
+    background-color: #ff453a !important;
+    border-radius: 119px;
+    width: 18px;
+    height: 18px;
+    color: #ffffff !important;
+    font-weight: 700 !important;
+}
+
+.mac-nc-cal-event {
+    font-size: 10px;
+    font-weight: 600;
+    opacity: 0.85;
+    margin-top: 2px;
+    color: #ffffff;
+}
+
+/* 7. Tasks Widget */
+.mac-nc-reminders-card {
+    padding: 10px 12px;
+}
+
+.mac-nc-reminders-icon-bg {
+    width: 20px;
+    height: 20px;
+    border-radius: 6px;
+    background-color: #ff9f0a;
+}
+
+.mac-nc-reminders-list {
+    spacing: 4px;
+}
+
+.mac-nc-check-icon {
+    icon-size: 14px;
+    width: 14px;
+    height: 14px;
+    color: #30d158;
+}
+
+.mac-nc-reminders-status {
+    font-size: 12px;
+    font-weight: 700;
+    color: #30d158;
+}
+
+.mac-nc-reminders-sub {
+    font-size: 10px;
+    opacity: 0.65;
+    color: #ffffff;
+}
+
+/* 8. System Activity Card */
+.mac-nc-stocks-card {
+    min-height: 84px;
+    height: 84px;
+    padding: 10px 14px;
+}
+
+.mac-nc-stocks-card-open {
+    min-height: 84px;
+    padding: 10px 14px;
+}
+
+.mac-nc-stocks-icon {
+    icon-size: 14px;
+    width: 14px;
+    height: 14px;
+    color: #0a84ff;
+}
+
+.mac-nc-stocks-status {
+    font-size: 9px;
+    font-weight: 700;
+    opacity: 0.6;
+    letter-spacing: 0.4px;
+    color: #ffffff;
+}
+
+.mac-nc-stocks-row {
+    spacing: 12px;
+    margin-top: 4px;
+}
+
+.mac-nc-stock-col {
+    spacing: 1px;
+}
+
+.mac-nc-stock-sym {
+    font-size: 9px;
+    font-weight: 700;
+    opacity: 0.65;
+    color: #ffffff;
+}
+
+.mac-nc-stock-price {
+    font-size: 13px;
+    font-weight: 700;
+    color: #ffffff;
+}
+
+.mac-nc-stock-delta {
+    font-size: 9px;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 6px;
+    margin-top: 2px;
+}
+
+.mac-nc-stock-delta.positive {
+    background-color: rgba(48, 209, 88, 0.25);
+    color: #30d158;
+}
+
+.mac-nc-stock-delta.negative {
+    background-color: rgba(255, 69, 58, 0.25);
+    color: #ff453a;
+}
+
+/* 9. Weather Card */
+.mac-nc-weather-card {
+    min-height: 114px;
+    height: 114px;
+    padding: 10px 14px;
+}
+
+.mac-nc-weather-card-open {
+    padding: 10px 14px;
+    min-height: 114px;
+}
+
+.mac-nc-weather-city {
+    font-size: 14px;
+    font-weight: 700;
+    color: #ffffff;
+}
+
+.mac-nc-weather-condition {
+    font-size: 10px;
+    opacity: 0.75;
+    color: #ffffff;
+}
+
+.mac-nc-weather-temp {
+    font-size: 26px;
+    font-weight: 300;
+    margin-right: 8px;
+    color: #ffffff;
+}
+
+.mac-nc-weather-big-icon {
+    icon-size: 28px;
+    width: 28px;
+    height: 28px;
+    color: #ffd60a;
+}
+
+.mac-nc-weather-forecast-row {
+    spacing: 6px;
+    margin-top: 8px;
+    min-height: 48px;
+}
+
+.mac-nc-forecast-pill {
+    spacing: 3px;
+    padding: 4px 2px;
+    border-radius: 12px;
+    background-color: rgba(255, 255, 255, 0.08);
+}
+
+.mac-nc-forecast-time {
+    font-size: 9px;
+    font-weight: 600;
+    opacity: 0.75;
+    text-align: center;
+    color: #ffffff;
+}
+
+.mac-nc-forecast-icon {
+    icon-size: 14px;
+    width: 14px;
+    height: 14px;
+    text-align: center;
+    color: #ffd60a;
+}
+
+.mac-nc-forecast-temp {
+    font-size: 10px;
+    font-weight: 700;
+    text-align: center;
+    color: #ffffff;
+}
+
+/* 10. Music Card */
+.mac-nc-podcasts-card {
+    background-image: linear-gradient(135deg, rgba(88, 52, 196, 0.88), rgba(138, 92, 246, 0.88)) !important;
+    border: 1px solid rgba(255, 255, 255, 0.25) !important;
+    color: #ffffff;
+    padding: 10px 12px;
+}
+
+.mac-nc-card-title-white {
+    font-size: 12px;
+    font-weight: 700;
+    color: #ffffff;
+}
+
+/* The music pod: the cover centred and big, the name under it, and the
+ * transport at the bottom. The cover and the name are one block, and that
+ * whole block is the easy target that opens the panel.
+ *
+ * Like the big one in the panel, the artwork is the BACKGROUND of the box:
+ * St crops it with the rounded corners and keeps it centred whatever its
+ * proportions are. */
+/* The artwork of the closed pod.
+ *
+ * The negative margins are not decoration: St centres a child of a vertical
+ * box with its own content box, which leaves the artwork six pixels to the
+ * right of the middle of the pod (measured: the block is centred, the
+ * artwork is +6px). A margin of -12px on both sides moves it back by six,
+ * because St compensates the margin by half in the centring. */
+/* St centres every child of a vertical box six pixels too far to the right
+ * (measured on the artwork of the music pod and on the panel of the
+ * widgets). The way to undo it is a margin on the right of the box: it
+ * shortens the space the children are centred in, and the six pixels move
+ * with it. A margin survives the layout, a translation does not. */
+.mac-nc-music-area {
+    spacing: 4px;
+    margin-right: 12px;
+}
+
+.mac-nc-music-art {
+    width: 84px;
+    height: 84px;
+    border-radius: 21px;
+    background-color: rgba(255, 255, 255, 0.12);
+    /* A dark cover would otherwise vanish on the glass: the hairline keeps
+     * the shape of the picture readable. */
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    margin: 2px 0px 0px 0px;
+}
+
+.mac-nc-music-title {
+    font-size: 11px;
+    font-weight: 700;
+    text-align: center;
+    color: #ffffff;
+}
+
+.mac-nc-music-artist {
+    font-size: 9px;
+    text-align: center;
+    opacity: 0.85;
+    color: #ffffff;
+}
+
+.mac-nc-music-controls {
+    spacing: 0;
+}
+
+.mac-nc-music-btn {
+    width: 31px;
+    height: 31px;
+    border-radius: 16px;
+    padding: 0;
+    background-color: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+}
+
+.mac-nc-music-btn:active .mac-nc-music-icon,
+.mac-nc-music-btn:active .mac-nc-music-play-icon {
+    opacity: 0.55;
+}
+
+.mac-nc-music-icon {
+    icon-size: 15px;
+    color: #ffffff;
+}
+
+.mac-nc-music-play-icon {
+    icon-size: 17px;
+    color: #ffffff;
+}
+
+/* 11. Battery Card */
+.mac-nc-battery-card {
+    padding: 10px 12px;
+}
+
+.mac-nc-battery-icon {
+    icon-size: 14px;
+    width: 14px;
+    height: 14px;
+    color: #30d158;
+}
+
+.mac-nc-battery-list {
+    spacing: 5px;
+    margin-top: 2px;
+}
+
+.mac-nc-battery-row {
+    spacing: 6px;
+}
+
+.mac-nc-device-icon {
+    icon-size: 14px;
+    width: 14px;
+    height: 14px;
+    color: #30d158;
+}
+
+.mac-nc-device-name {
+    font-size: 10px;
+    font-weight: 500;
+    color: #ffffff;
+}
+
+.mac-nc-device-level {
+    font-size: 10px;
+    font-weight: 700;
+    color: #30d158;
+}
+
+/* 12. World Clock */
+.mac-nc-worldclock-card {
+    min-height: 66px;
+    height: 66px;
+    padding: 10px 14px;
+}
+
+.mac-nc-worldclock-card-open {
+    min-height: 66px;
+    padding: 10px 14px;
+}
+
+.mac-nc-worldclock-icon {
+    icon-size: 14px;
+    width: 14px;
+    height: 14px;
+    color: #0a84ff;
+}
+
+.mac-nc-clocks-row {
+    spacing: 8px;
+    margin-top: 4px;
+}
+
+.mac-nc-clock-col {
+    spacing: 2px;
+    padding: 4px;
+    border-radius: 14px;
+    background-color: rgba(255, 255, 255, 0.08);
+}
+
+.mac-nc-clock-city {
+    font-size: 10px;
+    font-weight: 700;
+    text-align: center;
+    color: #ffffff;
+}
+
+.mac-nc-clock-offset {
+    font-size: 8px;
+    opacity: 0.65;
+    text-align: center;
+    color: #ffffff;
+}
+
+.mac-nc-clock-time {
+    font-size: 14px;
+    font-weight: 700;
+    text-align: center;
+    margin-top: 1px;
+    color: #ffffff;
+}
+
+/* 13. Widget detail panels (Fase 2)
+ *
+ * A panel is NOT a pod: it is built inside the widget's own card, so nothing
+ * here draws a background. The Liquid Glass block the user sees behind a panel
+ * is the card's glass, which is the whole point of the rework — one glass block
+ * per widget, like the Control Centre, and the panel inherits it.
+ *
+ * Only typography, separators and the one bar that needs a colour live here.
+ */
+/* The panel lives inside the pod's own glass and has to be exactly as wide
+ * as it: with its own narrower width St leaves it off centre, and the
+ * artwork ends up a few pixels to the right of the glass. 340px is the
+ * content width of the pod (the drawer is 366px wide, the card takes it all
+ * and its padding and border take 26px).
+ *
+ * The negative margins are the same trick as the artwork of the closed pod:
+ * St centres the panel six pixels too far to the right. */
+.mac-nc-panel {
+    spacing: 2px;
+    /* The right margin moves the panel six pixels to the left, the same
+     * distance St leaves it to the right: (340 - 12) / 2 = 164, and
+     * 13 + 164 + 6 = 183, the middle of the glass. */
+    margin: 0px 12px 0px 0px;
+}
+
+/* Only the music panel is narrower than the glass: the artwork sets its
+ * width, so the title, the bar and the transport line up with the cover.
+ * Every other panel keeps the full width of the card it lives in. */
+.mac-nc-panel-music {
+    width: 304px;
+}
+
+/* The wrapper holding the card's normal content while a panel is open. It must
+ * not change anything about how that content was laid out. */
+.mac-nc-panel-main {
+    spacing: 0px;
+}
+
+.mac-nc-panel-head {
+    padding: 0px 0px 2px 0px;
+}
+
+/* macOS back affordance: chevron plus the widget's name, on a soft pill. */
+.mac-nc-panel-back {
+    padding: 2px 8px 2px 6px;
+    border-radius: 9px;
+    background-color: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+}
+
+.mac-nc-panel-back:hover {
+    background-color: rgba(255, 255, 255, 0.14) !important;
+}
+
+.mac-nc-panel-back-inner {
+    spacing: 4px;
+}
+
+.mac-nc-panel-chevron {
+    icon-size: 14px;
+    color: rgba(255, 255, 255, 0.8);
+}
+
+.mac-nc-panel-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: #ffffff;
+}
+
+.mac-nc-panel-sep {
+    height: 1px;
+    background-gradient-direction: vertical;
+    background-gradient-start: rgba(255, 255, 255, 0.16);
+    background-gradient-end: rgba(255, 255, 255, 0.08);
+    margin: 5px 2px;
+}
+
+.mac-nc-panel-section {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.6);
+    margin: 2px 0px 1px 0px;
+}
+
+.mac-nc-panel-note {
+    font-size: 11px;
+    color: rgba(255, 255, 255, 0.7);
+    padding: 4px 0px;
+}
+
+/* -------- current conditions, at the top of the weather panel -------- */
+.mac-nc-prow-now {
+    spacing: 10px;
+    padding: 2px 0px;
+}
+
+.mac-nc-pnow-text {
+    spacing: 0px;
+}
+
+.mac-nc-pbig-icon {
+    icon-size: 30px;
+    width: 34px;
+    height: 30px;
+    color: #ffffff;
+}
+
+.mac-nc-ptemp {
+    font-size: 26px;
+    font-weight: 300;
+    color: #ffffff;
+}
+
+.mac-nc-pcity {
+    font-size: 11px;
+    opacity: 0.8;
+    color: #ffffff;
+}
+
+/* -------- one row per forecast day --------
+ * The day name expands: it keeps the left edge (macOS puts the weekday there)
+ * and pushes the numbers and the bar to the right as a group. */
+.mac-nc-prow {
+    spacing: 6px;
+    padding: 3px 0px;
+}
+
+.mac-nc-pday {
+    font-size: 12px;
+    font-weight: 600;
+    color: #ffffff;
+}
+
+.mac-nc-picon {
+    icon-size: 14px;
+    width: 18px;
+    height: 14px;
+    color: rgba(255, 255, 255, 0.9);
+}
+
+.mac-nc-pmin {
+    font-size: 11px;
+    width: 30px;
+    text-align: right;
+    color: rgba(255, 255, 255, 0.7);
+}
+
+.mac-nc-pmax {
+    font-size: 11px;
+    width: 30px;
+    text-align: right;
+    color: #ffffff;
+}
+
+/* Temperature range bar: a track whose width is fixed by CSS (and must stay
+ * equal to TRACK in pannelli.js, because the segment inside is placed with
+ * plain pixel arithmetic) with the day's range painted inside the week's. */
+.mac-nc-pbar {
+    width: 150px;
+    height: 4px;
+    border-radius: 2px;
+    background-color: rgba(255, 255, 255, 0.18);
+}
+
+.mac-nc-pbar-fill {
+    height: 4px;
+    border-radius: 2px;
+}
+
+.mac-nc-pbar-freddo {
+    background-color: #64d2ff;
+}
+
+.mac-nc-pbar-fresco {
+    background-color: #40c8e0;
+}
+
+.mac-nc-pbar-mite {
+    background-color: #ffd60a;
+}
+
+.mac-nc-pbar-caldo {
+    background-color: #ff9f0a;
+}
+
+/* 14. The other six widget panels (Fase 2)
+ *
+ * Same rule as section 13: a panel lives inside the widget's own card, so
+ * nothing here paints a background. These are the rows a panel is made of.
+ */
+
+/* -------- a row that opens an application -------- */
+.mac-nc-papp {
+    padding: 5px 4px;
+    border-radius: 9px;
+    background-color: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+}
+
+.mac-nc-papp:hover {
+    background-color: rgba(255, 255, 255, 0.12) !important;
+}
+
+.mac-nc-papp-inner {
+    spacing: 8px;
+}
+
+.mac-nc-papp-icon {
+    icon-size: 14px;
+    color: rgba(255, 255, 255, 0.9);
+}
+
+.mac-nc-papp-label {
+    font-size: 12px;
+    color: #ffffff;
+}
+
+.mac-nc-papp-chevron {
+    icon-size: 12px;
+    color: rgba(255, 255, 255, 0.5);
+}
+
+/* -------- label + value -------- */
+.mac-nc-pinfo-row {
+    spacing: 8px;
+    padding: 3px 0px;
+}
+
+.mac-nc-pinfo-label {
+    font-size: 12px;
+    color: rgba(255, 255, 255, 0.8);
+}
+
+.mac-nc-pinfo-value {
+    font-size: 12px;
+    font-weight: 600;
+    color: #ffffff;
+}
+
+/* -------- a labelled bar (Performance, Battery) -------- */
+.mac-nc-pbar-row {
+    spacing: 4px;
+    padding: 4px 0px;
+}
+
+.mac-nc-pbar-head {
+    spacing: 6px;
+}
+
+.mac-nc-pbar-icon {
+    icon-size: 14px;
+    color: rgba(255, 255, 255, 0.9);
+}
+
+.mac-nc-pbar-label {
+    font-size: 12px;
+    color: #ffffff;
+}
+
+.mac-nc-pbar-value {
+    font-size: 12px;
+    font-weight: 600;
+    color: #ffffff;
+}
+
+/* The track is deliberately brighter than the old 16%: the bars sit on the
+ * glass and vanished over light artwork. The width is set inline, in pixels:
+ * see rigaBarra() in pannelli.js. */
+.mac-nc-ptrack {
+    height: 5px;
+    border-radius: 3px;
+    background-color: rgba(255, 255, 255, 0.42);
+}
+
+.mac-nc-ptrack-fill {
+    height: 5px;
+    border-radius: 3px;
+}
+
+.mac-nc-ptrack-ok {
+    background-color: #30d158;
+}
+
+.mac-nc-ptrack-warn {
+    background-color: #ffd60a;
+}
+
+.mac-nc-ptrack-hot {
+    background-color: #ff453a;
+}
+
+/* -------- transport buttons (music) --------
+ * Apple's transport is plain glyphs on the glass: no circles, no filled
+ * disc. The play glyph is the biggest one and the two skips stay quiet next
+ * to it, as on the phone. The glyphs themselves are the same files the
+ * Control Centre uses (icons-*-symbolic.svg). */
+.mac-nc-pbutton {
+    padding: 0;
+    /* The glyphs are small, the touch target is not: the buttons keep a
+     * comfortable size around them. */
+    min-width: 44px;
+    min-height: 44px;
+    background-color: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+}
+
+.mac-nc-pbutton:hover {
+    background-color: transparent !important;
+}
+
+.mac-nc-pbutton:active .mac-nc-pbutton-icon,
+.mac-nc-pbutton:active .mac-nc-pbutton-main-icon {
+    opacity: 0.55;
+}
+
+.mac-nc-pbutton-icon {
+    icon-size: 24px;
+    color: #ffffff;
+}
+
+/* The shuffle and the repeat: smaller, and quiet when they are off. */
+.mac-nc-pbutton-small {
+    min-width: 44px;
+    min-height: 44px;
+}
+
+.mac-nc-pbutton-small-icon {
+    icon-size: 22px;
+    color: #ffffff;
+}
+
+.mac-nc-pbutton-main {
+    background-color: transparent !important;
+    min-width: 52px;
+    min-height: 52px;
+}
+
+/* Play and pause are the biggest glyphs on the row, as on the phone: the two
+ * bars of the pause and the rounded triangle of the play read at a glance,
+ * while the skips stay a step smaller. */
+.mac-nc-pbutton-main-icon {
+    icon-size: 36px;
+    color: #ffffff;
+}
+
+.mac-nc-pbutton-skip {
+    min-width: 44px;
+    min-height: 44px;
+}
+
+.mac-nc-pbutton-skip-icon {
+    icon-size: 26px;
+    color: #ffffff;
+}
+
+/* Feedback on press for every glyph: shuffle and repeat had none, so they
+ * looked like they could not be clicked at all. */
+.mac-nc-pbutton:active .mac-nc-pbutton-small-icon,
+.mac-nc-pbutton:active .mac-nc-pbutton-skip-icon {
+    opacity: 0.55;
+}
+
+.mac-nc-pcontrols {
+    spacing: 22px;
+    margin-top: 16px;
+}
+
+/* The volume row at the bottom of the phone's player: speaker on the left,
+ * the slider taking the rest. */
+.mac-nc-pvol {
+    spacing: 10px;
+    margin-top: 18px;
+}
+
+.mac-nc-pvol-btn {
+    width: 30px;
+    height: 30px;
+    border-radius: 15px;
+    padding: 0;
+    background-color: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+}
+
+.mac-nc-pvol-btn:hover {
+    background-color: rgba(255, 255, 255, 0.14) !important;
+}
+
+.mac-nc-pvol-icon {
+    icon-size: 16px;
+    color: #ffffff;
+}
+
+/* The shell's Slider takes its colours from these custom properties. They are
+ * overridden here so the bar is white on the glass, like the reference, and
+ * the handle is a dot instead of the default ring. */
+.mac-nc-pvol .slider {
+    -barlevel-height: 4px;
+    -barlevel-background-color: rgba(255, 255, 255, 0.22);
+    -barlevel-active-background-color: rgba(255, 255, 255, 0.95);
+    -slider-handle-radius: 6px;
+    color: #222226;
+}
+
+/* -------- music panel: the tall Now Playing card --------
+ * The phone reads its expanded player artwork first, and the artwork is what
+ * makes the card recognisable, so it leads here too and takes the height.
+ *
+ * The artwork is painted as the BACKGROUND of the box, not as an icon inside
+ * it: that is the only way St crops it with the rounded corners and keeps it
+ * in the middle when the album art is not square (an St.Icon ignores the
+ * border-radius and spills out of the box). */
+.mac-nc-phero {
+    /* 302 + the 1px hairline = 304, the width of the panel: the artwork spans
+     * the card exactly like the one in the reference. Square, as it is on the
+     * phone: a rectangle made the cover look cropped. */
+    width: 302px;
+    height: 302px;
+    border-radius: 16px;
+    background-color: rgba(255, 255, 255, 0.10);
+    /* Same reason as the small one: a dark cover needs a hairline to keep
+     * the shape of the picture on the glass. */
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    margin-top: 4px;
+}
+
+.mac-nc-phero-generic {
+    icon-size: 96px;
+    color: rgba(255, 255, 255, 0.75);
+}
+
+/* Title and artist on the left, the "..." on the right: the row under the
+ * artwork of the phone's player is not centred. */
+.mac-nc-pnowhead {
+    spacing: 8px;
+    margin: 14px 0px 0px 0px;
+}
+
+.mac-nc-pnowtext {
+    spacing: 0px;
+}
+
+.mac-nc-pnow-more,
+.mac-nc-pnow-star {
+    width: 30px;
+    height: 30px;
+    border-radius: 15px;
+    padding: 0;
+    background-color: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+}
+
+.mac-nc-pnow-more:hover,
+.mac-nc-pnow-star:hover {
+    background-color: rgba(255, 255, 255, 0.14) !important;
+}
+
+/* A glyph, not a themed icon: the outline and the filled star are two
+ * different characters, so the state is visible under every icon theme. */
+.mac-nc-pnow-star-icon {
+    font-size: 18px;
+    color: rgba(255, 255, 255, 0.62);
+}
+
+.mac-nc-pnow-more-dots {
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    color: rgba(255, 255, 255, 0.65);
+}
+
+.mac-nc-pmusictitle {
+    font-size: 17px;
+    font-weight: 700;
+    color: #ffffff;
+}
+
+.mac-nc-partist {
+    font-size: 12px;
+    margin-top: 2px;
+    color: rgba(255, 255, 255, 0.72);
+}
+
+/* The progress line, with the elapsed time and what is left on the row under
+ * it. The width of the filled part is inline, in pixels: see the px() helper
+ * and pannelloMusica() in pannelli.js. */
+/* The 20px strip that takes the clicks; the 4px line is drawn inside it. */
+.mac-nc-pprog-hit {
+    height: 20px;
+    margin: 10px 0px 0px 0px;
+}
+
+.mac-nc-pprog {
+    height: 4px;
+    border-radius: 2px;
+    background-color: rgba(255, 255, 255, 0.40);
+}
+
+.mac-nc-pprog-fill {
+    height: 4px;
+    border-radius: 2px;
+    background-color: rgba(255, 255, 255, 0.98);
+}
+
+/* The white dot on the edge of the played part, as in the reference. The
+ * negative margin centres it on the edge instead of sitting next to it. */
+.mac-nc-pprog-knob {
+    width: 12px;
+    height: 12px;
+    border-radius: 6px;
+    margin-left: -6px;
+}
+
+.mac-nc-ptimes {
+    margin: 8px 0px 0px 0px;
+}
+
+.mac-nc-p-elapsed {
+    font-size: 11px;
+    font-weight: 600;
+    width: 46px;
+    text-align: left;
+    color: rgba(255, 255, 255, 0.78);
+}
+
+.mac-nc-p-remaining {
+    font-size: 11px;
+    font-weight: 600;
+    text-align: right;
+    color: rgba(255, 255, 255, 0.78);
+}
+
+/* -------- month grid, panel size -------- */
+.mac-nc-pmonth {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+    color: #ffffff;
+    margin: 2px 0px 4px 0px;
+}
+
+.mac-nc-pweek {
+    spacing: 2px;
+    margin-bottom: 2px;
+}
+
+.mac-nc-pweek-day {
+    width: 32px;
+    font-size: 9px;
+    font-weight: 700;
+    opacity: 0.55;
+    text-align: center;
+    color: #ffffff;
+}
+
+.mac-nc-pcal {
+    spacing: 2px;
+}
+
+.mac-nc-pcal-row {
+    spacing: 2px;
+}
+
+.mac-nc-pcal-cell {
+    width: 32px;
+    height: 32px;
+}
+
+.mac-nc-pcal-day {
+    font-size: 12px;
+    font-weight: 500;
+    text-align: center;
+    color: #ffffff;
+}
+
+.mac-nc-pcal-other {
+    opacity: 0.3;
+}
+
+/* Same red the card uses for today, bigger. */
+.mac-nc-pcal-today {
+    background-color: #ff453a !important;
+    border-radius: 13px;
+    width: 26px;
+    height: 26px;
+    color: #ffffff !important;
+    font-weight: 700 !important;
+}
+
+/* -------- one event -------- */
+.mac-nc-pevent {
+    spacing: 8px;
+    padding: 2px 0px;
+}
+
+.mac-nc-ptime {
+    font-size: 12px;
+    font-weight: 600;
+    width: 48px;
+    color: #ffffff;
+}
+
+.mac-nc-psummary {
+    font-size: 12px;
+    color: rgba(255, 255, 255, 0.85);
+}
+
+/* -------- battery -------- */
+.mac-nc-pbattery {
+    spacing: 2px;
+}
+
+.mac-nc-pbattery-state {
+    font-size: 11px;
+    font-weight: 600;
+    opacity: 0.8;
+    color: #ffffff;
+    padding-bottom: 2px;
+}
+
+/* -------- world clock -------- */
+.mac-nc-pclock {
+    spacing: 10px;
+    padding: 5px 0px;
+}
+
+.mac-nc-pclock-city {
+    font-size: 13px;
+    font-weight: 600;
+    color: #ffffff;
+}
+
+.mac-nc-pclock-offset {
+    font-size: 10px;
+    opacity: 0.65;
+    color: #ffffff;
+}
+
+.mac-nc-pclock-time {
+    font-size: 22px;
+    font-weight: 300;
+    color: #ffffff;
+}
+
+/* -------- small variations of the section-13 type scale -------- */
+.mac-nc-ptemp-small {
+    font-size: 17px;
+    font-weight: 500;
+    color: #ffffff;
+}
+
+.mac-wg-overlay {
+    background-color: rgba(0, 0, 0, 0.40);
+}
+
+.mac-wg-dialog,
+.mac-wg-modal {
+    background-color: rgba(26, 28, 36, 0.94);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: 24px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+    padding: 0;
+}
+
+.mac-wg-dialog .modal-dialog-content-box {
+    max-width: none;
+    width: 820px;
+    height: 490px;
+    padding: 0;
+    margin: 0;
+}
+
+.mac-wg-content-layout {
+    padding: 0;
+    margin: 0;
+}
+
+.mac-wg-sidebar {
+    padding: 18px 14px;
+    background-color: rgba(255, 255, 255, 0.04);
+    border-top-left-radius: 24px;
+}
+
+.mac-wg-sidebar-header {
+    margin-bottom: 14px;
+    padding: 2px 8px;
+    spacing: 8px;
+}
+
+.mac-wg-title-icon {
+    color: #007aff;
+}
+
+.mac-wg-sidebar-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: #ffffff;
+}
+
+.mac-wg-cat-list {
+    spacing: 4px;
+}
+
+.mac-wg-cat-btn {
+    padding: 8px 12px;
+    border-radius: 12px;
+    background-color: transparent;
+    color: rgba(255, 255, 255, 0.75);
+}
+
+.mac-wg-cat-btn:hover {
+    background-color: rgba(255, 255, 255, 0.12);
+    color: #ffffff;
+}
+
+.mac-wg-cat-btn.active {
+    background-color: rgba(255, 255, 255, 0.22);
+    color: #ffffff;
+    font-weight: 700;
+}
+
+.mac-wg-cat-btn-box {
+    spacing: 10px;
+}
+
+.mac-wg-cat-icon {
+    color: rgba(255, 255, 255, 0.85);
+}
+
+.mac-wg-cat-label {
+    font-size: 12px;
+}
+
+.mac-wg-separator {
+    background-color: rgba(255, 255, 255, 0.12);
+}
+
+.mac-wg-scroll {
+    padding: 16px 20px;
+}
+
+.mac-wg-grid {
+    spacing: 12px;
+}
+
+.mac-wg-blur-warning {
+    background-color: rgba(255, 149, 0, 0.16);
+    border: 1px solid rgba(255, 149, 0, 0.40);
+    border-radius: 14px;
+    padding: 10px 14px;
+    margin-bottom: 8px;
+    spacing: 12px;
+}
+
+.mac-wg-warn-icon {
+    color: #ff9f0a;
+}
+
+.mac-wg-warn-label {
+    color: #ffd60a;
+    font-size: 13px;
+    font-weight: 500;
+}
+
+.mac-wg-item-card {
+    spacing: 16px;
+    padding: 12px 18px;
+    border-radius: 18px;
+    background-color: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.mac-wg-item-card:hover {
+    background-color: rgba(255, 255, 255, 0.13);
+    border-color: rgba(255, 255, 255, 0.25);
+}
+
+.mac-wg-item-preview {
+    border-radius: 16px;
+    background-color: rgba(255, 255, 255, 0.10);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.mac-wg-item-preview-icon {
+    color: #ffffff;
+}
+
+.mac-wg-item-info {
+    spacing: 4px;
+}
+
+.mac-wg-item-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: #ffffff;
+}
+
+.mac-wg-item-subtitle {
+    font-size: 11px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.60);
+}
+
+.mac-wg-item-desc {
+    font-size: 11px;
+    color: rgba(255, 255, 255, 0.75);
+    max-width: 360px;
+}
+
+.mac-wg-action-btn {
+    padding: 6px 14px;
+    border-radius: 14px;
+    background-color: rgba(255, 255, 255, 0.16);
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.mac-wg-action-btn:hover {
+    background-color: rgba(255, 255, 255, 0.26);
+}
+
+.mac-wg-action-btn.active {
+    background-color: #007aff;
+    color: #ffffff;
+}
+
+.mac-wg-footer {
+    padding: 10px 22px;
+    border-top: 1px solid rgba(255, 255, 255, 0.12);
+    background-color: rgba(0, 0, 0, 0.20);
+    border-bottom-left-radius: 24px;
+    border-bottom-right-radius: 24px;
+}
+
+.mac-wg-tip-icon {
+    color: rgba(255, 255, 255, 0.60);
+}
+
+.mac-wg-tip-label {
+    font-size: 11px;
+    color: rgba(255, 255, 255, 0.65);
+}
+
+.mac-wg-done-btn {
+    padding: 6px 22px;
+    border-radius: 15px;
+    background-color: #007aff;
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.mac-wg-done-btn:hover {
+    background-color: #0063d1;
+}
+
+/* Glass/blur providers: macOS CC MenuGlass (root gets mac-nc-glass-active,
+ * or mac-nc-blurred-elsewhere when BMS owns the blur) and Blur My Shell
+ * (actors it blurs get bms-popup-blurred). Only then do pods drop their fill. */
+.mac-nc-sidebar.mac-nc-glass-active .mac-nc-notif-card.mac-nc-glass-pod,
+.mac-nc-sidebar.mac-nc-blurred-elsewhere .mac-nc-notif-card.mac-nc-glass-pod,
+.mac-nc-notif-card.mac-nc-glass-pod.bms-popup-blurred,
+.mac-nc-empty-card.mac-nc-glass-pod.bms-popup-blurred,
+.mac-nc-more-notifs-btn.mac-nc-glass-pod.bms-popup-blurred {
+    background-color: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+}
+.mac-nc-card.mac-nc-glass-pod.bms-popup-blurred {
+    background-color: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+}
+.mac-nc-sidebar.mac-nc-glass-active .mac-nc-empty-card.mac-nc-glass-pod,
+.mac-nc-sidebar.mac-nc-blurred-elsewhere .mac-nc-empty-card.mac-nc-glass-pod,
+.mac-nc-sidebar.mac-nc-glass-active .mac-nc-more-notifs-btn.mac-nc-glass-pod,
+.mac-nc-sidebar.mac-nc-blurred-elsewhere .mac-nc-more-notifs-btn.mac-nc-glass-pod,
+.mac-nc-more-notifs-btn.mac-nc-glass-pod.bms-popup-blurred {
+    background-color: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+}
+
+/* 15. macOS 27 notification banner (Main.uiGroup).
+ * The host only positions the card; the card itself is the usual
+ * notification card with its own glass pod. No sidebar ancestor here, so
+ * the glass-on fill is cleared on the card itself (mac-nc-glass-on). */
+.mac-nc-banner-host {
+    background-color: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+}
+
+.mac-nc-banner-card {
+    border-radius: 20px !important;
+}
+
+
+/* iPhone Mirroring card + floating glass bar (scrcpy / UxPlay).
+   The bar sits INSIDE the top edge of the mirrored window (first 36px);
+   at rest the window is borderless with only a soft shadow. */
+.macos-mirror-bar {
+  background-color: rgba(245, 245, 247, 0.72);
+  border-radius: 0 0 14px 14px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.28);
+}
+.macos-mirror-bar-row {
+  padding: 0 10px;
+  spacing: 10px;
+}
+.macos-mirror-lights {
+  spacing: 8px;
+}
+.macos-mirror-light {
+  width: 20px;
+  height: 20px;
+  border-radius: 10px;
+  background-color: rgba(0, 0, 0, 0.08);
+  color: #1d1d1f;
+}
+.macos-mirror-light:hover {
+  background-color: rgba(0, 0, 0, 0.16);
+}
+.macos-mirror-light-close { background-color: rgba(255, 95, 86, 0.85); }
+.macos-mirror-light-close:hover { background-color: rgba(255, 95, 86, 1); }
+.macos-mirror-light-minimize { background-color: rgba(255, 189, 46, 0.85); }
+.macos-mirror-light-minimize:hover { background-color: rgba(255, 189, 46, 1); }
+.macos-mirror-light-pin { background-color: rgba(40, 201, 64, 0.75); }
+.macos-mirror-light-pin:hover { background-color: rgba(40, 201, 64, 0.95); }
+.macos-mirror-light-pinned {
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.9);
+}
+.macos-mirror-light-glyph {
+  font-size: 12px;
+  font-weight: bold;
+}
+.macos-mirror-actions {
+  spacing: 6px;
+}
+.macos-mirror-action {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  color: #1d1d1f;
+}
+.macos-mirror-action:hover {
+  background-color: rgba(0, 0, 0, 0.10);
+}
+.macos-mirror-action-icon {
+  icon-size: 16px;
+}
+
+/* ===== Notification Center: readable text on any backdrop =====
+ * notificationCenter.js reads the screen behind/beside the drawer and adds
+ * `.mac-nc-dark-text` to the sidebar when that backdrop is light. The class
+ * must stay on the box that wraps every card, so even cards built after the
+ * tone is known follow it. Without the class the drawer keeps white text. */
+.mac-nc-sidebar.mac-nc-dark-text {
+    color: #1d1d1f;
+}
+
+.mac-nc-sidebar.mac-nc-dark-text StLabel,
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-notif-title,
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-card-title,
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-card-title-white,
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-panel-title,
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-music-title,
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-weather-city,
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-weather-temp,
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-stock-sym,
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-stock-price,
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-device-name,
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-clock-city,
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-clock-time,
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-pmusictitle,
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-ptemp,
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-pcity,
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-pday,
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-pmax,
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-papp-label,
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-pinfo-value,
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-pbar-label,
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-pbar-value {
+    color: #1d1d1f;
+}
+
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-section-title,
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-notif-app,
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-notif-time,
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-notif-body,
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-empty-notif,
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-more-label,
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-cal-header-day,
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-cal-day-label,
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-cal-event,
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-reminders-sub,
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-stocks-status,
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-weather-condition,
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-forecast-time,
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-forecast-temp,
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-music-artist,
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-device-level,
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-clock-offset,
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-panel-section,
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-panel-note,
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-pmin,
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-pinfo-label,
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-pnow-text,
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-prow-now {
+    color: rgba(29, 29, 31, 0.62);
+}
+
+/* Light glass over a light backdrop: give the cards a pale, readable fill
+ * and a soft dark edge. The glass providers still override the fill when
+ * they blur the cards; the text above stays dark. */
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-card,
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-notif-card,
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-empty-card,
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-more-notifs-btn {
+    color: #1d1d1f;
+    background-color: rgba(255, 255, 255, 0.48);
+    border-color: rgba(0, 0, 0, 0.12);
+}
+
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-clear-btn {
+    background-color: rgba(255, 255, 255, 0.52);
+    border-color: rgba(0, 0, 0, 0.10);
+    color: #1d1d1f;
+}
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-clear-btn:hover {
+    background-color: rgba(255, 255, 255, 0.72);
+}
+
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-notif-close {
+    background-color: rgba(0, 0, 0, 0.10);
+    color: #1d1d1f;
+}
+
+/* Symbolic glyphs follow the text; app icons keep their own colours. Red
+ * calendar accents and the green/blue status icons keep their own colour
+ * above because they sit on tinted fills, not on the backdrop. */
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-notif-icon,
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-mini-icon,
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-empty-icon,
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-mini-white,
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-music-icon,
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-music-play-icon,
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-panel-chevron,
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-papp-chevron,
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-pbutton-icon,
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-pbutton-small-icon,
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-pbutton-main-icon,
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-pbutton-skip-icon,
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-pvol-icon,
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-pbar-icon,
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-papp-icon,
+.mac-nc-sidebar.mac-nc-dark-text .mac-nc-picon {
+    color: rgba(29, 29, 31, 0.88);
+}
+
+/* Banner cards live outside the sidebar, so they carry the tone class on
+ * the card itself when the backdrop under the banner is light. */
+.mac-nc-notif-card.mac-nc-dark-text,
+.mac-nc-banner-card.mac-nc-dark-text,
+.mac-nc-banner-card.mac-nc-dark-text .mac-nc-notif-title,
+.mac-nc-notif-card.mac-nc-dark-text .mac-nc-notif-title {
+    color: #1d1d1f;
+}
+.mac-nc-banner-card.mac-nc-dark-text .mac-nc-notif-app,
+.mac-nc-banner-card.mac-nc-dark-text .mac-nc-notif-time,
+.mac-nc-banner-card.mac-nc-dark-text .mac-nc-notif-body,
+.mac-nc-notif-card.mac-nc-dark-text .mac-nc-notif-app,
+.mac-nc-notif-card.mac-nc-dark-text .mac-nc-notif-time,
+.mac-nc-notif-card.mac-nc-dark-text .mac-nc-notif-body {
+    color: rgba(29, 29, 31, 0.72);
+}
+.mac-nc-notif-card.mac-nc-dark-text .mac-nc-notif-icon,
+.mac-nc-notif-card.mac-nc-dark-text .mac-nc-mini-icon,
+.mac-nc-notif-card.mac-nc-dark-text .mac-nc-notif-close {
+    color: rgba(29, 29, 31, 0.88);
+}
+.mac-nc-notif-card.mac-nc-dark-text .mac-nc-notif-close {
+    background-color: rgba(0, 0, 0, 0.10);
+}
+.mac-nc-notif-card.mac-nc-dark-text {
+    background-color: rgba(255, 255, 255, 0.72);
+    border-color: rgba(0, 0, 0, 0.12);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.10);
+}
+/* ===== Spotlight: readable text on any backdrop (dark text over light) =====
+ * spotlight.js #followBackdrop() now switches: `cc-spot-light` over a dark
+ * backdrop, no class (the dark fallback colours below) over a bright one.
+ * These rules make the bright-backdrop case explicit and strong, so a label
+ * built later (results, grid, chips) can never keep a white foreground. */
+.cc-spot-panel:not(.cc-spot-light) StLabel,
+.cc-spot-panel:not(.cc-spot-light) .cc-spot-row-title,
+.cc-spot-panel:not(.cc-spot-light) .cc-spot-app-label {
+    color: #1d1d1f;
+}
+.cc-spot-panel:not(.cc-spot-light) .cc-spot-row-subtitle,
+.cc-spot-panel:not(.cc-spot-light) .cc-spot-empty {
+    color: rgba(29, 29, 31, 0.68);
+}
+.cc-spot-panel:not(.cc-spot-light) .cc-spot-entry {
+    color: #1d1d1f;
+    caret-color: #1d1d1f;
+}
+.cc-spot-panel:not(.cc-spot-light) .cc-spot-entry StLabel.hint-text,
+.cc-spot-panel:not(.cc-spot-light) .cc-spot-entry .hint-text,
+.cc-spot-panel:not(.cc-spot-light) .cc-spot-ghost {
+    color: rgba(29, 29, 31, 0.52);
+}
+.cc-spot-panel:not(.cc-spot-light) .cc-spot-lead-icon,
+.cc-spot-panel:not(.cc-spot-light) .cc-spot-more-icon {
+    color: rgba(29, 29, 31, 0.88);
+}
+.cc-spot-panel:not(.cc-spot-light) .cc-spot-chip {
+    color: rgba(29, 29, 31, 0.88);
+}
+.cc-spot-panel:not(.cc-spot-light) .cc-spot-chip:selected {
+    color: #ffffff;
+}
+.cc-spot-panel:not(.cc-spot-light) .cc-spot-badge {
+    color: rgba(29, 29, 31, 0.82);
+}
+.cc-spot-panel:not(.cc-spot-light) .cc-spot-divider {
+    background-color: rgba(0, 0, 0, 0.18);
+}
+.cc-spot-panel:not(.cc-spot-light) StLabel,
+.cc-spot-panel:not(.cc-spot-light) .cc-spot-entry {
+    text-shadow: none;
+}
+.cc-spot-panel:not(.cc-spot-light) .cc-spot-lead-icon,
+.cc-spot-panel:not(.cc-spot-light) .cc-spot-more-icon {
+    icon-shadow: none;
+}
+.cc-spot-circle:not(.cc-spot-light) .cc-spot-circle-icon {
+    color: rgba(29, 29, 31, 0.92);
+    icon-shadow: none;
+}
+
+/* Banner cards: symbolic glyphs and the close button follow the tone too. */
+.mac-nc-banner-card.mac-nc-dark-text .mac-nc-notif-icon,
+.mac-nc-banner-card.mac-nc-dark-text .mac-nc-notif-close {
+    color: #1d1d1f;
+}
+/* Subpages (internal drill-down) */
+.cc-subpage {
+    background-color: rgba(28, 28, 30, 0.72);
+    border: 1px solid rgba(255, 224, 178, 0.16);
+    border-radius: 22px;
+    padding: 10px 10px 12px 10px;
+    spacing: 8px;
+}
+.cc-subpage-header {
+    spacing: 6px;
+}
+.cc-subpage-back {
+    width: 34px;
+    height: 34px;
+    border-radius: 999px;
+    background-color: rgba(255, 255, 255, 0.10);
+    color: rgba(255, 255, 255, 0.96);
+}
+.cc-subpage-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.96);
+}
+.cc-subpage-switch {
+    /* accent handled by theme; keep minimal */
+}
+.cc-subpage-section {
+    font-size: 11px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.55);
+    padding: 4px 2px 2px 2px;
+}
+.cc-subpage-scroll {
+    max-height: 280px;
+}
+.cc-subpage-row {
+    min-height: 40px;
+    padding: 6px 10px;
+    border-radius: 12px;
+    background-color: rgba(255, 255, 255, 0.06);
+}
+.cc-subpage-foot {
+    padding-top: 6px;
+    border-top: 1px solid rgba(255, 224, 178, 0.12);
+}
+
+/* --- Subpage detail (patched) --- */
+.cc-subpage { min-width: 265px; }
+.cc-page-stack { spacing: 0; }
+.cc-subpage-hint { font-size: 12px; color: rgba(255,255,255,0.55); padding: 10px 4px; }
+.cc-subpage-list { spacing: 6px; padding: 2px; }
+.cc-subpage-active { background-color: rgba(245,158,11,0.18); }
+.cc-subpage-link { background: transparent; border: none; box-shadow: none; color: #f59e0b; font-size: 13px; padding: 4px 2px; }
+.cc-subpage-lock { icon-size: 14px; color: rgba(255,255,255,0.6); }
+.cc-music-subpage { spacing: 6px; padding-top: 6px; }
+.cc-music-sub-art { margin-bottom: 6px; border-radius: 18px; background-color: rgba(255,255,255,0.08); background-repeat: no-repeat; background-position: 0px 0px; }
+.cc-music-sub-art-icon { icon-size: 56px; color: rgba(255,255,255,0.55); }
+.cc-music-sub-title-row { spacing: 8px; }
+.cc-music-sub-title { font-size: 16px; font-weight: 700; color: #ffffff; }
+.cc-music-sub-artist { font-size: 13px; color: rgba(255,255,255,0.6); }
+.cc-music-sub-times { spacing: 6px; }
+.cc-music-sub-time { font-size: 11px; color: rgba(255,255,255,0.55); }
+.cc-music-sub-controls { spacing: 26px; padding: 4px 0 2px 0; }
+.cc-music-sub-btn { width: 44px; height: 44px; border-radius: 999px; background-color: transparent; border: none; box-shadow: none; color: #ffffff; }
+.cc-music-sub-btn:hover { background-color: transparent; }
+.cc-music-sub-btn:active { background-color: transparent; }
+.cc-music-sub-btn .cc-icon-button-icon { icon-size: 28px; }
+.cc-music-sub-btn-primary { width: 56px; height: 56px; background-color: transparent; border: none; box-shadow: none; }
+.cc-music-sub-btn-primary:hover { background-color: transparent; }
+.cc-music-sub-btn-primary:active { background-color: transparent; }
+.cc-music-sub-btn-primary .cc-icon-button-icon { icon-size: 32px; }
+.cc-music-sub-output { border-radius: 999px; background-color: rgba(255,255,255,0.14); color: #ffffff; padding: 6px 16px; }
+.cc-music-sub-output-content { spacing: 8px; }
+.cc-music-sub-output-icon { icon-size: 16px; }
+.cc-music-sub-output-label { font-size: 12px; }
+/* Music subpage scrubber: one variant only, like the other music sliders.
+ * The trough stays grey always. The filled part stays white on a dark
+ * sheet and black on a light sheet, playing or paused. No red part.
+ * The container stays transparent in every state. */
+.cc-music-slider,
+.cc-music-slider:hover,
+.cc-music-slider:focus,
+.cc-music-slider.cc-music-playing,
+.cc-music-slider.cc-music-playing:hover,
+.cc-music-slider.cc-music-playing:focus { background-color: transparent; }
+.cc-music-slider .slider {
+    -barlevel-height: 6px;
+    -barlevel-background-color: rgba(255,255,255,0.22);
+    -barlevel-active-background-color: #ffffff;
+    -barlevel-overdrive-color: transparent;
+    -barlevel-overdrive-separator-width: 0;
+    -slider-handle-radius: 0;
+}
+.cc-music-slider.cc-music-playing .slider {
+    -barlevel-background-color: rgba(255,255,255,0.22);
+    -barlevel-active-background-color: #ffffff;
+}
+.cc-music-slider .cc-slider-thumb {
+    background-color: rgba(255,255,255,0.98);
+    border-color: rgba(255,255,255,0.92);
+}
+.cc-theme-light .cc-music-slider,
+.cc-theme-light .cc-music-slider:hover,
+.cc-theme-light .cc-music-slider:focus,
+.cc-theme-light .cc-music-slider.cc-music-playing,
+.cc-theme-light .cc-music-slider.cc-music-playing:hover,
+.cc-theme-light .cc-music-slider.cc-music-playing:focus { background-color: transparent; }
+.cc-theme-light .cc-music-slider .slider {
+    -barlevel-background-color: rgba(0,0,0,0.16);
+    -barlevel-active-background-color: #1d1d1f;
+}
+.cc-theme-light .cc-music-slider.cc-music-playing .slider {
+    -barlevel-background-color: rgba(0,0,0,0.16);
+    -barlevel-active-background-color: #1d1d1f;
+}
+/* Music subpage on a light sheet: give every element the same complete
+ * variant it has on a dark sheet. The generic glass slider colours are
+ * near-white and their light rules only live inside .cc-slider-card, so
+ * outside it (the volume row here) the track vanished on a pale sheet;
+ * the white playing scrubber needs a defined edge there too. */
+.cc-menu.cc-theme-light .cc-music-subpage .cc-slider-bin.cc-slider-glass .slider {
+    -barlevel-background-color: rgba(0,0,0,0.18);
+    -barlevel-active-background-color: #1d1d1f;
+}
+/* The scrubber has its own colors. The generic rule above is more specific,
+ * so give the scrubber equally specific rules after it. */
+.cc-menu.cc-theme-light .cc-music-subpage .cc-slider-bin.cc-music-slider .slider,
+.cc-menu.cc-theme-dark .cc-music-subpage .cc-slider-bin.cc-music-slider .slider {
+    -barlevel-overdrive-color: transparent;
+    -barlevel-overdrive-separator-width: 0;
+}
+.cc-menu.cc-theme-light .cc-music-subpage .cc-slider-bin.cc-music-slider .slider {
+    -barlevel-background-color: rgba(0,0,0,0.16);
+    -barlevel-active-background-color: #1d1d1f;
+}
+.cc-menu.cc-theme-dark .cc-music-subpage .cc-slider-bin.cc-music-slider .slider {
+    -barlevel-background-color: rgba(255,255,255,0.22);
+    -barlevel-active-background-color: #ffffff;
+}
+.cc-menu.cc-theme-light .cc-music-subpage .cc-slider-bin.cc-music-slider.cc-music-playing .slider {
+    -barlevel-background-color: rgba(0,0,0,0.16);
+    -barlevel-active-background-color: #1d1d1f;
+    -barlevel-overdrive-color: transparent;
+    -barlevel-overdrive-separator-width: 0;
+}
+.cc-menu.cc-theme-dark .cc-music-subpage .cc-slider-bin.cc-music-slider.cc-music-playing .slider {
+    -barlevel-background-color: rgba(255,255,255,0.22);
+    -barlevel-active-background-color: #ffffff;
+    -barlevel-overdrive-color: transparent;
+    -barlevel-overdrive-separator-width: 0;
+}
+.cc-menu.cc-theme-light .cc-music-slider.cc-music-playing {
+    border: none;
+}
+/* Dark variant: a thin grey rim around the whole white body, so the
+ * capsule reads against a dark sheet. The theme-light rule above adds the
+ * matching black rim; this adds the dark one, with the same 1px weight. */
+.cc-menu.cc-theme-dark .cc-music-slider.cc-music-playing {
+    border: none;
+}
+.cc-menu.cc-theme-light .cc-music-slider .cc-slider-thumb {
+    border-color: rgba(0,0,0,0.22);
+    box-shadow: 0 1px 4px rgba(0,0,0,0.30);
+}
+.cc-menu.cc-theme-light .cc-music-sub-art { background-color: rgba(0,0,0,0.06); }
+.cc-menu.cc-theme-dark .cc-music-sub-art { background-color: rgba(255,255,255,0.08); }
+.cc-subpage-mode { border-radius: 12px; background-color: rgba(255,255,255,0.07); color: #ffffff; padding: 9px 12px; }
+.cc-subpage-mode:checked { background-color: rgba(245,158,11,0.25); }
+.cc-subpage-mode-content { spacing: 10px; }
+.cc-subpage-mode-icon { icon-size: 18px; }
+.cc-subpage-mode-check { icon-size: 16px; color: #f59e0b; }
+.cc-subpage-modes { spacing: 6px; }
+.cc-subpage-toggles { spacing: 10px; padding: 4px 2px; }
+.cc-subpage-toggle-row { spacing: 8px; }
+.cc-subpage-status { font-size: 12px; color: rgba(239,68,68,0.95); padding: 2px 0; }
+.cc-subpage-primary { border-radius: 999px; background-color: #f59e0b; color: #1c1c1e; font-weight: 600; padding: 10px 14px; min-height: 36px; }
+.cc-subpage-primary-recording { background-color: #ef4444; color: #ffffff; }
+.cc-timer-display { font-size: 52px; font-weight: 700; color: #ffffff; padding: 10px 0 4px 0; }
+.cc-timer-adj { spacing: 10px; padding: 2px 0 6px 0; }
+.cc-timer-presets { spacing: 6px; }
+.cc-timer-pill { border-radius: 999px; background-color: rgba(255,255,255,0.10); color: #ffffff; padding: 7px 12px; font-size: 12px; }
+.cc-timer-controls { spacing: 10px; padding-top: 6px; }
+.cc-timer-cancel { border-radius: 999px; background-color: rgba(255,255,255,0.12); color: #ffffff; padding: 9px 14px; font-weight: 600; }
+.cc-timer-start { border-radius: 999px; background-color: #f59e0b; color: #1c1c1e; padding: 9px 14px; font-weight: 700; }
+
+/* Subpage text/icon variants: follow the menu theme (background behind it). */
+.cc-menu.cc-theme-light .cc-subpage-title,
+.cc-menu.cc-theme-light .cc-music-sub-title,
+.cc-menu.cc-theme-light .cc-timer-display { color: #1d1d1f; }
+.cc-menu.cc-theme-light .cc-subpage-back,
+.cc-menu.cc-theme-light .cc-subpage-section,
+.cc-menu.cc-theme-light .cc-subpage-hint,
+.cc-menu.cc-theme-light .cc-subpage-lock,
+.cc-menu.cc-theme-light .cc-music-sub-artist,
+.cc-menu.cc-theme-light .cc-music-sub-time,
+.cc-menu.cc-theme-light .cc-music-sub-art-icon { color: rgba(29,29,31,0.62); }
+.cc-menu.cc-theme-light .cc-music-sub-btn,
+.cc-menu.cc-theme-light .cc-music-sub-output,
+.cc-menu.cc-theme-light .cc-subpage-mode,
+.cc-menu.cc-theme-light .cc-timer-pill,
+.cc-menu.cc-theme-light .cc-timer-cancel { color: #1d1d1f; }
+.cc-menu.cc-theme-light .cc-music-sub-output,
+.cc-menu.cc-theme-light .cc-timer-pill,
+.cc-menu.cc-theme-light .cc-timer-cancel,
+.cc-menu.cc-theme-light .cc-subpage-back,
+.cc-menu.cc-theme-light .cc-subpage-row,
+.cc-menu.cc-theme-light .cc-subpage-mode { background-color: rgba(0,0,0,0.06); }
+.cc-menu.cc-theme-light .cc-subpage-row { border-color: rgba(0,0,0,0.08); }
+.cc-menu.cc-theme-light .cc-subpage { border-color: rgba(0,0,0,0.10); background-color: rgba(245,245,247,0.82); }
+.cc-menu.cc-theme-dark .cc-subpage { background-color: rgba(28,28,30,0.72); }
+.cc-menu.cc-theme-light .cc-subpage-foot { border-top-color: rgba(0,0,0,0.10); }
+.cc-menu.cc-theme-light .cc-subpage .cc-gallery-row-title { color: #1d1d1f; }
+.cc-menu.cc-theme-light .cc-subpage .cc-gallery-row-subtitle { color: rgba(29,29,31,0.62); }
+.cc-menu.cc-theme-dark .cc-subpage-title,
+.cc-menu.cc-theme-dark .cc-music-sub-title,
+.cc-menu.cc-theme-dark .cc-timer-display,
+.cc-menu.cc-theme-dark .cc-music-sub-btn,
+.cc-menu.cc-theme-dark .cc-music-sub-output,
+.cc-menu.cc-theme-dark .cc-timer-pill,
+.cc-menu.cc-theme-dark .cc-timer-cancel { color: #ffffff; }
+.cc-menu.cc-theme-dark .cc-subpage-back,
+.cc-menu.cc-theme-dark .cc-subpage-section,
+.cc-menu.cc-theme-dark .cc-subpage-hint,
+.cc-menu.cc-theme-dark .cc-subpage-lock,
+.cc-menu.cc-theme-dark .cc-music-sub-artist,
+.cc-menu.cc-theme-dark .cc-music-sub-time,
+.cc-menu.cc-theme-dark .cc-music-sub-art-icon { color: rgba(255,255,255,0.62); }
+
+
+/* ===== AirDrop subpage ===== */
+.cc-airdrop-subpage { spacing: 8px; }
+.cc-airdrop-hero { spacing: 2px; padding: 8px 0 4px 0; }
+.cc-airdrop-hero-icon { icon-size: 58px; }
+.cc-airdrop-hero-icon.cc-airdrop-hero-off { opacity: 0.38; }
+.cc-airdrop-hero-title { font-size: 17px; font-weight: 700; color: #ffffff; }
+.cc-airdrop-hero-hint { font-size: 12px; color: rgba(255, 255, 255, 0.62); padding: 2px 10px 0 10px; }
+.cc-airdrop-section { font-size: 11px; font-weight: 600; color: rgba(255, 255, 255, 0.55); padding: 4px 2px 2px 2px; }
+.cc-airdrop-modes { spacing: 6px; }
+.cc-airdrop-mode { border-radius: 12px; background-color: rgba(255, 255, 255, 0.07); color: #ffffff; padding: 9px 12px; }
+.cc-airdrop-mode:hover { background-color: rgba(255, 255, 255, 0.12); }
+.cc-airdrop-mode:checked { background-color: rgba(10, 132, 255, 0.28); }
+.cc-airdrop-mode-content { spacing: 10px; }
+.cc-airdrop-mode-label { font-size: 13px; font-weight: 500; }
+.cc-airdrop-mode-icon { icon-size: 16px; }
+.cc-airdrop-mode-check { icon-size: 14px; color: #0a84ff; }
+.cc-airdrop-status { font-size: 12px; color: rgba(255, 255, 255, 0.62); padding: 2px 4px; }
+.cc-airdrop-status-error { color: #ff6961; }
+.cc-airdrop-scroll { max-height: 190px; }
+.cc-airdrop-people { spacing: 4px; }
+.cc-airdrop-people .cc-gallery-row-icon { color: #0a84ff; }
+.cc-menu.cc-theme-light .cc-airdrop-hero-title { color: #1d1d1f; }
+.cc-menu.cc-theme-light .cc-airdrop-hero-hint,
+.cc-menu.cc-theme-light .cc-airdrop-section,
+.cc-menu.cc-theme-light .cc-airdrop-status { color: rgba(29, 29, 31, 0.62); }
+.cc-menu.cc-theme-light .cc-airdrop-status-error { color: #d70015; }
+.cc-menu.cc-theme-light .cc-airdrop-mode { color: #1d1d1f; background-color: rgba(0, 0, 0, 0.06); }
+.cc-menu.cc-theme-light .cc-airdrop-mode:hover { background-color: rgba(0, 0, 0, 0.10); }
+.cc-menu.cc-theme-light .cc-airdrop-mode:checked { background-color: rgba(10, 132, 255, 0.18); }
+
+/* ===== Notifications: solid mode (Liquid Glass switch off) =====
+ * `mac-nc-solid` sits on the drawer root (`mac-nc-solid-light` or
+ * `mac-nc-solid-dark` follows the system appearance) or on a banner card.
+ * No glass surface is drawn and no fill is cleared: cards keep a full
+ * solid fill, white in light mode, near-black in dark mode. Text follows
+ * the fill, not the backdrop behind the drawer. */
+.mac-nc-sidebar.mac-nc-solid.mac-nc-solid-light .mac-nc-notif-card,
+.mac-nc-sidebar.mac-nc-solid.mac-nc-solid-light .mac-nc-empty-card,
+.mac-nc-sidebar.mac-nc-solid.mac-nc-solid-light .mac-nc-more-notifs-btn,
+.mac-nc-sidebar.mac-nc-solid.mac-nc-solid-light .mac-nc-card,
+.mac-nc-notif-card.mac-nc-solid.mac-nc-solid-light,
+.mac-nc-banner-card.mac-nc-solid.mac-nc-solid-light {
+    background-color: #ffffff !important;
+    border: 1px solid rgba(0, 0, 0, 0.10) !important;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14) !important;
+    color: #1d1d1f;
+}
+.mac-nc-sidebar.mac-nc-solid.mac-nc-solid-light .mac-nc-notif-card:hover,
+.mac-nc-notif-card.mac-nc-solid.mac-nc-solid-light:hover,
+.mac-nc-banner-card.mac-nc-solid.mac-nc-solid-light:hover {
+    background-color: #f2f2f4 !important;
+}
+.mac-nc-sidebar.mac-nc-solid.mac-nc-solid-dark .mac-nc-notif-card,
+.mac-nc-sidebar.mac-nc-solid.mac-nc-solid-dark .mac-nc-empty-card,
+.mac-nc-sidebar.mac-nc-solid.mac-nc-solid-dark .mac-nc-more-notifs-btn,
+.mac-nc-sidebar.mac-nc-solid.mac-nc-solid-dark .mac-nc-card,
+.mac-nc-notif-card.mac-nc-solid.mac-nc-solid-dark,
+.mac-nc-banner-card.mac-nc-solid.mac-nc-solid-dark {
+    background-color: #1c1c1e !important;
+    border: 1px solid rgba(255, 255, 255, 0.14) !important;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28) !important;
+    color: #ffffff;
+}
+.mac-nc-sidebar.mac-nc-solid.mac-nc-solid-dark .mac-nc-notif-card:hover,
+.mac-nc-notif-card.mac-nc-solid.mac-nc-solid-dark:hover,
+.mac-nc-banner-card.mac-nc-solid.mac-nc-solid-dark:hover {
+    background-color: #2c2c2e !important;
+}
+/* Text inside solid cards follows the system mode, not the tone sample. */
+.mac-nc-sidebar.mac-nc-solid.mac-nc-solid-light StLabel,
+.mac-nc-sidebar.mac-nc-solid.mac-nc-solid-light .mac-nc-notif-title,
+.mac-nc-notif-card.mac-nc-solid.mac-nc-solid-light .mac-nc-notif-title,
+.mac-nc-banner-card.mac-nc-solid.mac-nc-solid-light .mac-nc-notif-title {
+    color: #1d1d1f;
+}
+.mac-nc-sidebar.mac-nc-solid.mac-nc-solid-light .mac-nc-notif-app,
+.mac-nc-sidebar.mac-nc-solid.mac-nc-solid-light .mac-nc-notif-time,
+.mac-nc-sidebar.mac-nc-solid.mac-nc-solid-light .mac-nc-notif-body,
+.mac-nc-sidebar.mac-nc-solid.mac-nc-solid-light .mac-nc-section-title,
+.mac-nc-sidebar.mac-nc-solid.mac-nc-solid-light .mac-nc-empty-notif,
+.mac-nc-notif-card.mac-nc-solid.mac-nc-solid-light .mac-nc-notif-app,
+.mac-nc-notif-card.mac-nc-solid.mac-nc-solid-light .mac-nc-notif-time,
+.mac-nc-notif-card.mac-nc-solid.mac-nc-solid-light .mac-nc-notif-body,
+.mac-nc-banner-card.mac-nc-solid.mac-nc-solid-light .mac-nc-notif-app,
+.mac-nc-banner-card.mac-nc-solid.mac-nc-solid-light .mac-nc-notif-time,
+.mac-nc-banner-card.mac-nc-solid.mac-nc-solid-light .mac-nc-notif-body {
+    color: rgba(29, 29, 31, 0.72);
+}
+.mac-nc-sidebar.mac-nc-solid.mac-nc-solid-light .mac-nc-clear-btn {
+    background-color: rgba(0, 0, 0, 0.08);
+    border: 1px solid rgba(0, 0, 0, 0.10);
+    color: #1d1d1f;
+}
+.mac-nc-sidebar.mac-nc-solid.mac-nc-solid-light .mac-nc-clear-btn:hover {
+    background-color: rgba(0, 0, 0, 0.14);
+}
+.mac-nc-sidebar.mac-nc-solid.mac-nc-solid-light .mac-nc-notif-close {
+    background-color: rgba(0, 0, 0, 0.10);
+    color: #1d1d1f;
+}
+.mac-nc-sidebar.mac-nc-solid.mac-nc-solid-dark StLabel,
+.mac-nc-sidebar.mac-nc-solid.mac-nc-solid-dark .mac-nc-notif-title,
+.mac-nc-notif-card.mac-nc-solid.mac-nc-solid-dark .mac-nc-notif-title,
+.mac-nc-banner-card.mac-nc-solid.mac-nc-solid-dark .mac-nc-notif-title {
+    color: #ffffff;
+}
+.mac-nc-sidebar.mac-nc-solid.mac-nc-solid-dark .mac-nc-notif-app,
+.mac-nc-sidebar.mac-nc-solid.mac-nc-solid-dark .mac-nc-notif-time,
+.mac-nc-sidebar.mac-nc-solid.mac-nc-solid-dark .mac-nc-notif-body,
+.mac-nc-sidebar.mac-nc-solid.mac-nc-solid-dark .mac-nc-section-title,
+.mac-nc-sidebar.mac-nc-solid.mac-nc-solid-dark .mac-nc-empty-notif,
+.mac-nc-notif-card.mac-nc-solid.mac-nc-solid-dark .mac-nc-notif-app,
+.mac-nc-notif-card.mac-nc-solid.mac-nc-solid-dark .mac-nc-notif-time,
+.mac-nc-notif-card.mac-nc-solid.mac-nc-solid-dark .mac-nc-notif-body,
+.mac-nc-banner-card.mac-nc-solid.mac-nc-solid-dark .mac-nc-notif-app,
+.mac-nc-banner-card.mac-nc-solid.mac-nc-solid-dark .mac-nc-notif-time,
+.mac-nc-banner-card.mac-nc-solid.mac-nc-solid-dark .mac-nc-notif-body {
+    color: rgba(255, 255, 255, 0.72);
+}
+.mac-nc-sidebar.mac-nc-solid.mac-nc-solid-dark .mac-nc-clear-btn {
+    background-color: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    color: #ffffff;
+}
+.mac-nc-sidebar.mac-nc-solid.mac-nc-solid-dark .mac-nc-clear-btn:hover {
+    background-color: rgba(255, 255, 255, 0.24);
+}
+.mac-nc-sidebar.mac-nc-solid.mac-nc-solid-dark .mac-nc-notif-close {
+    background-color: rgba(255, 255, 255, 0.15);
+    color: #ffffff;
+}
+/* Symbolic glyphs match the solid text colour in both modes. */
+.mac-nc-sidebar.mac-nc-solid.mac-nc-solid-light .mac-nc-notif-icon,
+.mac-nc-sidebar.mac-nc-solid.mac-nc-solid-light .mac-nc-mini-icon,
+.mac-nc-sidebar.mac-nc-solid.mac-nc-solid-light .mac-nc-empty-icon,
+.mac-nc-sidebar.mac-nc-solid.mac-nc-solid-dark .mac-nc-notif-icon,
+.mac-nc-sidebar.mac-nc-solid.mac-nc-solid-dark .mac-nc-mini-icon,
+.mac-nc-sidebar.mac-nc-solid.mac-nc-solid-dark .mac-nc-empty-icon {
+    color: inherit;
+}
+
+/* Solid wins over leftover glass classes/inline guard on the card itself:
+ * the JS strips the inline guard, and these rules pin the fill even if a
+ * glass pod class lingers. */
+.mac-nc-notif-card.mac-nc-solid.mac-nc-solid-light,
+.mac-nc-banner-card.mac-nc-solid.mac-nc-solid-light {
+    background-color: #ffffff !important;
+}
+.mac-nc-notif-card.mac-nc-solid.mac-nc-solid-dark,
+.mac-nc-banner-card.mac-nc-solid.mac-nc-solid-dark {
+    background-color: #1c1c1e !important;
+}
+.mac-nc-sidebar.mac-nc-solid.mac-nc-solid-light .mac-nc-notif-card.mac-nc-glass-pod { background-color: #ffffff !important; }
+.mac-nc-sidebar.mac-nc-solid.mac-nc-solid-dark .mac-nc-notif-card.mac-nc-glass-pod { background-color: #1c1c1e !important; }
+
+/* Solid cards must stay solid even if a glass class lingers on the card:
+ * these rules come last and carry !important, so they win over every
+ * transparent/glass rule above. */
+.mac-nc-sidebar.mac-nc-solid .mac-nc-notif-card,
+.mac-nc-sidebar.mac-nc-solid .mac-nc-empty-card,
+.mac-nc-notif-card.mac-nc-solid,
+.mac-nc-banner-card.mac-nc-solid {
+    background-color: #ffffff !important;
+    border-color: rgba(0, 0, 0, 0.12) !important;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16) !important;
+    color: #1d1d1f !important;
+}
+.mac-nc-sidebar.mac-nc-solid.mac-nc-solid-dark .mac-nc-notif-card,
+.mac-nc-sidebar.mac-nc-solid.mac-nc-solid-dark .mac-nc-empty-card,
+.mac-nc-notif-card.mac-nc-solid.mac-nc-solid-dark,
+.mac-nc-banner-card.mac-nc-solid.mac-nc-solid-dark {
+    background-color: #1c1c1e !important;
+    border-color: rgba(255, 255, 255, 0.16) !important;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28) !important;
+    color: #ffffff !important;
+}
+.mac-nc-sidebar.mac-nc-solid.mac-nc-solid-light .mac-nc-notif-card,
+.mac-nc-sidebar.mac-nc-solid.mac-nc-solid-light .mac-nc-empty-card,
+.mac-nc-notif-card.mac-nc-solid.mac-nc-solid-light,
+.mac-nc-banner-card.mac-nc-solid.mac-nc-solid-light {
+    background-color: #ffffff !important;
+    border-color: rgba(0, 0, 0, 0.12) !important;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16) !important;
+    color: #1d1d1f !important;
+}
+
+/* Timer button while the countdown runs: white tile, orange glyph. */
+.cc-icon-button.cc-timer-active {
+    background-color: #ffffff;
+    color: #f59e0b;
+}
+.cc-icon-button.cc-timer-active .cc-tile-tint {
+    background-color: #ffffff;
+    background-gradient-direction: none;
+    border-color: rgba(255,255,255,0.35);
+}
+.cc-icon-button.cc-timer-active .cc-icon-button-icon {
+    color: #f59e0b;
+}
+
+/* --------------------------------------------------------------------------
+ * Desktop widgets — macOS 27 Golden Gate solid cards
+ *
+ * Solid light: warm pearl rgba(250,249,246,.94), warm specular border
+ * rgba(255,236,209,.75), soft shadow + inset top highlight.
+ * Solid dark:  rgba(26,25,28,.80), border rgba(255,224,178,.18).
+ * The glass shader paints the same fill (colors.js); this CSS adds the
+ * border, radius and shadow ring on the actor box.
+ * -------------------------------------------------------------------------- */
+
+.lgw-solid {
+    border-radius: 24px;
+}
+
+.lgw-solid.lgw-solid-light {
+    background-color: rgba(250, 249, 246, 0.94);
+    border: 1px solid rgba(255, 236, 209, 0.75);
+    border-radius: 24px;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+    color: #1C1C1E;
+}
+
+.lgw-solid.lgw-solid-dark {
+    background-color: rgba(26, 25, 28, 0.80);
+    border: 1px solid rgba(255, 224, 178, 0.18);
+    border-radius: 24px;
+    box-shadow: 0 14px 32px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 235, 205, 0.20);
+    color: #F5F5F7;
+}
+
+.lgw-card-body {
+    padding: 0;
 }

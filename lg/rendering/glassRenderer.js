@@ -6,8 +6,8 @@ import { ShaderPipelines, configureSamplerLayer, SHAPE_LAYER } from './pipelines
 import { GlassGeometry } from './geometry.js';
 import { UniformState } from './uniforms.js';
 import { RenderPasses } from './passes.js';
-// Must match glass.frag's `#define MAX_GLASS_REGIONS 16`.
-export const MAX_GLASS_REGIONS = 16;
+// Must match glass.frag's `#define MAX_GLASS_REGIONS 24`.
+export const MAX_GLASS_REGIONS = 24;
 /**
  * What every glass draws with, whatever supplies its backdrop: the shader
  * pipelines, the blur, the uniforms and the settings bound to them. The owner
@@ -229,6 +229,14 @@ export class GlassRenderer {
         const rBaseStrength = new Array(MAX_GLASS_REGIONS).fill(0.0);
         // macos-control-center: a corner radius per region (0 = the surface's).
         const rRadius = new Array(MAX_GLASS_REGIONS).fill(0.0);
+        // macos-control-center: per-region lens boost (1 = normal). Lets a nested
+        // slider thumb refract/rim slightly more than the card it sits on.
+        const rBoost = new Array(MAX_GLASS_REGIONS).fill(1.0);
+        // macos-control-center: interactive hover glow per region (pointer in
+        // [0..1] local space and smoothed intensity 0..1).
+        const rHoverX = new Array(MAX_GLASS_REGIONS).fill(0.5);
+        const rHoverY = new Array(MAX_GLASS_REGIONS).fill(0.5);
+        const rHoverIntensity = new Array(MAX_GLASS_REGIONS).fill(0.0);
         clamped.forEach((region, i) => {
             rx[i] = region.x;
             ry[i] = region.y;
@@ -239,6 +247,14 @@ export class GlassRenderer {
             rTintB[i] = region.tintB;
             rBaseStrength[i] = Math.max(0.0, Math.min(1.0, region.baseStrength ?? 0.0));
             rRadius[i] = Math.max(0.0, region.radius ?? 0.0);
+            const boost = Number(region.boost);
+            rBoost[i] = Number.isFinite(boost) && boost > 0 ? boost : 1.0;
+            const hx = Number(region.hoverX);
+            const hy = Number(region.hoverY);
+            const hi = Number(region.hoverIntensity);
+            rHoverX[i] = Number.isFinite(hx) ? Math.max(0.0, Math.min(1.0, hx)) : 0.5;
+            rHoverY[i] = Number.isFinite(hy) ? Math.max(0.0, Math.min(1.0, hy)) : 0.5;
+            rHoverIntensity[i] = Number.isFinite(hi) ? Math.max(0.0, Math.min(1.0, hi)) : 0.0;
         });
         this.geometry.regions = clamped.map(r => [r.x, r.y, r.w, r.h]);
         this.uniforms.set('region_count', clamped.length);
@@ -251,6 +267,10 @@ export class GlassRenderer {
         this.uniforms.setArray('region_tint_b', rTintB);
         this.uniforms.setArray('region_base_strength', rBaseStrength);
         this.uniforms.setArray('region_radius', rRadius);
+        this.uniforms.setArray('region_boost', rBoost);
+        this.uniforms.setArray('region_hover_x', rHoverX);
+        this.uniforms.setArray('region_hover_y', rHoverY);
+        this.uniforms.setArray('region_hover_intensity', rHoverIntensity);
         this._repaintIfDirty();
     }
     setBrightness(brightness) {

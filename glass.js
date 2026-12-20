@@ -61,6 +61,7 @@ function gradient(line, stops, shade = 1) {
  * on top of each other (a Clutter.BinLayout host); it takes no input.
  */
 export const GlassRim = GObject.registerClass(
+{ GTypeName: 'MacOsCC_GlassRim' },
 class GlassRim extends St.DrawingArea {
     /**
      * @param {object} [params]
@@ -72,6 +73,7 @@ class GlassRim extends St.DrawingArea {
         super._init({
             style_class: 'cc-glass-rim',
             reactive: false,
+            can_focus: false,
             x_expand: true,
             y_expand: true,
         });
@@ -79,8 +81,32 @@ class GlassRim extends St.DrawingArea {
         this._radius = radius;
         this._rim = rim;
         this._sheen = sheen;
+        // Interactive hover glow: pointer position in [0..1] and strength.
+        this._hoverGlow = {x: 0.5, y: 0.5, intensity: 0};
 
         this.connect('repaint', () => this._paint());
+    }
+
+    /**
+     * Set the hover glow from the pointer position over the owning bubble.
+     * @param {number} x pointer x in [0..1] across this rim
+     * @param {number} y pointer y in [0..1] down this rim
+     * @param {number} intensity 0..1 smoothed hover strength
+     */
+    setHoverGlow(x, y, intensity) {
+        const clamp01 = v => Math.min(1, Math.max(0, Number.isFinite(v) ? v : 0));
+        const next = {x: clamp01(x), y: clamp01(y), intensity: clamp01(intensity)};
+        const prev = this._hoverGlow;
+        if (prev && Math.abs(prev.x - next.x) < 0.001 &&
+            Math.abs(prev.y - next.y) < 0.001 &&
+            Math.abs(prev.intensity - next.intensity) < 0.001)
+            return;
+        this._hoverGlow = next;
+        try {
+            this.queue_repaint();
+        } catch {
+            // The rim may already be disposed.
+        }
     }
 
     _paint() {
@@ -113,16 +139,31 @@ class GlassRim extends St.DrawingArea {
                 [1, 0.10 * this._sheen],
             ], 0));
             cr.paint();
+
+            // Hover glow: a soft radial light centred on the pointer.
+            const glow = this._hoverGlow;
+            if (glow && glow.intensity > 0.01) {
+                const gx = glow.x * width;
+                const gy = glow.y * height;
+                const gr = Math.max(width, height) * 0.85;
+                const radial = new Cairo.RadialGradient(gx, gy, 0, gx, gy, gr);
+                radial.addColorStopRGBA(0, 1, 1, 1, 0.16 * glow.intensity);
+                radial.addColorStopRGBA(0.55, 1, 1, 1, 0.06 * glow.intensity);
+                radial.addColorStopRGBA(1, 1, 1, 1, 0);
+                cr.setSource(radial);
+                cr.paint();
+            }
             cr.restore();
 
             // 2. The rim: lit from the top left, bounced light at the bottom right.
             roundedRect(cr, 0.75, 0.75, width - 1.5, height - 1.5, radius - 0.75);
+            const rimBoost = 1 + 0.45 * (this._hoverGlow?.intensity ?? 0);
             cr.setSource(gradient(diagonal, [
-                [0, 0.95 * this._rim],
-                [0.26, 0.34 * this._rim],
+                [0, Math.min(1, 0.95 * this._rim * rimBoost)],
+                [0.26, Math.min(1, 0.34 * this._rim * rimBoost)],
                 [0.5, 0.14 * this._rim],
-                [0.74, 0.34 * this._rim],
-                [1, 0.80 * this._rim],
+                [0.74, Math.min(1, 0.34 * this._rim * rimBoost)],
+                [1, Math.min(1, 0.80 * this._rim * rimBoost)],
             ]));
             cr.setLineWidth(1.5);
             cr.stroke();

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="90" height="44" viewBox="25 6 94 44"
+     fill="none" role="img" aria-labelledby="title desc">
+  <title id="title">Battery Black</title>
+  <desc id="desc">Batería horizontal con marco redondeado, indicador vertical a la izquierda y terminal sólido separado a la derecha.</desc>
+
+  <!-- Marco exterior: contorno redondeado -->
+  <rect x="28.25" y="9.25" width="72.5" height="34.5"
+        rx="11.8" ry="11.8"
+        stroke="#000000" stroke-width="6.5"/>
+
+  <!-- Terminal lateral: pieza sólida con borde convexo -->
+  <path d="M109 19
+           C112.8 20.1 115.2 23 115.2 27
+           C115.2 31 112.8 33.9 109 35
+           Z"
+        fill="#000000"/>
+
+  <!-- Indicador interior -->
+  <rect x="36" y="16" width="15" height="22"
+        rx="3.8" ry="3.8"
+        fill="#000000"/>
+</svg>
