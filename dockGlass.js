@@ -678,6 +678,7 @@ class DockGlass {
         glass.setBrightness(look.brightness);
         glass.setSaturation(look.saturation);
         glass.setCornerRadius(look.cornerRadius);
+        glass.setDisplacementScale(glassSetting('glass-displacement-scale', 20.0));
 
         const smoothing = chosenSmoothing();
         const renderer = glass._renderer;

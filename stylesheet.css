@@ -567,6 +567,8 @@
 .cc-toggle-grid {
     background-color: transparent;
     spacing: 9px;
+    /* Cap the grid at 8 rows (8 x 62px pills + 7 x 9px gaps). */
+    max-height: 559px;
 }
 
 .cc-built-in-row {
@@ -790,9 +792,9 @@
     width: 150px;
     min-width: 150px;
     max-width: 150px;
-    height: 56px;
-    min-height: 56px;
-    max-height: 56px;
+    height: 52px;
+    min-height: 52px;
+    max-height: 52px;
     color: rgba(255, 255, 255, 0.96);
     /* Fixed size: never grow or shrink in the grid. */
     x-expand: false;
@@ -878,18 +880,18 @@
     width: 140px;
     min-width: 140px;
     max-width: 140px;
-    height: 66px;
-    min-height: 66px;
-    max-height: 66px;
+    height: 62px;
+    min-height: 62px;
+    max-height: 62px;
 }
 
 .cc-pill.cc-size-large {
     width: 150px;
     min-width: 150px;
     max-width: 150px;
-    height: 118px;
-    min-height: 118px;
-    max-height: 118px;
+    height: 112px;
+    min-height: 112px;
+    max-height: 112px;
     border-radius: 26px;
 }
 
@@ -1086,30 +1088,30 @@
  * as on macOS instead of a small disc floating in it. */
 .cc-toggle-grid .cc-icon-button {
     width: 64px;
-    height: 64px;
-    min-height: 64px;
+    height: 62px;
+    min-height: 62px;
 }
 
 .cc-toggle-grid .cc-icon-button.cc-size-medium {
     width: 137px;
-    height: 64px;
-    min-height: 64px;
+    height: 62px;
+    min-height: 62px;
     border-radius: 999px;
 }
 
 .cc-toggle-grid .cc-icon-button.cc-size-large {
     width: 137px;
-    height: 137px;
-    min-height: 137px;
+    height: 133px;
+    min-height: 133px;
     border-radius: 26px;
 }
 
 .cc-icon-button-icon {
-    icon-size: 18px;
+    icon-size: 22px;
 }
 
 .cc-toggle-grid .cc-icon-button-icon {
-    icon-size: 25px;
+    icon-size: 30px;
 }
 
 /* Recording uses a red glyph on a pale tile, matching the reference control. */
@@ -1137,22 +1139,22 @@
     /* 119px content + 16px padding + 2px border gives 137px, matching the
      * two stacked 64px pills (with their 9px gap) beside it. */
     width: 119px;
-    height: 119px;
+    height: 117px;
     min-width: 119px;
-    min-height: 119px;
+    min-height: 117px;
     max-width: 119px;
-    max-height: 119px;
+    max-height: 117px;
     border-radius: 28px;
     padding: 8px;
 }
 
 .cc-media-card.cc-size-medium {
     width: 106px;
-    height: 106px;
+    height: 104px;
     min-width: 106px;
-    min-height: 106px;
+    min-height: 104px;
     max-width: 106px;
-    max-height: 106px;
+    max-height: 104px;
     border-radius: 24px;
     padding: 7px;
 }
@@ -1198,17 +1200,17 @@
 }
 
 .cc-media-card .cc-media-button {
-    height: 22px;
+    height: 20px;
 }
 
 
 .cc-media-card.cc-size-small {
     width: 84px;
-    height: 84px;
+    height: 82px;
     min-width: 84px;
-    min-height: 84px;
+    min-height: 82px;
     max-width: 84px;
-    max-height: 84px;
+    max-height: 82px;
     border-radius: 20px;
     padding: 6px;
     spacing: 1px;
@@ -1243,7 +1245,7 @@
 
 .cc-media-card.cc-size-small .cc-media-button {
     width: 24px;
-    height: 18px;
+    height: 16px;
 }
 
 .cc-media-card.cc-size-small .cc-media-button .cc-icon-button-icon {
@@ -1427,12 +1429,11 @@
 .cc-slider-card {
     /* Flexible width so the card fills its grid cell (4 columns). */
     min-width: 251px;
-    height: 46px;
-    min-height: 46px;
-    max-height: 46px;
-    /* macOS 27 capsule: title on top, slider directly below. The extra top
-     * padding nudges the title, icons and slider down inside the capsule. */
-    padding: 9px 14px 7px 18px;
+    height: 42px;
+    min-height: 42px;
+    max-height: 42px;
+    /* macOS 27 capsule: title on top, slider directly below. */
+    padding: 8px 14px 8px 18px;
     spacing: 0;
     border-radius: 33px;
 }
@@ -5889,11 +5890,11 @@
 .cc-music-sub-times { spacing: 6px; }
 .cc-music-sub-time { font-size: 11px; color: rgba(255,255,255,0.55); }
 .cc-music-sub-controls { spacing: 26px; padding: 4px 0 2px 0; }
-.cc-music-sub-btn { width: 44px; height: 44px; border-radius: 999px; background-color: transparent; border: none; box-shadow: none; color: #ffffff; }
+.cc-music-sub-btn { width: 52px; height: 52px; border-radius: 999px; background-color: transparent; border: none; box-shadow: none; color: #ffffff; }
 .cc-music-sub-btn:hover { background-color: transparent; }
 .cc-music-sub-btn:active { background-color: transparent; }
 .cc-music-sub-btn .cc-icon-button-icon { icon-size: 28px; }
-.cc-music-sub-btn-primary { width: 56px; height: 56px; background-color: transparent; border: none; box-shadow: none; }
+.cc-music-sub-btn-primary { width: 52px; height: 52px; background-color: transparent; border: none; box-shadow: none; }
 .cc-music-sub-btn-primary:hover { background-color: transparent; }
 .cc-music-sub-btn-primary:active { background-color: transparent; }
 .cc-music-sub-btn-primary .cc-icon-button-icon { icon-size: 32px; }

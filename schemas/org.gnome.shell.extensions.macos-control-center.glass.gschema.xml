@@ -106,5 +106,12 @@
       <summary>Corner smoothing</summary>
       <description>0 is a plain circular corner; towards 1 the corners become continuous curves, as on macOS.</description>
     </key>
+
+    <key name="glass-displacement-scale" type="d">
+      <range min="0.0" max="60.0"/>
+      <default>20.0</default>
+      <summary>Refraction amount</summary>
+      <description>How much the background bends through the glass edge. Higher values give stronger refraction.</description>
+    </key>
   </schema>
 </schemalist>

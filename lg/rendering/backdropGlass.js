@@ -281,6 +281,9 @@ export const GlassActor = GObject.registerClass({ GTypeName: 'MacOsCC_LG_GlassAc
     setBrightness(brightness) { this._renderer.setBrightness(brightness); }
     setContrast(contrast) { this._renderer.setContrast(contrast); }
     setSaturation(saturation) { this._renderer.setSaturation(saturation); }
+    setDisplacementScale(scale) { this._renderer.setDisplacementScale(scale); }
+    setIOR(ior) { this._renderer.setIOR(ior); }
+    setChromaStrength(strength) { this._renderer.setChromaStrength(strength); }
 });
 /**
  * A glass drawn straight onto the stage (dock, menus, notifications, OSDs,

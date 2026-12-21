@@ -2075,6 +2075,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
         // panel. Filled in by `_buildToggleGrid()`.
         this._builtInModules = [];
         this._builtInGridRects = [];
+        this._builtInActors = new Map();
         this._builtInSizes = new Map();
         this._hiddenBuiltIns = new Set();
         this._drag = null;
@@ -2405,10 +2406,8 @@ export class ControlCenterPanel extends PanelMenu.Button {
             x_expand: true,
         });
 
-        this._content.add_child(this._buildToggleGrid());
         const brightness = this._buildSliderCard({
             title: this._gettext('Display'),
-            // Fixed icons requested by the user: always use these sun symbols.
             startIcon: 'ext:sun-min-simbolic',
             endIcon: 'ext:sun-max-simbolic',
             accessibleName: this._gettext('Display Brightness'),
@@ -2416,7 +2415,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
         this._brightnessRow = brightness.row;
         this._brightnessRow.slider.connect('notify::value',
             () => this._onBrightnessChanged());
-        this._content.add_child(brightness.card);
+        this._brightnessCard = brightness.card;
 
         const sound = this._buildSliderCard({
             title: this._gettext('Sound'),
@@ -2430,7 +2429,47 @@ export class ControlCenterPanel extends PanelMenu.Button {
         this._volumeRow = sound.row;
         this._volumeRow.slider.connect('notify::value',
             () => this._onVolumeChanged());
-        this._content.add_child(sound.card);
+        this._soundCard = sound.card;
+
+        this._brightnessFrame = new St.Widget({
+            style_class: 'cc-built-in-frame cc-slider-frame',
+            layout_manager: new Clutter.BinLayout(),
+            x_expand: true,
+        });
+        this._brightnessFrame.add_child(this._brightnessCard);
+        this._soundFrame = new St.Widget({
+            style_class: 'cc-built-in-frame cc-slider-frame',
+            layout_manager: new Clutter.BinLayout(),
+            x_expand: true,
+        });
+        this._soundFrame.add_child(this._soundCard);
+
+        this._sliderModules = [
+            {id: 'display', widget: this._brightnessCard, frame: this._brightnessFrame,
+             title: this._gettext('Display'), icon: 'ext:sun-max-simbolic'},
+            {id: 'sound', widget: this._soundCard, frame: this._soundFrame,
+             title: this._gettext('Sound'), icon: 'ext:speaker-high'},
+        ];
+        for (const module of this._sliderModules)
+            suppressContextMenu(module.frame, this);
+
+        this._content.add_child(this._buildToggleGrid());
+        // Display and Sound are placed inside the grid (movable) by
+        // _relayoutBuiltInGrid(). Keep refs for visibility/overlay sync.
+
+        this._bottomGrid = new St.Widget({
+            style_class: 'cc-grid cc-toggle-grid cc-custom-grid cc-bottom-grid',
+            layout_manager: new Clutter.GridLayout({
+                orientation: Clutter.Orientation.HORIZONTAL,
+                column_homogeneous: true,
+                row_homogeneous: true,
+                column_spacing: CUSTOM_SPACING,
+                row_spacing: CUSTOM_SPACING,
+            }),
+            x_expand: true,
+        });
+        this._bottomLayout = this._bottomGrid.layout_manager;
+        this._content.add_child(this._bottomGrid);
 
         this._content.add_child(this._buildBottomBar());
 
@@ -2462,13 +2501,10 @@ export class ControlCenterPanel extends PanelMenu.Button {
                 row_spacing: CUSTOM_SPACING,
             }),
             x_expand: true,
+            clip_to_allocation: true,
         });
         this._customGrid = this._toggleGrid;
         this._customLayout = this._toggleGrid.layout_manager;
-        this._connectivityStack = new St.BoxLayout({
-            style_class: 'cc-connectivity-stack',
-            orientation: Clutter.Orientation.VERTICAL,
-        });
 
         // --- the modules ----------------------------------------------------
         this._wifiPill = new CCPillButton({
@@ -2594,6 +2630,12 @@ export class ControlCenterPanel extends PanelMenu.Button {
             {id: 'calculator', widget: this._calculatorButton, size: 'small',
              title: this._gettext('Calculator'), icon: 'ext:calculator'},
         ];
+        if (this._brightnessCard)
+            this._builtInModules.push(
+                {id: 'display', widget: this._brightnessCard, size: 'full',
+                 title: this._gettext('Display'), icon: 'ext:sun-max-simbolic'},
+                {id: 'sound', widget: this._soundCard, size: 'full',
+                 title: this._gettext('Sound'), icon: 'ext:speaker-high'});
 
         for (const module of this._builtInModules) {
             module.size = this._builtInSizes.get(module.id) ?? module.size;
@@ -2603,7 +2645,11 @@ export class ControlCenterPanel extends PanelMenu.Button {
                 style_class: 'cc-built-in-frame',
                 layout_manager: new Clutter.BinLayout(),
                 x_expand: false,
-                y_expand: false,
+                // Fill the allocated grid cell vertically so every row's frame
+                // reaches the row boundary: the visual gap between rows is then
+                // exactly row_spacing (9 px) for all widgets, regardless of their
+                // own height (small pills stay centered inside the frame).
+                y_expand: true,
                 x_align: Clutter.ActorAlign.CENTER,
                 y_align: module.id === 'media'
                     ? Clutter.ActorAlign.START : Clutter.ActorAlign.CENTER,
@@ -2612,9 +2658,9 @@ export class ControlCenterPanel extends PanelMenu.Button {
             this._applyBuiltInSizePresentation(module);
         }
 
-        const frameOf = id => this._builtInModules.find(module => module.id === id).frame;
-        this._connectivityStack.add_child(frameOf('wifi'));
-        this._connectivityStack.add_child(frameOf('bluetooth'));
+        // Wi-Fi and Bluetooth are independent pills now: each frame is placed
+        // directly in the grid (no shared stack), so they can be moved on
+        // their own in arrange mode.
 
         // Built-in modules keep their fixed order; arrange mode only dims them
         // for removal.
@@ -2645,80 +2691,163 @@ export class ControlCenterPanel extends PanelMenu.Button {
             module.widget.opacity = this._editMode && !hidden ? 110 : 255;
         }
 
+        const byId = id => this._builtInModules.find(module => module.id === id);
+        const wifi = byId('wifi');
+        const bluetooth = byId('bluetooth');
+        const media = byId('media');
+        const wifiVisible = wifi && !this._hiddenBuiltIns.has('wifi');
+        const bluetoothVisible = bluetooth && !this._hiddenBuiltIns.has('bluetooth');
+        const mediaVisible = media && !this._hiddenBuiltIns.has('media');
+
+        // Migrate old combined "b:connectivity" layout to two independent pills.
+        const legacyConn = this._layout.get('b:connectivity');
+        if (legacyConn) {
+            const baseX = Math.clamp(legacyConn.x | 0, 0, CUSTOM_COLUMNS - 2);
+            const baseY = Math.max(0, legacyConn.y | 0);
+            if (!this._layout.has('b:wifi'))
+                this._layout.set('b:wifi', {x: baseX, y: baseY, w: 2, h: 1});
+            if (!this._layout.has('b:bluetooth'))
+                this._layout.set('b:bluetooth', {x: baseX, y: baseY + 1, w: 2, h: 1});
+            this._layout.delete('b:connectivity');
+        }
+
+        // Build the list of built-in tile units (key, actor, span, visible).
+        // Wi-Fi and Bluetooth are separate pills (macOS keeps them as their own
+        // controls; they can be moved independently).
+        const units = [];
+        if (wifiVisible)
+            units.push({key: 'wifi', actor: wifi.frame, w: 2, h: 1, visible: true, module: wifi});
+        if (bluetoothVisible)
+            units.push({key: 'bluetooth', actor: bluetooth.frame, w: 2, h: 1, visible: true, module: bluetooth});
+        if (mediaVisible)
+            units.push({key: 'media', actor: media.frame, w: 2, h: 2, visible: true, module: media});
+
+        const moduleIds = [
+            'airdrop', 'screenshot', 'darkmode', 'record', 'focus',
+            'powersaver', 'timer', 'calculator',
+        ];
+        for (const id of moduleIds) {
+            const module = byId(id);
+            if (!module)
+                continue;
+            if (this._hiddenBuiltIns.has(id) ||
+                (id === 'powersaver' && this._powerSaverPill && !this._powerSaverPill.visible)) {
+                module.frame.get_parent()?.remove_child(module.frame);
+                continue;
+            }
+            const width = module.size === 'small' ? 1 : 2;
+            const height = module.size === 'large' ? 2 : 1;
+            units.push({key: id, actor: module.frame, w: width, h: height,
+                visible: true, module});
+        }
+
+        // Display and Sound sliders as full-width movable cards.
+        for (const module of (this._sliderModules ?? [])) {
+            if (this._hiddenBuiltIns.has(module.id)) {
+                module.frame.get_parent()?.remove_child(module.frame);
+                continue;
+            }
+            units.push({key: module.id, actor: module.frame, w: CUSTOM_COLUMNS, h: 1,
+                visible: true, module});
+        }
+
+        // Default rects (used only when no persisted position exists).
+        // Wi-Fi and Bluetooth default to the left column, one above the other.
+        const defaultRects = new Map();
+        let connY = 0;
+        if (wifiVisible) {
+            defaultRects.set('wifi', {x: 0, y: connY, w: 2, h: 1});
+            connY += 1;
+        }
+        if (bluetoothVisible) {
+            defaultRects.set('bluetooth', {x: 0, y: connY, w: 2, h: 1});
+            connY += 1;
+        }
+        const leftTopHeight = connY;
+        if (mediaVisible)
+            defaultRects.set('media', {x: 2, y: 0, w: 2, h: 2});
+
+        let nextRow = Math.max(leftTopHeight, mediaVisible ? 2 : 0);
+        let x = 0, y = nextRow, bottom = nextRow;
+        for (const id of moduleIds) {
+            const module = byId(id);
+            if (!module || this._hiddenBuiltIns.has(id) ||
+                (id === 'powersaver' && this._powerSaverPill && !this._powerSaverPill.visible))
+                continue;
+            const width = module.size === 'small' ? 1 : 2;
+            const height = module.size === 'large' ? 2 : 1;
+            if (x + width > CUSTOM_COLUMNS) {
+                x = 0;
+                y = bottom;
+            }
+            defaultRects.set(id, {x, y, w: width, h: height});
+            x += width;
+            bottom = Math.max(bottom, y + height);
+        }
+        if (bottom > nextRow)
+            nextRow = bottom;
+
+        // Default rects for Display/Sound sliders (full-width, stacked).
+        let sliderY = nextRow;
+        for (const module of (this._sliderModules ?? [])) {
+            if (this._hiddenBuiltIns.has(module.id))
+                continue;
+            defaultRects.set(module.id, {x: 0, y: sliderY, w: CUSTOM_COLUMNS, h: 1});
+            sliderY += 1;
+        }
+
+        // Resolve final rects: persisted overrides default, then collision-push.
         const occupied = [];
         const place = (actor, rect) => {
             this._placeChild(actor, rect, this._toggleGrid, this._customLayout);
         };
-        const byId = id => this._builtInModules.find(module => module.id === id);
-        const wifiVisible = !this._hiddenBuiltIns.has('wifi');
-        const bluetoothVisible = !this._hiddenBuiltIns.has('bluetooth');
-        const connectivityVisible = wifiVisible || bluetoothVisible;
-        const connectivityHeight = Number(wifiVisible) + Number(bluetoothVisible);
-        this._connectivityStack.visible = connectivityVisible;
-        if (connectivityVisible) {
-            const connectivityRect = {
-                x: 0, y: 0, w: 2, h: connectivityHeight,
-            };
-            place(this._connectivityStack, connectivityRect);
-            occupied.push(connectivityRect);
-        } else
-            this._connectivityStack.get_parent()?.remove_child(this._connectivityStack);
+        this._builtInActors.clear();
 
-        const media = byId('media');
-        const mediaVisible = media && !this._hiddenBuiltIns.has('media');
-        if (mediaVisible) {
-            const mediaRect = {x: 2, y: 0, w: 2, h: 2};
-            place(media.frame, mediaRect);
-            occupied.push(mediaRect);
-        } else if (media)
-            media.frame.get_parent()?.remove_child(media.frame);
-
-        let nextRow = Math.max(connectivityHeight, mediaVisible ? 2 : 0);
-        const placeModules = ids => {
-            let x = 0;
-            let y = nextRow;
-            let bottom = nextRow;
-
-            for (const id of ids) {
-                const module = byId(id);
-                if (!module)
-                    continue;
-                if (this._hiddenBuiltIns.has(id) ||
-                    (id === 'powersaver' && this._powerSaverPill && !this._powerSaverPill.visible)) {
-                    module.frame.get_parent()?.remove_child(module.frame);
-                    continue;
-                }
-
-                const width = module.size === 'small' ? 1 : 2;
-                const height = module.size === 'large' ? 2 : 1;
-                if (x + width > CUSTOM_COLUMNS) {
-                    x = 0;
-                    y = bottom;
-                }
-
-                const rect = {x, y, w: width, h: height};
-                place(module.frame, rect);
-                occupied.push(rect);
-                x += width;
-                bottom = Math.max(bottom, y + height);
+        for (const unit of units) {
+            const key = 'b:' + unit.key;
+            const persisted = this._layout.get(key);
+            let rect;
+            if (persisted) {
+                rect = {
+                    x: Math.clamp(persisted.x | 0, 0, CUSTOM_COLUMNS - unit.w),
+                    y: Math.max(0, persisted.y | 0),
+                    w: unit.w, h: unit.h,
+                };
+            } else {
+                rect = {...(defaultRects.get(unit.key) || {x: 0, y: 0, w: unit.w, h: unit.h})};
             }
 
-            if (bottom > nextRow)
-                nextRow = bottom;
-        };
+            // collision push
+            if (occupied.some(other => rectsOverlap(rect, other))) {
+                const free = this._firstFreeSlot(occupied, rect.w, rect.h);
+                rect = {...free, w: rect.w, h: rect.h};
+            }
+            occupied.push(rect);
 
-        placeModules([
-            'airdrop', 'screenshot',
-            'darkmode', 'record', 'focus',
-            'powersaver', 'timer', 'calculator',
-        ]);
+            this._builtInActors.set(key, unit.actor);
+            unit.rect = rect;
+            place(unit.actor, rect);
+            // persist
+            this._layout.set(key, {x: rect.x, y: rect.y, w: rect.w, h: rect.h});
+        }
+
+        // Remove actors for hidden units.
+        if (!wifiVisible && wifi)
+            wifi.frame.get_parent()?.remove_child(wifi.frame);
+        if (!bluetoothVisible && bluetooth)
+            bluetooth.frame.get_parent()?.remove_child(bluetooth.frame);
+        if (!mediaVisible && media)
+            media.frame.get_parent()?.remove_child(media.frame);
 
         const gridHeight = occupied.reduce((height, rect) =>
             Math.max(height, rect.y + rect.h), 0);
         this._builtInGridOffset = gridHeight - BUILTIN_GRID_BASE_ROWS;
+        // Store rects with offset applied for consistency with adopted? Built-ins
+        // use direct coords, so keep as-is.
         this._builtInGridRects = occupied;
         this._toggleGrid.visible = occupied.length > 0 || this._adopted.size > 0;
         this._relayoutCustomGrid();
+        this._saveLayout();
     }
 
     _applyBuiltInSizePresentation(module) {
@@ -2729,7 +2858,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
         // Fixed pill size: the same pixels in JS as in stylesheet.css, so
         // the layout can never negotiate a different size and the icon
         // disc stays put (text changes only ellipsize inside the pill).
-        const fixed = {small: [52, 52], medium: [140, 66], large: [150, 118]}[module.size];
+        const fixed = {small: [52, 52], medium: [140, 62], large: [150, 117]}[module.size];
         if (fixed) {
             widget.set_width(fixed[0]);
             widget.set_height(fixed[1]);
@@ -2781,7 +2910,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
 
     /** @param {object} module @returns {string} overlay key, namespaced */
     _builtInOverlayKey(module) {
-        return `builtin:${module.id}`;
+        return `b:${module.id}`;
     }
 
     /**
@@ -2807,7 +2936,10 @@ export class ControlCenterPanel extends PanelMenu.Button {
      * One edit frame per visible built-in module, in arrange mode only. Built-ins
      * keep their order, so their arrange frame only needs the "−" badge.
      */
-    _syncBuiltInOverlays() {
+        _syncBuiltInOverlays() {
+        // Remove the old combined connectivity overlay from previous versions.
+        this._removeEditOverlay('b:connectivity');
+
         for (const module of this._builtInModules) {
             const key = this._builtInOverlayKey(module);
 
@@ -2819,11 +2951,60 @@ export class ControlCenterPanel extends PanelMenu.Button {
             if (this._overlays.has(key))
                 continue;
 
-            const overlay = new CCEditOverlay({rearrangeable: false});
+            // Built-in tiles are movable now; the overlay is placed in the grid
+            // (same as adopted tiles) so the drag uses grid coordinates.
+            const overlay = new CCEditOverlay({rearrangeable: true, resizable: false});
+            overlay.connect('move-request', () => this._beginDrag(key, 'move'));
             overlay.connect('remove-request', () => this._setBuiltInVisible(module.id, false));
 
             this._overlays.set(key, overlay);
-            module.frame.add_child(overlay);
+            // place in grid on top of the frame
+            const rect = this._layout.get(key) ?? this._defaultBuiltInRect(module.id);
+            this._placeChild(overlay, rect, this._toggleGrid, this._customLayout);
+        }
+
+        this._syncSliderModules();
+    }
+
+    _defaultBuiltInRect(id) {
+        // Fallbacks if layout has no entry yet.
+        const defaults = {
+            wifi: {x: 0, y: 0, w: 2, h: 1},
+            bluetooth: {x: 0, y: 1, w: 2, h: 1},
+            media: {x: 2, y: 0, w: 2, h: 2},
+            airdrop: {x: 0, y: 2, w: 2, h: 1},
+            screenshot: {x: 2, y: 2, w: 1, h: 1},
+            darkmode: {x: 3, y: 2, w: 1, h: 1},
+            record: {x: 0, y: 3, w: 1, h: 1},
+            focus: {x: 1, y: 3, w: 2, h: 1},
+            powersaver: {x: 3, y: 3, w: 1, h: 1},
+            timer: {x: 0, y: 4, w: 1, h: 1},
+            calculator: {x: 1, y: 4, w: 1, h: 1},
+            display: {x: 0, y: 5, w: 4, h: 1},
+            sound: {x: 0, y: 6, w: 4, h: 1},
+        };
+        return defaults[id] ?? {x: 0, y: 0, w: 2, h: 1};
+    }
+
+    _syncSliderModules() {
+        for (const module of (this._sliderModules ?? [])) {
+            const hidden = this._hiddenBuiltIns.has(module.id);
+            module.frame.visible = !hidden;
+            module.widget.opacity = this._editMode && !hidden ? 110 : 255;
+
+            const key = this._builtInOverlayKey(module);
+            if (!this._editMode || hidden) {
+                this._removeEditOverlay(key);
+                continue;
+            }
+            if (this._overlays.has(key))
+                continue;
+            const overlay = new CCEditOverlay({rearrangeable: true, resizable: false});
+            overlay.connect('move-request', () => this._beginDrag(key, 'move'));
+            overlay.connect('remove-request', () => this._setBuiltInVisible(module.id, false));
+            this._overlays.set(key, overlay);
+            const rect = this._layout.get(key) ?? this._defaultBuiltInRect(module.id);
+            this._placeChild(overlay, rect, this._toggleGrid, this._customLayout);
         }
     }
 
@@ -4444,7 +4625,7 @@ export class ControlCenterPanel extends PanelMenu.Button {
             x_align: Clutter.ActorAlign.START,
         }));
 
-        for (const module of this._builtInModules) {
+        for (const module of [...this._builtInModules, ...(this._sliderModules ?? [])]) {
             const row = new CCGalleryRow({
                 iconName: module.icon,
                 title: module.title,
@@ -4585,7 +4766,9 @@ export class ControlCenterPanel extends PanelMenu.Button {
         });
 
         if (!this._layout.has(identifier))
-            this._layout.set(identifier, this._nextFreeRect());
+            this._layout.set(identifier, this._nextFreeRect('bottom'));
+        if (!this._layout.get(identifier).zone)
+            this._layout.get(identifier).zone = 'bottom';
 
         item.connectObject('destroy', () => this._onAdoptedItemDestroyed(identifier), this);
 
@@ -4767,11 +4950,17 @@ export class ControlCenterPanel extends PanelMenu.Button {
         return {...rect, y: Math.max(0, rect.y - this._builtInGridOffset)};
     }
 
-    _nextFreeRect() {
-        const rect = this._firstFreeSlot(
-            [...this._builtInGridRects, ...this._liveRects()],
-            DEFAULT_SPAN_W, DEFAULT_SPAN_H);
-        return this._storedCustomRect(rect);
+    _nextFreeRect(zone = 'bottom') {
+        let occupied;
+        if (zone === 'bottom') {
+            occupied = this._liveRects().filter(r => (r.zone ?? 'top') === 'bottom');
+        } else {
+            occupied = [...this._builtInGridRects, ...this._liveRects().filter(r => (r.zone ?? 'top') === 'top')];
+        }
+        const rect = this._firstFreeSlot(occupied, DEFAULT_SPAN_W, DEFAULT_SPAN_H);
+        const stored = this._storedCustomRect(rect);
+        stored.zone = zone;
+        return stored;
     }
 
     /**
@@ -4827,6 +5016,18 @@ export class ControlCenterPanel extends PanelMenu.Button {
     }
 
     /** Re-places every adopted control (and its edit overlay) in its cell. */
+    _gridForZone(zone) {
+        if (zone === 'bottom' && this._bottomGrid) {
+            return {grid: this._bottomGrid, layout: this._bottomLayout};
+        }
+        return {grid: this._customGrid, layout: this._customLayout};
+    }
+
+    _zoneOfIdentifier(identifier) {
+        const rect = this._layout.get(identifier);
+        return rect?.zone === 'bottom' ? 'bottom' : 'top';
+    }
+
     _relayoutCustomGrid() {
         this._resolveCollisions();
 
@@ -4835,15 +5036,30 @@ export class ControlCenterPanel extends PanelMenu.Button {
             if (!storedRect)
                 continue;
             const rect = this._effectiveCustomRect(storedRect);
+            const {grid, layout} = this._gridForZone(this._zoneOfIdentifier(identifier));
 
-            this._placeCustomRecord(record, rect);
+            this._placeCustomRecord(record, rect, grid, layout);
 
             const overlay = this._overlays.get(identifier);
             if (overlay)
-                this._placeChild(overlay, rect, this._customGrid, this._customLayout);
+                this._placeChild(overlay, rect, grid, layout);
+        }
+
+        // Re-place built-in overlays (their frames are placed by _relayoutBuiltInGrid).
+        for (const [key, overlay] of this._overlays) {
+            if (!key.startsWith('b:'))
+                continue;
+            const rect = this._layout.get(key);
+            const actor = this._builtInActors.get(key);
+            if (!rect || !actor)
+                continue;
+            // place overlay in the same grid as the actor
+            this._placeChild(overlay, rect, this._toggleGrid, this._customLayout);
         }
 
         this._toggleGrid.visible = this._builtInGridRects.length > 0 || this._adopted.size > 0;
+        if (this._bottomGrid)
+            this._bottomGrid.visible = [...this._adopted.keys()].some(id => this._zoneOfIdentifier(id) === 'bottom') || this._editMode;
     }
 
     /**
@@ -4854,8 +5070,8 @@ export class ControlCenterPanel extends PanelMenu.Button {
      * @param {{item: Clutter.Actor, tint: St.Widget}} record
      * @param {{x: number, y: number, w: number, h: number}} rect
      */
-    _placeCustomRecord(record, rect) {
-        this._placeChild(record.item, rect, this._customGrid, this._customLayout);
+    _placeCustomRecord(record, rect, grid = this._customGrid, layout = this._customLayout) {
+        this._placeChild(record.item, rect, grid, layout);
 
         const {tint} = record;
         if (!tint)
@@ -4863,10 +5079,10 @@ export class ControlCenterPanel extends PanelMenu.Button {
 
         // The control is a sibling of the layer by now, so a plain attach would
         // paint the layer over it.
-        if (tint.get_parent() !== this._customGrid)
-            this._customGrid.insert_child_below(tint, record.item);
+        if (tint.get_parent() !== grid)
+            grid.insert_child_below(tint, record.item);
 
-        this._placeChild(tint, rect, this._customGrid, this._customLayout);
+        this._placeChild(tint, rect, grid, layout);
     }
 
     /**
@@ -4901,9 +5117,10 @@ export class ControlCenterPanel extends PanelMenu.Button {
      */
     _beginDrag(identifier, mode) {
         const storedRect = this._layout.get(identifier);
-        if (!storedRect || !this._adopted.has(identifier) || this._drag)
+        const isBuiltIn = identifier.startsWith('b:') || this._builtInActors.has(identifier);
+        if (!storedRect || (!this._adopted.has(identifier) && !isBuiltIn) || this._drag)
             return;
-        const rect = this._effectiveCustomRect(storedRect);
+        const rect = isBuiltIn ? {...storedRect} : this._effectiveCustomRect(storedRect);
 
         const event = Clutter.get_current_event();
         const point = event ? this._gridPoint(event) : null;
@@ -4956,12 +5173,19 @@ export class ControlCenterPanel extends PanelMenu.Button {
         }
 
         const record = this._adopted.get(drag.identifier);
-        if (record)
-            this._placeCustomRecord(record, drag.rect);
-
-        const overlay = this._overlays.get(drag.identifier);
-        if (overlay)
-            this._placeChild(overlay, drag.rect, this._customGrid, this._customLayout);
+        const builtinActor = this._builtInActors.get(drag.identifier);
+        if (record || builtinActor) {
+            const {grid, layout} = this._gridForZone(this._zoneOfIdentifier(drag.identifier));
+            if (record)
+                this._placeCustomRecord(record, drag.rect, grid, layout);
+            else if (builtinActor) {
+                this._placeChild(builtinActor, drag.rect, grid, layout);
+                // keep the frame's actor in sync (built-in frame is the actor)
+            }
+            const overlay = this._overlays.get(drag.identifier);
+            if (overlay)
+                this._placeChild(overlay, drag.rect, grid, layout);
+        }
     }
 
     _endDrag() {
@@ -4981,9 +5205,14 @@ export class ControlCenterPanel extends PanelMenu.Button {
         if (!drag)
             return;
 
-        this._layout.set(drag.identifier, this._storedCustomRect(drag.rect));
-        this._resolveCollisions(drag.identifier);
-        this._relayoutCustomGrid();
+        this._layout.set(drag.identifier, {x: drag.rect.x, y: drag.rect.y,
+            w: drag.rect.w, h: drag.rect.h});
+        if (drag.identifier.startsWith('b:'))
+            this._relayoutBuiltInGrid();
+        else {
+            this._resolveCollisions(drag.identifier);
+            this._relayoutCustomGrid();
+        }
         this._saveLayout();
     }
 
@@ -5057,6 +5286,8 @@ export class ControlCenterPanel extends PanelMenu.Button {
         } catch (e) {
             console.warn(`${LOG_PREFIX} cannot read ${BUILTIN_SIZES_KEY}: ${e.message}`);
         }
+
+        this._syncSliderModules?.();
     }
 
     /** @returns {Map<string, {x: number, y: number, w: number, h: number}>} */
@@ -5072,6 +5303,18 @@ export class ControlCenterPanel extends PanelMenu.Button {
                 const entry = JSON.parse(raw);
                 if (typeof entry?.t !== 'string')
                     continue;
+
+                // Built-in tiles are stored under a 'b:' prefix and keep their
+                // own span (not the adopted default). They are not migrated.
+                if (entry.t.startsWith('b:')) {
+                    layout.set(entry.t, {
+                        x: Math.clamp(entry.x | 0, 0, CUSTOM_COLUMNS - 1),
+                        y: Math.max(0, entry.y | 0),
+                        w: Math.max(1, entry.w | 0 || 1),
+                        h: Math.max(1, entry.h | 0 || 1),
+                    });
+                    continue;
+                }
 
                 const hasBaselineLayout = entry.v === 3 || entry.v === CUSTOM_LAYOUT_SIZE_VERSION;
                 if (entry.v !== CUSTOM_LAYOUT_SIZE_VERSION)
@@ -5108,7 +5351,8 @@ export class ControlCenterPanel extends PanelMenu.Button {
 
         // Written from the module table, so ids of modules that no longer exist
         // are dropped instead of accumulating.
-        this._settings.set_strv(HIDDEN_BUILTINS_KEY, this._builtInModules
+        const allBuiltins = [...this._builtInModules, ...(this._sliderModules ?? [])];
+        this._settings.set_strv(HIDDEN_BUILTINS_KEY, allBuiltins
             .filter(module => this._hiddenBuiltIns.has(module.id))
             .map(module => module.id));
     }
@@ -5119,8 +5363,9 @@ export class ControlCenterPanel extends PanelMenu.Button {
 
         const entries = [];
         for (const [identifier, rect] of this._layout) {
-            // Prune entries whose control was removed.
-            if (!this._desired.has(identifier))
+            // Prune entries whose control was removed (built-in 'b:' keys are
+            // kept regardless of the adopted wish-list).
+            if (!identifier.startsWith('b:') && !this._desired.has(identifier))
                 continue;
 
             entries.push(JSON.stringify({

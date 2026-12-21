@@ -452,6 +452,7 @@ export class GlassSurface {
         this.#glass.setSaturation(look.saturation);
         this.#glass.setContrast(look.contrast);
         this.#glass.setBlurRadius(look.blurRadius);
+        this.#glass.setDisplacementScale(glassSetting('glass-displacement-scale', 20.0));
         this.#glass.setMultiRegionMode(true);
         this.#applySmoothing();
 
@@ -471,6 +472,7 @@ export class GlassSurface {
         glass.setBlurRadius(look.blurRadius);
         glass.setBrightness(look.brightness);
         glass.setSaturation(look.saturation);
+        glass.setDisplacementScale(glassSetting('glass-displacement-scale', 20.0));
         this.#applySmoothing();
     }
 

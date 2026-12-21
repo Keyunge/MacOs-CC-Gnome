@@ -180,6 +180,18 @@ export class GlassRenderer {
         this.uniforms.set('corner_radius', radius);
         this._repaintIfDirty();
     }
+    setDisplacementScale(scale) {
+        this.uniforms.set('displacement_scale', scale);
+        this._repaintIfDirty();
+    }
+    setIOR(ior) {
+        this.uniforms.set('ior', ior);
+        this._repaintIfDirty();
+    }
+    setChromaStrength(strength) {
+        this.uniforms.set('chroma_strength', strength);
+        this._repaintIfDirty();
+    }
     setAnimationScale(scale) {
         if (this.material.setAnimationScale(scale))
             this._repaintIfDirty();

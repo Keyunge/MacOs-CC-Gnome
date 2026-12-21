@@ -477,7 +477,7 @@
       <default>5</default>
     </key>
     <key name="spec-strength-pct" type="i">
-      <default>80</default>
+      <default>0</default>
     </key>
     <key name="blur-radius-px" type="i">
       <default>8</default>

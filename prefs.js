@@ -570,6 +570,9 @@ export default class ControlCenterPreferences extends ExtensionPreferences {
         addSlider(shape, _('Corner smoothing'),
             _('0 is a plain circular corner; towards 1 the corner becomes a continuous curve, as on macOS'),
             'corner-smoothing', 0, 1, 0.01, 2);
+        addSlider(shape, _('Refraction'),
+            _('How much the background bends through the glass edge'),
+            'glass-displacement-scale', 0, 60, 1, 0);
         page.add(shape);
 
         // --- reset ---------------------------------------------------------------------

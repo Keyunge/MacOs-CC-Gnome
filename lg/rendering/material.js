@@ -58,13 +58,14 @@ export class MaterialSettings {
         this._uniforms.set('edge_taps_enabled', 1.0);
         // Defaults first, so a missing settings key never leaves a uniform at 0.
         this._uniforms.set('max_z', 88.0);
-        this._uniforms.set('displacement_scale', 10.5);
+        this._uniforms.set('displacement_scale', 20.0);
         this._uniforms.set('edge_smoothing', 2.0);
         this._uniforms.set('profile_shape_n', 3.6);
-        this._uniforms.set('ior', 2.40);
+        this._uniforms.set('ior', 3.0);
         this._uniforms.set('chroma_strength', 0.0);
         this._uniforms.set('corner_smoothing', 1.0);
         this._uniforms.set('highlight_backdrop_color', 1.0);
+        // Edge highlight (specular) removed; rim (border glow) kept like macOS 27.
         this._uniforms.set('specular_intensity', 0.0);
         this._uniforms.set('shininess', 42.0);
         this._uniforms.set('rim_width', 2.3);
@@ -78,6 +79,7 @@ export class MaterialSettings {
         this._uniforms.set('shadow_intensity', 0.22);
         this._uniforms.set('ao_intensity', 0.65);
         this._uniforms.set('ao_radius', 1.0);
+        this._uniforms.set('outline_width', 0.0);
         this._uniforms.set('tint_strength', 0.0);
         this._uniforms.set('tint_r', 1.0);
         this._uniforms.set('tint_g', 1.0);
