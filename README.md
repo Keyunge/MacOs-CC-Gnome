@@ -82,12 +82,19 @@ You can arrange supported controls from Control Center's **Edit Controls** view.
 
 - light: <img width="1366" height="768" alt="Captura desde 2026-12-20 19-03-02" src="https://github.com/user-attachments/assets/98707a17-f5e3-4fe3-b11e-3e0750cd2df5" />
 
-- subpage control center: <img width="331" height="602" alt="imagen" src="https://github.com/user-attachments/assets/a375c4a1-1a94-4aee-aaa5-e691bbc9330d" />
- <img width="357" height="349" alt="imagen" src="https://github.com/user-attachments/assets/3c531774-7b4e-4b7b-8203-11240ee84ea7" />
+- subpage control center:
+
+ <img width="331" height="602" alt="imagen" src="https://github.com/user-attachments/assets/a375c4a1-1a94-4aee-aaa5-e691bbc9330d" />
+
+<img width="357" height="349" alt="imagen" src="https://github.com/user-attachments/assets/3c531774-7b4e-4b7b-8203-11240ee84ea7" />
+
 <img width="357" height="437" alt="imagen" src="https://github.com/user-attachments/assets/827fcdd1-a5bf-4613-b53e-72d1b45efa37" />
+
 <img width="319" height="441" alt="imagen" src="https://github.com/user-attachments/assets/3c5319a2-a82a-4dea-b43f-4b305c7eefed" />
 
-- Notifications center: <img width="380" height="566" alt="imagen" src="https://github.com/user-attachments/assets/8a10b35b-95bb-4474-824e-50a52f15f6d0" />
+- Notifications center:
+
+<img width="380" height="566" alt="imagen" src="https://github.com/user-attachments/assets/8a10b35b-95bb-4474-824e-50a52f15f6d0" />
 
 
 
