@@ -77,19 +77,30 @@ You can arrange supported controls from Control Center's **Edit Controls** view.
 ## Screenshots
 
 ### Control Center
-- Dark: <img width="313" height="506" alt="imagen" src="https://github.com/user-attachments/assets/cf29016e-9a31-47f9-ae59-758f54e159f4" />
-- light: <img width="1366" height="768" alt="imagen" src="https://github.com/user-attachments/assets/7b72c312-5775-4cd3-a5ed-901ecd7c6e26" />
+- Dark:<img width="1366" height="768" alt="Captura desde 2026-12-20 19-01-57" src="https://github.com/user-attachments/assets/8ddce9d8-98a7-4cfb-be2c-948f8a2b2f2e" />
+
+
+- light: <img width="1366" height="768" alt="Captura desde 2026-12-20 19-03-02" src="https://github.com/user-attachments/assets/98707a17-f5e3-4fe3-b11e-3e0750cd2df5" />
+
+- subpage control center: <img width="331" height="602" alt="imagen" src="https://github.com/user-attachments/assets/a375c4a1-1a94-4aee-aaa5-e691bbc9330d" />
+ <img width="357" height="349" alt="imagen" src="https://github.com/user-attachments/assets/3c531774-7b4e-4b7b-8203-11240ee84ea7" />
+<img width="357" height="437" alt="imagen" src="https://github.com/user-attachments/assets/827fcdd1-a5bf-4613-b53e-72d1b45efa37" />
+<img width="319" height="441" alt="imagen" src="https://github.com/user-attachments/assets/3c5319a2-a82a-4dea-b43f-4b305c7eefed" />
+
+- Notifications center: <img width="380" height="566" alt="imagen" src="https://github.com/user-attachments/assets/8a10b35b-95bb-4474-824e-50a52f15f6d0" />
 
 
 
 
 ### Spotlight
 
-![Spotlight icon positioning](https://github.com/user-attachments/assets/0c6cfc07-c603-416a-9904-ea5b44afab2b)
+![Spotlight icon positioning]: <img width="1366" height="768" alt="Captura desde 2026-12-15 10-28-58" src="https://github.com/user-attachments/assets/536f6190-657e-4e70-bd71-e58b19ecb095" />
+
 
 ### Quick Settings integration
 
-![GNOME Quick Settings controls](https://github.com/user-attachments/assets/212e497f-b242-4e4b-ab73-f3a0e607ff84)
+![GNOME Quick Settings controls]: <img width="381" height="534" alt="Captura desde 2026-12-20 19-04-36" src="https://github.com/user-attachments/assets/8a34351f-e655-4e11-853d-5074f198934f" />
+
 
 ### Blur My Shell dock support
 
