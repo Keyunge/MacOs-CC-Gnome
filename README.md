@@ -77,10 +77,12 @@ You can arrange supported controls from Control Center's **Edit Controls** view.
 ## Screenshots
 
 ### Control Center
-- Dark:<img width="1366" height="768" alt="Captura desde 2026-12-20 19-01-57" src="https://github.com/user-attachments/assets/8ddce9d8-98a7-4cfb-be2c-948f8a2b2f2e" />
+- Dark:<img width="340" height="551" alt="Captura desde 2026-12-20 22-48-16" src="https://github.com/user-attachments/assets/b65a8f47-0c14-4708-9a93-510b7ec779ae" />
 
 
-- light: <img width="1366" height="768" alt="Captura desde 2026-12-20 19-03-02" src="https://github.com/user-attachments/assets/98707a17-f5e3-4fe3-b11e-3e0750cd2df5" />
+
+- light:<img width="366" height="548" alt="Captura desde 2026-12-20 22-40-34" src="https://github.com/user-attachments/assets/5b902054-ecc3-4798-aee9-0b17b2903f1e" />
+
 
 - subpage control center:
 
