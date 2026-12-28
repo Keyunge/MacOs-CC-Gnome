@@ -6111,7 +6111,9 @@ class CCStatusIndicator extends PanelMenu.Button {
         if (this._destroyed || !this.container || !this._icon)
             return;
 
-        this.container.visible = this._panelEnabled && this._available;
+        const locked = Main.sessionMode?.currentMode === 'unlock-dialog' ||
+            Main.sessionMode?.isLocked === true;
+        this.container.visible = !locked && this._panelEnabled && this._available;
         this._icon.visible = this._available;
     }
 
