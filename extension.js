@@ -243,7 +243,9 @@ class QuickTogglePanelIndicator extends PanelMenu.Button {
     }
 
     _syncVisibility() {
-        const visible = this._panelEnabled && this._active &&
+        const locked = Main.sessionMode?.currentMode === 'unlock-dialog' ||
+            Main.sessionMode?.isLocked === true;
+        const visible = !locked && this._panelEnabled && this._active &&
             Boolean(this._item?.visible);
         if (this.container)
             this.container.visible = visible;
@@ -596,24 +598,40 @@ export default class ControlCenterExtension extends Extension {
     #setPanelVisible(visible) {
         const show = !!visible;
         for (const indicator of this.#indicators ?? []) {
+            if (show && typeof indicator?._applyVisibility === 'function') {
+                indicator._applyVisibility();
+                continue;
+            }
             const a = indicator?.container;
             if (isActorValid(a))
                 a.visible = show;
         }
-        for (const {button} of this.#panelItems?.values?.() ?? []) {
+        for (const {button, settingKey} of this.#panelItems?.values?.() ?? []) {
+            if (show && typeof button?._applyVisibility === 'function') {
+                button._applyVisibility();
+                continue;
+            }
+            const itemVisible = show && (settingKey && this.#panelSettings
+                ? this.#panelSettings.get_boolean(settingKey) : true);
             const a = button?.container;
             if (isActorValid(a))
-                a.visible = show;
+                a.visible = itemVisible;
         }
         for (const {indicator} of this.#quickToggleIndicators?.values?.() ?? []) {
+            if (show && typeof indicator?._syncVisibility === 'function') {
+                indicator._syncVisibility();
+                continue;
+            }
             const a = indicator?.container;
             if (isActorValid(a))
                 a.visible = show;
         }
+        const showCc = show && (this.#panelSettings
+            ? this.#panelSettings.get_boolean('show-panel-control-center') : true);
         if (isActorValid(this.#panel))
-            this.#panel.visible = show;
+            this.#panel.visible = showCc;
         if (isActorValid(this.#panel?.container))
-            this.#panel.container.visible = show;
+            this.#panel.container.visible = showCc;
         const clock = Main.panel?.statusArea?.dateMenu?.container;
         if (isActorValid(clock)) {
             if (show)
@@ -930,6 +948,7 @@ export default class ControlCenterExtension extends Extension {
         // Give extra horizontal room when the percentage label is shown next to the icon.
         const batteryPadding = Math.max(horizontalPadding, Math.min(showBatteryPercent ? 18 : 12,
             Math.round((showBatteryPercent ? 14 : 10) * scale)));
+        const locked = this.#isLockScreen();
         for (const [id, {button, icon, settingKey}] of this.#panelItems) {
             if (!isActorValid(button) || !isActorValid(icon)) {
                 this.#panelItems.delete(id);
@@ -938,12 +957,15 @@ export default class ControlCenterExtension extends Extension {
 
             const enabled = settingKey
                 ? this.#panelSettings.get_boolean(settingKey) : true;
-            if (typeof button.setPanelEnabled === 'function')
+            if (typeof button.setPanelEnabled === 'function') {
                 button.setPanelEnabled(enabled);
-            else if (isActorValid(button.container))
-                button.container.visible = enabled;
-            else
-                button.visible = enabled;
+                if (locked && isActorValid(button.container))
+                    button.container.visible = false;
+            } else if (isActorValid(button.container)) {
+                button.container.visible = !locked && enabled;
+            } else {
+                button.visible = !locked && enabled;
+            }
 
             const isPanelGlyph = id === 'battery' || id === 'wifi' || id === 'bluetooth';
             if (id === 'battery') {
